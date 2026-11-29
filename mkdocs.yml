@@ -102,6 +102,7 @@ nav:
     - Server API: reference/server.md
     - Client API: reference/client.md
     - CLI: reference/cli.md
+    - Conformance: reference/conformance.md
     - Wire Types: reference/types.md
   - Generated Reference:
     - Server: generated-reference/server.md

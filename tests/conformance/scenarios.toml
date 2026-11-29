@@ -1,0 +1,131 @@
+# Repo-local conformance scenarios.  Hermetic: no network, no Node.
+#
+# Fields: id, era (legacy|modern), transport (stdio|streamable), pins (spec|current),
+# assert (expression over `result` / `response_headers` / ...), optional version,
+# method, params, kind (rpc|http-no-session|cancel), spec_assert, note.
+#
+# pins = "spec"    -> the assertion states what the spec requires.
+# pins = "current" -> the assertion records what lauren-mcp DOES today, which differs
+#                     from the spec.  Reported as DEBT.  If `spec_assert` becomes true
+#                     the scenario reports `pass`, so fixing the bug is a free
+#                     improvement; the gate only rejects debt getting worse.
+[meta]
+suite         = "@modelcontextprotocol/conformance"
+suite_version = "0.1.16"          # bump deliberately, never float
+era_default   = "legacy"
+
+# ---- legacy era: frozen.  A regression here breaks fielded hosts. ----
+# All four versions in src/lauren_mcp/_mcp_version.py SUPPORTED are pinned.
+[[scenario]]
+id = "legacy/initialize-echo-2024-11-05"
+era = "legacy"
+transport = "stdio"
+version = "2024-11-05"
+pins = "spec"
+assert = "result.protocolVersion == '2024-11-05'"
+
+[[scenario]]
+id = "legacy/initialize-echo-2025-03-26"
+era = "legacy"
+transport = "stdio"
+version = "2025-03-26"
+pins = "spec"
+assert = "result.protocolVersion == '2025-03-26'"
+
+[[scenario]]
+id = "legacy/initialize-echo-2025-06-18"
+era = "legacy"
+transport = "stdio"
+version = "2025-06-18"
+pins = "spec"
+assert = "result.protocolVersion == '2025-06-18'"
+
+[[scenario]]
+id = "legacy/initialize-echo-2025-11-25"
+era = "legacy"
+transport = "stdio"
+version = "2025-11-25"
+pins = "spec"
+assert = "result.protocolVersion == '2025-11-25'"
+
+[[scenario]]
+id = "legacy/initialize-unknown-version"
+era = "legacy"
+transport = "stdio"
+version = "1999-01-01"
+pins = "spec"
+# not in SUPPORTED -> server answers with its LATEST (_mcp_version.py)
+assert = "result.protocolVersion == '2025-11-25'"
+
+[[scenario]]
+id = "legacy/tools-list-shape"
+era = "legacy"
+transport = "stdio"
+method = "tools/list"
+pins = "spec"
+assert = "{'echo','slow'} <= set(t['name'] for t in result.tools)"
+
+[[scenario]]
+id = "legacy/tools-call-echo"
+era = "legacy"
+transport = "stdio"
+method = "tools/call"
+params = { name = "echo", arguments = { text = "hello" } }
+pins = "spec"
+assert = "result.content[0].text == 'hello'"
+
+[[scenario]]
+id = "legacy/resources-read"
+era = "legacy"
+transport = "stdio"
+method = "resources/read"
+params = { uri = "mem://note/1" }
+pins = "spec"
+assert = "result.contents[0].text == 'conformance'"
+
+[[scenario]]
+id = "legacy/prompts-get"
+era = "legacy"
+transport = "stdio"
+method = "prompts/get"
+params = { name = "summarise", arguments = { text = "x" } }
+pins = "spec"
+assert = "result.messages[0].content.text.startswith('Summarise:')"
+
+[[scenario]]
+id = "legacy/http-initialize-2025-06-18"
+era = "legacy"
+transport = "streamable"
+version = "2025-06-18"
+pins = "spec"
+assert = "result.protocolVersion == '2025-06-18'"
+
+[[scenario]]
+id = "legacy/http-session-header"
+era = "legacy"
+transport = "streamable"
+pins = "spec"
+assert = "'mcp-session-id' in response_headers"
+
+[[scenario]]
+id = "legacy/http-no-session-rejected"
+era = "legacy"
+transport = "streamable"
+kind = "http-no-session"
+pins = "current"
+note = "sessionless mode is an open question (PRD OQ-2); today a missing session is an error"
+assert = "request_without_session.status >= 400"
+
+[[scenario]]
+id = "legacy/cancel-request"
+era = "legacy"
+transport = "streamable"
+kind = "cancel"
+pins = "current"
+# The server listens for LSP's `$/cancelRequest`, not the spec's
+# `notifications/cancelled` (_server/_streamable.py, _server/_stdio.py), so the
+# slow call runs to completion.  Flips to `pass` when the cancellation fix lands.
+assert = "elapsed >= 2.5 and 'result' in outcome"
+spec_assert = "elapsed < 2.5"
+
+# ---- modern era: empty until the dual-era protocol core lands ----

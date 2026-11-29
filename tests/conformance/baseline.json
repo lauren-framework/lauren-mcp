@@ -1,0 +1,85 @@
+{
+ "client_side": {
+  "official": {
+   "measured": false,
+   "reason": "needs a client driver for the suite's client mode"
+  }
+ },
+ "date": "2026-11-29",
+ "era": {
+  "legacy": 13
+ },
+ "gate": {
+  "policy": "legacy is frozen; modern may only grow",
+  "require": [
+   "no_pass_to_fail",
+   "no_scenario_disappears",
+   "no_era_bucket_shrinks"
+  ]
+ },
+ "scenarios": {
+  "legacy/cancel-request": "debt",
+  "legacy/http-initialize-2025-06-18": "pass",
+  "legacy/http-no-session-rejected": "debt",
+  "legacy/http-session-header": "pass",
+  "legacy/initialize-echo-2024-11-05": "pass",
+  "legacy/initialize-echo-2025-03-26": "pass",
+  "legacy/initialize-echo-2025-06-18": "pass",
+  "legacy/initialize-echo-2025-11-25": "pass",
+  "legacy/initialize-unknown-version": "pass",
+  "legacy/prompts-get": "pass",
+  "legacy/resources-read": "pass",
+  "legacy/tools-call-echo": "pass",
+  "legacy/tools-list-shape": "pass"
+ },
+ "schema": 1,
+ "server_side": {
+  "local": {
+   "debt": 2,
+   "fail": 0,
+   "pass": 11,
+   "total": 13
+  },
+  "official": {
+   "pass": 20,
+   "scenarios": {
+    "completion-complete": "pass",
+    "dns-rebinding-protection": "fail",
+    "elicitation-sep1034-defaults": "fail",
+    "elicitation-sep1330-enums": "fail",
+    "logging-set-level": "pass",
+    "ping": "pass",
+    "prompts-get-embedded-resource": "pass",
+    "prompts-get-simple": "pass",
+    "prompts-get-with-args": "pass",
+    "prompts-get-with-image": "pass",
+    "prompts-list": "fail",
+    "resources-list": "pass",
+    "resources-read-binary": "pass",
+    "resources-read-text": "fail",
+    "resources-subscribe": "pass",
+    "resources-templates-read": "pass",
+    "resources-unsubscribe": "pass",
+    "server-initialize": "pass",
+    "server-sse-multiple-streams": "pass",
+    "tools-call-audio": "pass",
+    "tools-call-elicitation": "fail",
+    "tools-call-embedded-resource": "pass",
+    "tools-call-error": "fail",
+    "tools-call-image": "pass",
+    "tools-call-mixed-content": "pass",
+    "tools-call-sampling": "fail",
+    "tools-call-simple-text": "pass",
+    "tools-call-with-logging": "fail",
+    "tools-call-with-progress": "fail",
+    "tools-list": "pass"
+   },
+   "total": 30,
+   "version": "0.1.16"
+  }
+ },
+ "suite": {
+  "name": "@modelcontextprotocol/conformance",
+  "version": "0.1.16"
+ }
+}

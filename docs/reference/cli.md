@@ -78,3 +78,16 @@ The generated entry uses the active Python interpreter, an absolute server
 file path, and `python -m lauren_mcp.cli run <file> --stdio`. This makes the
 entry independent of the host application's working directory and gives MCP
 hosts the stdio protocol they expect.
+
+## Conformance
+
+`conformance` runs the repo's conformance scenarios against a real fixture server and
+compares the result with a checked-in baseline (source checkout only):
+
+```bash
+lmcp conformance --era legacy --transport stdio
+LMCP_NETWORK_TESTS=1 lmcp conformance --official   # official suite via npx
+```
+
+Exit code `0` means the gate passed, `1` that a scenario regressed, `2` that the
+environment is not usable. See [Conformance](conformance.md).
