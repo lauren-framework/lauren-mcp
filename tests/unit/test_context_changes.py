@@ -177,6 +177,7 @@ class TestElicitationListStr:
     def test_build_elicitation_schema_list_str(self):
         schema = build_elicitation_schema(list[str])
         assert schema == {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
             "type": "object",
             "properties": {"value": {"type": "array", "items": {"type": "string"}}},
             "required": ["value"],

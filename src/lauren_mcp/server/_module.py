@@ -295,6 +295,12 @@ class McpServerModule:
                     )
                 lifespan_meta = ls_meta
 
+        # Check the schemas we will advertise against the JSON Schema metaschema
+        # (warn by default; ``strict`` refuses to build the module).
+        from ._validate import resolve_validation_mode, validate_tool_schemas  # noqa: PLC0415
+
+        validate_tool_schemas(tools, resolve_validation_mode(server_meta.schema_validation))
+
         # ------------------------------------------------------------------
         # 3. Build ServerCapabilities (auto or caller-supplied)
         # ------------------------------------------------------------------

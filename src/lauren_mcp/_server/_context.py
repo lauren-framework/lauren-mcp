@@ -174,13 +174,20 @@ def build_elicitation_schema(response_type: Any) -> dict[str, Any] | None:
     if response_type is None:
         return None
 
+    from lauren_mcp.server._dialect import finalize_object_schema, resolve_policy  # noqa: PLC0415
+
+    policy = resolve_policy()
+
     scalar = _scalar_schema(response_type)
     if scalar is not None:
-        return {
-            "type": "object",
-            "properties": {"value": scalar},
-            "required": ["value"],
-        }
+        return finalize_object_schema(
+            {
+                "type": "object",
+                "properties": {"value": scalar},
+                "required": ["value"],
+            },
+            policy,
+        )
 
     fields = _structured_fields(response_type)
     if fields is not None:
@@ -202,7 +209,7 @@ def build_elicitation_schema(response_type: Any) -> dict[str, Any] | None:
         schema: dict[str, Any] = {"type": "object", "properties": properties}
         if required:
             schema["required"] = required
-        return schema
+        return finalize_object_schema(schema, policy)
 
     raise ValueError(f"Unsupported elicitation response type: {response_type!r}")
 

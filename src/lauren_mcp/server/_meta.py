@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 from lauren_mcp._types import ToolAnnotations
 
+from ._dialect import SchemaPolicy
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -46,6 +48,8 @@ class McpServerMeta:
     #: Freshness advertised on modern-era list results: one policy for every
     #: list method, or a mapping of list method to policy.  ``None`` = ttl 0.
     cache: CachePolicy | Mapping[str, CachePolicy] | None = None
+    #: Startup schema check: ``"off"`` | ``"warn"`` | ``"strict"``; ``None`` = env/default.
+    schema_validation: str | None = None
 
 
 @dataclass
@@ -65,6 +69,8 @@ class McpToolMeta:
     meta: dict[str, Any] = field(default_factory=dict)
     param_descriptions: dict[str, str] = field(default_factory=dict)
     structured_output: bool | None = None
+    #: Schema spelling policy this tool was built with (``None`` = default/env).
+    schema_policy: SchemaPolicy | None = None
     title: str | None = None
     # --- Feature: pipe chains / FieldDescriptor validation ---
     #: Per-parameter pipe chains collected at decoration time.

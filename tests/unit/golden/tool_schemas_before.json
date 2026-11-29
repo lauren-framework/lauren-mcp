@@ -1,0 +1,456 @@
+{
+  "binary_in": {
+    "inputSchema": {
+      "properties": {
+        "blob": {
+          "format": "byte",
+          "type": "string"
+        }
+      },
+      "required": [
+        "blob"
+      ],
+      "type": "object"
+    },
+    "outputSchema": null
+  },
+  "choices": {
+    "inputSchema": {
+      "properties": {
+        "c": {
+          "enum": [
+            "red",
+            "blue"
+          ],
+          "type": "string"
+        },
+        "lit": {
+          "enum": [
+            "a",
+            "b"
+          ],
+          "type": "string"
+        },
+        "u": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "c",
+        "lit",
+        "u"
+      ],
+      "type": "object"
+    },
+    "outputSchema": null
+  },
+  "constrained": {
+    "inputSchema": {
+      "properties": {
+        "age": {
+          "description": "Years",
+          "maximum": 150,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "code": {
+          "maxLength": 4,
+          "minLength": 2,
+          "pattern": "^[A-Z]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "age",
+        "code"
+      ],
+      "type": "object"
+    },
+    "outputSchema": null
+  },
+  "containers": {
+    "inputSchema": {
+      "properties": {
+        "m": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "o": {
+          "default": null,
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "t": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "type": "array"
+        },
+        "v": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "xs": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "ys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "xs",
+        "ys",
+        "m",
+        "t",
+        "v"
+      ],
+      "type": "object"
+    },
+    "outputSchema": null
+  },
+  "out_dataclass": {
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "x": {
+          "type": "integer"
+        },
+        "y": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x"
+      ],
+      "title": "Point",
+      "type": "object"
+    }
+  },
+  "out_pydantic": {
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "Address": {
+          "properties": {
+            "street": {
+              "title": "Street",
+              "type": "string"
+            },
+            "zip_code": {
+              "title": "Zip Code",
+              "type": "string"
+            }
+          },
+          "required": [
+            "street",
+            "zip_code"
+          ],
+          "title": "Address",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "address": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Address"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "age": {
+          "default": 0,
+          "title": "Age",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Person",
+      "type": "object"
+    }
+  },
+  "out_typeddict": {
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "title",
+        "year"
+      ],
+      "title": "Movie",
+      "type": "object"
+    }
+  },
+  "out_user_dict": {
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "out_wrapped_scalar": {
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "type": "object"
+    }
+  },
+  "primitives": {
+    "inputSchema": {
+      "properties": {
+        "b": {
+          "type": "boolean"
+        },
+        "f": {
+          "type": "number"
+        },
+        "i": {
+          "description": "An integer.",
+          "type": "integer"
+        },
+        "k": {
+          "default": 3,
+          "type": "integer"
+        },
+        "n": {
+          "default": null,
+          "type": "string"
+        },
+        "s": {
+          "description": "A string.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "s",
+        "i",
+        "f",
+        "b"
+      ],
+      "type": "object"
+    },
+    "outputSchema": null
+  },
+  "recursive_in": {
+    "inputSchema": {
+      "$defs": {
+        "Node": {
+          "$ref": "#/$defs/Node"
+        }
+      },
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/Node"
+        }
+      },
+      "required": [
+        "root"
+      ],
+      "type": "object"
+    },
+    "outputSchema": null
+  },
+  "scalars": {
+    "inputSchema": {
+      "properties": {
+        "d": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "day": {
+          "format": "date",
+          "type": "string"
+        },
+        "p": {
+          "format": "path",
+          "type": "string"
+        },
+        "u": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "u",
+        "d",
+        "day",
+        "p"
+      ],
+      "type": "object"
+    },
+    "outputSchema": null
+  },
+  "structured_in": {
+    "inputSchema": {
+      "$defs": {
+        "Address": {
+          "properties": {
+            "street": {
+              "title": "Street",
+              "type": "string"
+            },
+            "zip_code": {
+              "title": "Zip Code",
+              "type": "string"
+            }
+          },
+          "required": [
+            "street",
+            "zip_code"
+          ],
+          "title": "Address",
+          "type": "object"
+        },
+        "Movie": {
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "year": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "title",
+            "year"
+          ],
+          "title": "Movie",
+          "type": "object"
+        },
+        "Person": {
+          "properties": {
+            "address": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Address"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "age": {
+              "default": 0,
+              "title": "Age",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "Person",
+          "type": "object"
+        },
+        "Point": {
+          "properties": {
+            "x": {
+              "type": "integer"
+            },
+            "y": {
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "x"
+          ],
+          "title": "Point",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "movie": {
+          "$ref": "#/$defs/Movie"
+        },
+        "person": {
+          "$ref": "#/$defs/Person"
+        },
+        "point": {
+          "$ref": "#/$defs/Point"
+        }
+      },
+      "required": [
+        "person",
+        "point",
+        "movie"
+      ],
+      "type": "object"
+    },
+    "outputSchema": null
+  }
+}

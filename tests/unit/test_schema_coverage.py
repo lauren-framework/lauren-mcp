@@ -420,7 +420,11 @@ class TestAdditionalPrimitives:
         import pathlib
 
         result = build(bytes)
-        assert result == {"type": "string", "format": "byte"}
+        assert result == {
+            "type": "string",
+            "contentEncoding": "base64",
+            "contentMediaType": "application/octet-stream",
+        }
 
     def test_path_type(self):
         import pathlib

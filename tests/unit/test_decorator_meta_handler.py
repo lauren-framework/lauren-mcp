@@ -341,6 +341,7 @@ def test_structured_output_true_on_str_generates_schema() -> None:
 
     meta = getattr(ping, MCP_TOOL_META)
     assert meta.output_schema == {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {"result": {"type": "string"}},
         "required": ["result"],
@@ -383,7 +384,12 @@ def test_explicit_output_schema_overrides_auto() -> None:
     async def tool(self) -> HitResult: ...
 
     meta = getattr(tool, MCP_TOOL_META)
-    assert meta.output_schema == explicit
+    # The dialect is declared at the root; the caller's keywords are untouched.
+    assert meta.output_schema == {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        **explicit,
+    }
+    assert "$schema" not in explicit
 
 
 @pytest.mark.skipif(not _PYDANTIC_AVAILABLE, reason="pydantic not installed")
