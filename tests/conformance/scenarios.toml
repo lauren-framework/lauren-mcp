@@ -285,3 +285,79 @@ transport = "stdio"
 method = "tools/list"
 pins = "spec"
 assert = "'resultType' not in result and 'ttlMs' not in result and 'cacheScope' not in result"
+
+# ---- modern era: multi round-trip requests (input_required), PRD #4 ----
+
+[[scenario]]
+id = "modern/mrtr-input-required-stdio"
+kind = "modern"
+era = "modern"
+transport = "stdio"
+method = "tools/call"
+params = { name = "confirm_booking", arguments = { destination = "LIS" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+assert = "result.resultType == 'input_required' and result.inputRequests.confirm.method == 'elicitation/create' and result.inputRequests.confirm.params.requestedSchema.type == 'object' and len(result.requestState) > 0 and 'content' not in result"
+
+[[scenario]]
+id = "modern/mrtr-resume-stdio"
+kind = "mrtr"
+era = "modern"
+transport = "stdio"
+method = "tools/call"
+params = { name = "confirm_booking", arguments = { destination = "LIS" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+answers = { confirm = { action = "accept", content = { confirm = true } } }
+assert = "first.resultType == 'input_required' and result.resultType == 'complete' and result.content[0].text == 'booked LIS'"
+
+[[scenario]]
+id = "modern/mrtr-forged-state-stdio"
+kind = "mrtr"
+era = "modern"
+transport = "stdio"
+method = "tools/call"
+params = { name = "confirm_booking", arguments = { destination = "LIS" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+tamper = true
+assert = "error.code == -32602 and error.data.field == 'requestState'"
+
+[[scenario]]
+id = "modern/mrtr-input-required-http"
+kind = "modern"
+era = "modern"
+transport = "streamable"
+method = "tools/call"
+params = { name = "confirm_booking", arguments = { destination = "LIS" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+assert = "result.resultType == 'input_required' and result.inputRequests.confirm.method == 'elicitation/create' and result.inputRequests.confirm.params.requestedSchema.type == 'object' and len(result.requestState) > 0 and 'content' not in result"
+
+[[scenario]]
+id = "modern/mrtr-resume-http"
+kind = "mrtr"
+era = "modern"
+transport = "streamable"
+method = "tools/call"
+params = { name = "confirm_booking", arguments = { destination = "LIS" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+answers = { confirm = { action = "accept", content = { confirm = true } } }
+assert = "first.resultType == 'input_required' and result.resultType == 'complete' and result.content[0].text == 'booked LIS'"
+
+[[scenario]]
+id = "modern/mrtr-forged-state-http"
+kind = "mrtr"
+era = "modern"
+transport = "streamable"
+method = "tools/call"
+params = { name = "confirm_booking", arguments = { destination = "LIS" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+tamper = true
+assert = "error.code == -32602 and error.data.field == 'requestState'"
+
+[[scenario]]
+id = "legacy/tools-call-no-input-required"
+era = "legacy"
+transport = "stdio"
+method = "tools/call"
+params = { name = "confirm_booking", arguments = { destination = "LIS" } }
+pins = "spec"
+note = "a legacy peer without the elicitation capability never sees input_required"
+assert = "result.isError == True and 'resultType' not in result and 'inputRequests' not in result and 'requestState' not in result"

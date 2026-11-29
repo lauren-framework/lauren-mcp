@@ -19,6 +19,7 @@ from lauren_mcp._server._discover import (
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._envelope import EnvelopePolicy
 from lauren_mcp._server._handshake import build_initialize_result
+from lauren_mcp._server._mrtr import MrtrStateCodec
 from lauren_mcp._server._registry import McpConnectionRegistry
 from lauren_mcp._server._session import SseSessionStore
 from lauren_mcp._server._sse import mcp_http_sse_controller
@@ -115,6 +116,7 @@ class McpServerModule:
         | None = "auto",
         protocol_eras: frozenset[str] | None = None,
         instructions: str | None = None,
+        mrtr_codec: MrtrStateCodec | None = None,
         oauth_settings: Any | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
@@ -175,6 +177,11 @@ class McpServerModule:
         instructions:
             Optional free-text usage hints returned by both ``initialize`` and
             ``server/discover``.
+        mrtr_codec:
+            :class:`~lauren_mcp.MrtrStateCodec` that signs the ``requestState`` of
+            multi round-trip (``input_required``) results.  ``None`` (default) uses
+            a process-wide codec keyed by ``LAUREN_MCP_MRTR_SECRET`` (a random
+            per-process secret when unset: set it when running several workers).
         instrument_otel:
             ``True``  — always instrument with OpenTelemetry (raises
             ``ImportError`` if ``opentelemetry-api`` is not installed).
@@ -575,6 +582,7 @@ class McpServerModule:
                     container=self._container,
                     owning_module=_McpModule,
                     server_metadata=_server_metadata,
+                    mrtr_codec=mrtr_codec,
                 )
 
                 async def _tools_list(params: dict[str, Any] | None) -> dict[str, Any]:

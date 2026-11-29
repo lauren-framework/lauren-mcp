@@ -398,10 +398,18 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         self,
         name: str,
         arguments: dict[str, Any] | None = None,
+        *,
+        request_state: str | None = None,
+        input_responses: dict[str, Any] | None = None,
     ) -> Any:
         result = await self._request(
             "tools/call",
-            {"name": name, "arguments": arguments or {}},
+            {
+                "name": name,
+                "arguments": arguments or {},
+                **({"requestState": request_state} if request_state is not None else {}),
+                **({"inputResponses": input_responses} if input_responses is not None else {}),
+            },
         )
         return result
 

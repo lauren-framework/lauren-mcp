@@ -161,6 +161,8 @@ src/lauren_mcp/
                            tool/resource/prompt lists; mutations fire list_changed
     _registry.py           McpConnectionRegistry (@injectable Singleton); fan-out
                            broadcast to all live connections across all transports
+    _mrtr.py               Multi round-trip requests: McpInputRequired, MrtrStateCodec
+                           (signed requestState), build_input_required_result
     _context.py            McpToolContext (frozen dataclass), LogLevelState,
                            McpSamplingLoopError, build_elicitation_schema
     _subscriptions.py      ResourceSubscriptionManager — per-URI subscriber fan-out

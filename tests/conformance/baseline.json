@@ -7,8 +7,8 @@
  },
  "date": "2026-11-29",
  "era": {
-  "legacy": 14,
-  "modern": 15
+  "legacy": 15,
+  "modern": 21
  },
  "gate": {
   "policy": "legacy is frozen; modern may only grow",
@@ -31,12 +31,19 @@
   "legacy/prompts-get": "pass",
   "legacy/resources-read": "pass",
   "legacy/tools-call-echo": "pass",
+  "legacy/tools-call-no-input-required": "pass",
   "legacy/tools-list-no-envelope": "pass",
   "legacy/tools-list-shape": "pass",
   "modern/discover-http": "pass",
   "modern/discover-stdio": "pass",
   "modern/malformed-envelope-invalid-params": "pass",
   "modern/malformed-envelope-invalid-params-http": "pass",
+  "modern/mrtr-forged-state-http": "pass",
+  "modern/mrtr-forged-state-stdio": "pass",
+  "modern/mrtr-input-required-http": "pass",
+  "modern/mrtr-input-required-stdio": "pass",
+  "modern/mrtr-resume-http": "pass",
+  "modern/mrtr-resume-stdio": "pass",
   "modern/prompts-list-envelope-http": "pass",
   "modern/prompts-list-envelope-stdio": "pass",
   "modern/resources-list-envelope-http": "pass",
@@ -54,8 +61,8 @@
   "local": {
    "debt": 1,
    "fail": 0,
-   "pass": 28,
-   "total": 29
+   "pass": 35,
+   "total": 36
   },
   "official": {
    "pass": 24,
