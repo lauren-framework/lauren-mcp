@@ -23,6 +23,8 @@ import typing
 import uuid
 from typing import Any, Literal, Union
 
+from ._dialect import DEFAULT_POLICY, SchemaPolicy, normalize_defs
+
 _logger = logging.getLogger(__name__)
 
 try:
@@ -57,8 +59,15 @@ _PRIMITIVES: dict[Any, dict[str, Any]] = {
     datetime.time: {"type": "string", "format": "time"},
     datetime.timedelta: {"type": "string", "format": "duration"},
     pathlib.Path: {"type": "string", "format": "path"},
-    bytes: {"type": "string", "format": "byte"},
+    # JSON Schema 2020-12 annotates binary payloads with contentEncoding /
+    # contentMediaType; the OpenAPI spelling is kept behind SchemaPolicy.binary.
+    bytes: {
+        "type": "string",
+        "contentEncoding": "base64",
+        "contentMediaType": "application/octet-stream",
+    },
 }
+_LEGACY_BYTES: dict[str, Any] = dict(type="string", format="byte")
 
 # Pydantic FieldInfo metadata attr → JSON Schema keyword (numeric constraints
 # arrive via annotated_types instances; we read their canonical attributes).
@@ -78,12 +87,13 @@ class SchemaBuilder:
     """Builds JSON Schema fragments from Python type annotations.
 
     One builder instance is shared across all parameters of a function so
-    Pydantic model definitions are accumulated once into ``defs`` and can be
+    Pydantic model schemas are accumulated once into ``defs`` and can be
     attached to the top-level schema as ``$defs``.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, policy: SchemaPolicy | None = None) -> None:
         self.defs: dict[str, dict[str, Any]] = {}
+        self.policy = policy if policy is not None else DEFAULT_POLICY
 
     def build(self, annotation: Any) -> dict[str, Any]:
         """Return a JSON Schema fragment for *annotation*.
@@ -139,6 +149,8 @@ class SchemaBuilder:
             return schema
 
         if isinstance(annotation, type):
+            if annotation is bytes and self.policy.binary == "format-byte":
+                return dict(_LEGACY_BYTES)
             if annotation in _PRIMITIVES:
                 return dict(_PRIMITIVES[annotation])
             if issubclass(annotation, enum.Enum):
@@ -176,9 +188,15 @@ class SchemaBuilder:
         non_none = [a for a in args if a is not type(None)]
         nullable = len(non_none) < len(args)
         if len(non_none) == 1:
-            # Optional[X] — emit X's schema; MCP clients treat absence of
-            # "required" as the optionality signal, so "null" is not added.
-            return self.build(non_none[0])
+            inner = self.build(non_none[0])
+            mode = self.policy.nullable
+            if not nullable or mode == "omit":
+                # Optional[X] — emit X's schema; MCP clients treat absence of
+                # "required" as the optionality signal, so "null" is not added.
+                return inner
+            if mode == "type-null" and isinstance(inner.get("type"), str) and "enum" not in inner:
+                return {**inner, "type": [inner["type"], "null"]}
+            return {"anyOf": [inner, {"type": "null"}]}
         variants = [self.build(a) for a in non_none]
         if nullable:
             variants.append({"type": "null"})
@@ -226,11 +244,19 @@ class SchemaBuilder:
                 model_schema = model.model_json_schema(ref_template="#/$defs/{model}")
             except AttributeError:  # pydantic v1
                 model_schema = model.schema(ref_template="#/$defs/{model}")
-            # Hoist nested definitions into the shared defs map.
-            for key in ("$defs", "definitions"):
-                for def_name, def_schema in model_schema.pop(key, {}).items():
-                    self.defs.setdefault(def_name, def_schema)
-            self.defs[name] = model_schema
+            # Fold any legacy-spelled map into $defs, then hoist the
+            # nested entries into the shared defs map.
+            normalize_defs(model_schema)
+            for def_name, def_schema in model_schema.pop("$defs", {}).items():
+                # The slot reserved above (or by an enclosing build) is empty:
+                # fill it rather than keep the placeholder.
+                if not self.defs.get(def_name):
+                    self.defs[def_name] = def_schema
+            # A recursive root is itself {"$ref": "#/$defs/<name>"}. Never let
+            # that wrapper overwrite the definition just hoisted, or the entry
+            # becomes a reference to itself with no content.
+            if model_schema != {"$ref": f"#/$defs/{name}"}:
+                self.defs[name] = model_schema
         return {"$ref": f"#/$defs/{name}"}
 
     def _build_msgspec(self, struct: type[Any]) -> dict[str, Any]:
@@ -239,7 +265,7 @@ class SchemaBuilder:
             self.defs[name] = {}
             struct_schema = msgspec.json.schema(struct)
             # msgspec returns {"$ref": "#/$defs/Name", "$defs": {...}} —
-            # hoist its definitions into the shared defs map.
+            # hoist its entries into the shared defs map.
             for def_name, def_schema in struct_schema.pop("$defs", {}).items():
                 if def_name == name:
                     self.defs[name] = def_schema
@@ -330,6 +356,11 @@ class SchemaBuilder:
             default = getattr(extra, "default", None)
             if default is not None and repr(default) != "PydanticUndefined":
                 schema["default"] = default
+            # Keywords no annotation can express (dependentRequired,
+            # dependentSchemas, ...) arrive through json_schema_extra.
+            extra_keywords = getattr(extra, "json_schema_extra", None)
+            if isinstance(extra_keywords, dict):
+                schema.update(extra_keywords)
             for meta_item in getattr(extra, "metadata", []):
                 self._apply_metadata(schema, meta_item)
             return

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import inspect
 import re
 import typing
@@ -13,6 +14,13 @@ from lauren_mcp._server._context import McpToolContext
 from lauren_mcp._server._envelope import validate_declared_cache
 from lauren_mcp._types import ToolAnnotations, ToolStream
 
+from ._dialect import (
+    JSON_SCHEMA_DIALECT,
+    SchemaPolicy,
+    declared_dialect,
+    finalize_object_schema,
+    resolve_policy,
+)
 from ._docstring import parse_docstring
 from ._meta import (
     MCP_COMPLETION_META,
@@ -30,6 +38,7 @@ from ._meta import (
     McpToolMeta,
 )
 from ._schema import SchemaBuilder
+from ._validate import resolve_validation_mode
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -476,6 +485,7 @@ def _extract_state_type(annotation: Any) -> type:
 
 def _build_schema(
     fn: Callable[..., Any],
+    policy: SchemaPolicy | None = None,
 ) -> tuple[
     str,
     str,
@@ -509,7 +519,8 @@ def _build_schema(
         hints = {}
 
     sig = inspect.signature(fn)
-    builder = SchemaBuilder()
+    policy = resolve_policy(policy)
+    builder = SchemaBuilder(policy)
     properties: dict[str, Any] = {}
     required: list[str] = []
     context_param_name: str | None = None
@@ -646,7 +657,7 @@ def _build_schema(
     return (
         name,
         description,
-        schema,
+        finalize_object_schema(schema, policy),
         context_param_name,
         param_descriptions,
         pipe_chains,
@@ -657,22 +668,31 @@ def _build_schema(
     )
 
 
-def _resolve_output_schema(output_schema: Any) -> dict[str, Any] | None:
-    """Resolve an ``output_schema`` argument to a plain JSON Schema dict.
+def _resolve_output_schema(
+    output_schema: Any, policy: SchemaPolicy | None = None
+) -> dict[str, Any] | None:
+    """Resolve an ``output_schema`` argument to a finished JSON Schema dict.
 
     Accepts a raw JSON Schema dict, a Pydantic model class, a
-    ``msgspec.Struct`` subclass, a dataclass, or a ``TypedDict`` class.
+    ``msgspec.Struct`` subclass, a dataclass, or a ``TypedDict`` class.  The
+    result declares the 2020-12 dialect at its root, unless the caller's own
+    dict declares a different dialect (returned untouched, see
+    ``SchemaPolicy.honor_user_dialect``).
     """
     if output_schema is None:
         return None
+    policy = resolve_policy(policy)
     if isinstance(output_schema, dict):
-        return output_schema
+        declared = declared_dialect(output_schema)
+        if declared is not None and declared != JSON_SCHEMA_DIALECT and policy.honor_user_dialect:
+            return copy.deepcopy(output_schema)
+        return finalize_object_schema(output_schema, policy)
     if hasattr(output_schema, "model_json_schema"):  # pydantic v2
-        return dict(output_schema.model_json_schema())
+        return finalize_object_schema(dict(output_schema.model_json_schema()), policy)
 
     # msgspec.Struct / dataclass / TypedDict — build via the shared schema
     # builder and inline the top-level definition into a standalone schema.
-    builder = SchemaBuilder()
+    builder = SchemaBuilder(policy)
     fragment = builder.build(output_schema)
     ref = fragment.get("$ref", "")
     if ref.startswith("#/$defs/"):
@@ -681,7 +701,7 @@ def _resolve_output_schema(output_schema: Any) -> dict[str, Any] | None:
         if builder.defs:
             resolved["$defs"] = builder.defs
         if resolved:
-            return resolved
+            return finalize_object_schema(resolved, policy)
     raise TypeError(
         "output_schema must be a JSON Schema dict, a Pydantic model, a "
         f"msgspec.Struct, a dataclass, or a TypedDict — got {output_schema!r}"
@@ -691,6 +711,7 @@ def _resolve_output_schema(output_schema: Any) -> dict[str, Any] | None:
 def _auto_output_schema(
     annotation: Any,
     structured_output: bool | None,
+    policy: SchemaPolicy | None = None,
 ) -> dict[str, Any] | None:
     """Derive an output schema from a return-type annotation.
 
@@ -722,16 +743,22 @@ def _auto_output_schema(
         from lauren_mcp._server._context import _scalar_schema
 
         scalar = _scalar_schema(annotation)
+        if scalar is None and annotation is bytes:
+            # Not an elicitation primitive, but a valid structured-output result.
+            scalar = SchemaBuilder(resolve_policy(policy)).build(bytes)
         if scalar is not None:
-            return {
-                "type": "object",
-                "properties": {"result": scalar},
-                "required": ["result"],
-            }
+            return finalize_object_schema(
+                {
+                    "type": "object",
+                    "properties": {"result": scalar},
+                    "required": ["result"],
+                },
+                resolve_policy(policy),
+            )
 
     # Structured types — auto or forced
     try:
-        schema = _resolve_output_schema(annotation)
+        schema = _resolve_output_schema(annotation, policy)
         return schema
     except TypeError:
         return None
@@ -784,6 +811,7 @@ def mcp_server(
     *,
     transport: str = "ws",
     cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
+    schema_validation: str | None = None,
 ) -> Callable[[type], type]:
     """Class decorator that marks a class as an MCP server.
 
@@ -800,12 +828,25 @@ def mcp_server(
             method, or a mapping of list method (``"tools/list"``, ...) to
             policy.  Default: ``ttlMs`` 0, ``cacheScope`` ``"private"``.  Legacy
             peers never see these fields.
+        schema_validation: How the server's emitted tool schemas are checked
+            against the JSON Schema metaschema at ``McpServerModule.for_root()``
+            time: ``"off"``, ``"warn"`` (log each problem and record an OTel
+            event) or ``"strict"`` (refuse to start).  Default: the
+            ``LAUREN_MCP_SCHEMA_VALIDATION`` environment variable, else ``"warn"``.
     """
     _reject_bare_use("mcp_server", path, '@mcp_server("/mcp")')
     validate_declared_cache(cache)
+    if schema_validation is not None:
+        resolve_validation_mode(schema_validation)  # reject a misspelling at decoration time
 
     def decorator(cls: type) -> type:
-        setattr(cls, MCP_SERVER_META, McpServerMeta(path=path, transport=transport, cache=cache))
+        setattr(
+            cls,
+            MCP_SERVER_META,
+            McpServerMeta(
+                path=path, transport=transport, cache=cache, schema_validation=schema_validation
+            ),
+        )
         return cls
 
     return decorator
@@ -823,6 +864,7 @@ def mcp_tool(
     output_schema: Any = None,
     structured_output: bool | None = None,
     strict: bool = True,
+    schema_policy: SchemaPolicy | None = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Method decorator that exposes a coroutine as an MCP tool.
 
@@ -845,6 +887,13 @@ def mcp_tool(
             for primitives; ``False`` disables auto-detection entirely.
         strict: When ``True`` (default), validates the tool name against the
             MCP specification (SEP-986).  Set ``False`` to allow legacy names.
+        schema_policy: How this tool's ``inputSchema`` / ``outputSchema`` are
+            spelled (:class:`~lauren_mcp.schema.SchemaPolicy`): the dialect
+            declared in ``$schema``, the ``X | None`` spelling, object closure
+            and ``$ref`` bounds.  Default: JSON Schema 2020-12, or the legacy
+            spelling when ``LAUREN_MCP_SCHEMA_POLICY=legacy``.  An explicit
+            ``output_schema`` is finalized with the same policy;
+            ``structured_output=False`` only suppresses auto-detection.
     """
     _reject_bare_use("mcp_tool", _bare[0] if _bare else None, "@mcp_tool()")
     if _bare:
@@ -865,7 +914,7 @@ def mcp_tool(
             depends_params,
             header_params,
             state_params,
-        ) = _build_schema(fn)
+        ) = _build_schema(fn, schema_policy)
         resolved_name = name if name is not None else auto_name
         resolved_desc = description if description is not None else auto_desc
 
@@ -873,14 +922,16 @@ def mcp_tool(
 
         # Resolve explicit output_schema first; fall back to auto-detection
         if output_schema is not None:
-            resolved_output_schema = _resolve_output_schema(output_schema)
+            resolved_output_schema = _resolve_output_schema(output_schema, schema_policy)
         else:
             try:
                 hints = typing.get_type_hints(fn)
             except Exception:
                 hints = {}
             return_annotation = hints.get("return", inspect.Parameter.empty)
-            resolved_output_schema = _auto_output_schema(return_annotation, structured_output)
+            resolved_output_schema = _auto_output_schema(
+                return_annotation, structured_output, schema_policy
+            )
 
         if resolved_output_schema is not None:
             from lauren_mcp._schema_validation import validate_schema
@@ -925,6 +976,7 @@ def mcp_tool(
             meta=dict(meta) if meta else {},
             param_descriptions=param_descs,
             structured_output=structured_output,
+            schema_policy=schema_policy,
             title=title,
             pipe_chains=pipe_chains,
             bg_tasks_param=bg_tasks_param,
