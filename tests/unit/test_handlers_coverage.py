@@ -676,7 +676,7 @@ class TestCoerceResourceItem:
     def test_str_result(self):
         meta = self._meta()
         result = _coerce_resource_item("hello", "/r/1", meta)
-        assert result == {"uri": "/r/1", "text": "hello"}
+        assert result == {"uri": "/r/1", "mimeType": "text/plain", "text": "hello"}
 
     def test_str_result_with_mime_type(self):
         meta = self._meta(mime_type="text/plain")
@@ -870,8 +870,9 @@ class TestToolsCallHandlerWithContext:
         server.slow = slow_method
         meta = _make_tool_meta("slow", "slow", timeout=0.01)
         handler = make_tools_call_handler(server, [meta])
-        with pytest.raises(ValueError, match="timed out"):
-            await handler(_req("tools/call", {"name": "slow", "arguments": {}}))
+        result = await handler(_req("tools/call", {"name": "slow", "arguments": {}}))
+        assert result["isError"] is True
+        assert "timed out" in result["content"][0]["text"]
 
 
 # ---------------------------------------------------------------------------

@@ -282,8 +282,9 @@ class TestDependsHandlerInjection:
         meta = _meta_for_fn(SrvRaises.my_tool)
         srv = SrvRaises()
         handler = make_tools_call_handler(srv, [meta])
-        with pytest.raises(ValueError, match="oops"):
-            await handler(_make_req("my_tool"))
+        result = await handler(_make_req("my_tool"))
+        assert result["isError"] is True
+        assert "oops" in result["content"][0]["text"]
         assert closed_flags == [True]
 
     async def test_memoization_two_params_same_factory(self):

@@ -17,23 +17,21 @@ Node process cannot reach an in-process app.
 
 Recorded in `tests/conformance/baseline.json`.
 
-**Repo-local scenarios: 13 total, 11 pass, 2 debt, 0 fail** (all legacy era).
+**Repo-local scenarios: 13 total, 12 pass, 1 debt, 0 fail** (all legacy era).
 
-**Official suite 0.1.16, server mode, active suite: 22 of 32 scenarios pass (69 %).**
+**Official suite 0.1.16, server mode, active suite: 26 of 32 scenarios pass (81 %).**
 For reference, the SDK tier rules are 100 % for Tier 1 and 80 % for Tier 2 (SEP-1730).
 This is a baseline, not a claim of tier.
 
-Official scenarios that fail today, and why (all pre-existing behaviour, not caused by
-the harness):
+Official scenarios that fail today, and why (fixture gaps, not proven protocol defects):
 
 | Scenario | Cause |
 |---|---|
-| `dns-rebinding-protection` | A request with a non-loopback `Host`/`Origin` is answered `200`; the default for the fixture is no enforcement. |
-| `prompts-list` | `prompts/list` emits `"description": null` for arguments that have no description; the schema wants a string or the key omitted. |
-| `resources-read-text` | `resources/read` for a text resource returns content with no `mimeType`. |
-| `tools-call-error` | A tool that raises produces a JSON-RPC `-32603` error instead of a result with `isError: true`. |
 | `tools-call-with-logging`, `tools-call-with-progress` | No fixture: the scenario needs a tool that sends log/progress notifications. Not yet written. |
 | `tools-call-sampling`, `tools-call-elicitation`, `elicitation-sep1034-defaults`, `elicitation-sep1330-enums` | No fixture: these need a client round-trip. Not yet written. |
+
+`dns-rebinding-protection`, `prompts-list`, `resources-read-text` and `tools-call-error`
+failed in the first baseline (22 of 32) and have since been fixed.
 
 Two caveats about reading this number:
 
@@ -46,11 +44,11 @@ Two caveats about reading this number:
    annotating those tools, so that one defect does not mask the behaviour under test. It
    is a real defect that the suite does not report.
 
-Local debt (pinned current behaviour that differs from the spec, or is unsettled):
+Local debt (pinned current behaviour that differs from the spec, or is unsettled).
+`legacy/cancel-request` was debt until cancellation landed and is now a spec-pinned `pass`:
 
 | Scenario | Pinned behaviour |
 |---|---|
-| `legacy/cancel-request` | The server listens for LSP's `$/cancelRequest`, not MCP's `notifications/cancelled`, so a cancelled call runs to completion. Becomes `pass` once cancellation is fixed. |
 | `legacy/http-no-session-rejected` | Streamable HTTP requires a session; a request without `mcp-session-id` is an error. Whether sessionless mode is in scope is an open question. |
 
 ## What the official suite cannot measure

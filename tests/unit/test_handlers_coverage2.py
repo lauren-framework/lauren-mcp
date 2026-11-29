@@ -293,7 +293,7 @@ class TestExceptionHandlerPaths:
         assert "caught:tool error" in result["content"][0]["text"]
 
     async def test_exception_not_handled_reraises(self):
-        """When no handler matches, the exception is re-raised."""
+        """When no handler matches, the failure becomes an isError result."""
         try:
             from lauren.decorators import EXCEPTION_HANDLER_META
         except ImportError:
@@ -314,8 +314,9 @@ class TestExceptionHandlerPaths:
             exception_handlers=(WrongHandler,),
         )
         handler = make_tools_call_handler(FAKE_EXC_SERVER, [meta])
-        with pytest.raises(ValueError):
-            await handler(_req("tools/call", {"name": "failing_tool", "arguments": {}}))
+        result = await handler(_req("tools/call", {"name": "failing_tool", "arguments": {}}))
+        # Unhandled by the per-tool chain: reported as a tool execution error.
+        assert result["isError"] is True
 
 
 # ---------------------------------------------------------------------------

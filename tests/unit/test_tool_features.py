@@ -112,8 +112,9 @@ class TestTimeout:
 
         meta = getattr(Server.slow, MCP_TOOL_META)
         handler = make_tools_call_handler(Server(), [meta])
-        with pytest.raises(ValueError, match="timed out"):
-            await handler(req("tools/call", name="slow"))
+        result = await handler(req("tools/call", name="slow"))
+        assert result["isError"] is True
+        assert "timed out" in result["content"][0]["text"]
 
     async def test_fast_tool_unaffected(self):
         class Server:
@@ -218,9 +219,7 @@ class TestStructuredOutput:
 
         meta = getattr(Server.profile, MCP_TOOL_META)
         with pytest.raises(ValueError, match="does not satisfy"):
-            await make_tools_call_handler(Server(), [meta])(
-                req("tools/call", name="profile")
-            )
+            await make_tools_call_handler(Server(), [meta])(req("tools/call", name="profile"))
 
     async def test_declared_schema_requires_structured_content(self):
         class Server:
@@ -230,9 +229,7 @@ class TestStructuredOutput:
 
         meta = getattr(Server.plain_text, MCP_TOOL_META)
         with pytest.raises(ValueError, match="no structuredContent"):
-            await make_tools_call_handler(Server(), [meta])(
-                req("tools/call", name="plain_text")
-            )
+            await make_tools_call_handler(Server(), [meta])(req("tools/call", name="plain_text"))
 
     def test_invalid_output_schema_rejected_at_decoration(self):
         async def invalid(self) -> dict:

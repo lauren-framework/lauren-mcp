@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A tool that raises now returns a normal result with `isError: true` and the message in
+  `content` instead of a JSON-RPC `-32603` error (MCP tools spec). Unknown tools, invalid
+  params, guard rejections and unknown resources remain protocol errors.
+- `resources/read` for a text resource now always includes `mimeType` (`text/plain` unless
+  the resource declares one).
+- `prompts/list` omits an argument's `description` when it is undocumented instead of
+  emitting `null`.
+
 - Install instructions printed by the HTTP+SSE, Streamable HTTP, OAuth and client-factory
   code, and by the docs, named a `lauren-mcp[sse]` extra that did not exist; they now name
   `lauren-mcp[http]`. `[sse]` is accepted as a deprecated alias of `[http]` so instructions
