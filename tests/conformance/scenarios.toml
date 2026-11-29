@@ -197,3 +197,91 @@ method = "tools/list"
 params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2099-01-01" } }
 pins = "spec"
 assert = "error.code == -32602 and '2026-07-28' in error.data.supported"
+
+[[scenario]]
+id = "modern/tools-list-envelope-stdio"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public'"
+
+[[scenario]]
+id = "modern/resources-list-envelope-stdio"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "resources/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public'"
+
+[[scenario]]
+id = "modern/prompts-list-envelope-stdio"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "prompts/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public'"
+
+[[scenario]]
+id = "modern/tools-call-result-type-stdio"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "tools/call"
+params = { name = "echo", arguments = { text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and 'ttlMs' not in result"
+
+[[scenario]]
+id = "modern/tools-list-envelope-http"
+era = "modern"
+transport = "streamable"
+kind = "modern"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public'"
+
+[[scenario]]
+id = "modern/resources-list-envelope-http"
+era = "modern"
+transport = "streamable"
+kind = "modern"
+method = "resources/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public'"
+
+[[scenario]]
+id = "modern/prompts-list-envelope-http"
+era = "modern"
+transport = "streamable"
+kind = "modern"
+method = "prompts/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public'"
+
+[[scenario]]
+id = "modern/tools-call-result-type-http"
+era = "modern"
+transport = "streamable"
+kind = "modern"
+method = "tools/call"
+params = { name = "echo", arguments = { text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and 'ttlMs' not in result"
+
+[[scenario]]
+id = "legacy/tools-list-no-envelope"
+era = "legacy"
+transport = "stdio"
+method = "tools/list"
+pins = "spec"
+assert = "'resultType' not in result and 'ttlMs' not in result and 'cacheScope' not in result"

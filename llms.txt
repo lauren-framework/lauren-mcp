@@ -33,7 +33,7 @@ Supported: `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` (LATEST)
 
 ## Server API
 
-- `@mcp_server(path, *, transport="ws")` — transport: `"ws"` | `"sse"` | `"streamable"` | `"both"` | `"all"`
+- `@mcp_server(path, *, transport="ws", cache=None)` — transport: `"ws"` | `"sse"` | `"streamable"` | `"both"` | `"all"`; `cache=CachePolicy(ttl_ms=..., scope=...)` sets `ttlMs`/`cacheScope` on list results for `2026-07-28` peers
 - `@mcp_tool(*, name, description, annotations, timeout, tags, meta, output_schema, structured_output)`
 - `@mcp_resource(uri_template, *, name, description, mime_type)` — RFC 6570: `{+p}`, `{p*}`, `{?p1,p2}`
 - `@mcp_prompt(name, *, description)`, `@mcp_completion(target, argument)`, `@mcp_lifespan()`

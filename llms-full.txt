@@ -58,6 +58,7 @@ def mcp_server(
     path: str,
     *,
     transport: str = "ws",
+    cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
 ) -> Callable[[type], type]:
 ```
 
@@ -70,6 +71,9 @@ Class decorator that registers a class as an MCP server mounted at `path`. Also 
 - `transport` (`str`, default `"ws"`): Default transport when `McpServerModule.for_root()`
   is called without an explicit `transport=` argument. One of `"ws"`, `"sse"`,
   `"streamable"`, `"both"` (WS + SSE), or `"all"` (WS + Streamable HTTP).
+- `cache` (`CachePolicy | Mapping[str, CachePolicy] | None`, default `None`): freshness
+  (`ttlMs`, `cacheScope`) advertised on list results to `2026-07-28` peers only; legacy
+  peers never see it. Default advertises `ttlMs: 0`.
 
 **Returns**: The decorated class, unmodified except for attached MCP metadata.
 
@@ -366,6 +370,20 @@ class MyServer:
 ```
 
 ---
+
+### CachePolicy
+
+```python
+@dataclass(frozen=True, slots=True)
+class CachePolicy:
+    ttl_ms: int = 0                       # 0 = do not cache
+    scope: Literal["private", "public"] = "private"
+```
+
+Freshness advertised as `ttlMs` / `cacheScope` on `tools/list`, `resources/list`,
+`resources/templates/list` and `prompts/list` results for `2026-07-28` peers (which also
+get `resultType: "complete"` on every result). Pass to `@mcp_server(..., cache=...)`.
+Legacy peers receive no new fields.
 
 ### McpServerModule
 
@@ -668,7 +686,7 @@ from `McpServer.stdio/ws/http/streamable_http`.
 
 **Data methods**
 
-- `list_tools()` → `list[ToolSchema]`
+- `list_tools(*, force_refresh=False)` → `list[ToolSchema]` (cached while a modern server's `ttlMs` is live; `list_resources` and `list_prompts` likewise)
 - `call_tool(name, arguments)` → raw dict `{"content": [...], "isError": False}`;
   raises `McpCallError` on server error
 - `list_resources()` → `list[ResourceSchema]`

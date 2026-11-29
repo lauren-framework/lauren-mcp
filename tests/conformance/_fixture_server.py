@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import anyio
 
-from lauren_mcp import mcp_prompt, mcp_resource, mcp_server, mcp_tool
+from lauren_mcp import CachePolicy, mcp_prompt, mcp_resource, mcp_server, mcp_tool
 from lauren_mcp._types import BlobResource, ToolOutput
 from lauren_mcp.server import mcp_completion
 
@@ -34,7 +34,7 @@ _PNG = (
 _WAV = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="
 
 
-@mcp_server("/mcp")
+@mcp_server("/mcp", cache=CachePolicy(ttl_ms=60_000, scope="public"))
 class ConformanceServer:
     """Server under test for the conformance scenarios."""
 

@@ -23,6 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Result envelope and list-result caching (PRD #3, part of #61, #63). Every successful
+  result sent to a `2026-07-28` peer carries `resultType: "complete"`; `tools/list`,
+  `resources/list`, `resources/templates/list` and `prompts/list` also carry `ttlMs` and
+  `cacheScope`. Shaped once in `McpDispatcher.dispatch`; legacy peers receive the
+  handler's result unchanged (same object, same bytes). New `CachePolicy` and
+  `@mcp_server("/mcp", cache=CachePolicy(ttl_ms=..., scope=...))` (or a per-method
+  mapping); the default advertises `ttlMs: 0`. A handler-set `resultType` is preserved,
+  the seam for multi round-trip requests.
+- Clients honour the hints: `list_tools`/`list_resources`/`list_prompts` on every client
+  gain `force_refresh=False` and cache lists while `ttlMs` is live (invalidated by
+  `list_changed` and on connect).
+- Conformance: 9 more local modern scenarios and 1 legacy scenario for the envelope;
+  fixture server advertises `ttlMs` 60000 / `public`.
 - Dual-era protocol core (PRD #1, part of #61). The server answers legacy peers
   (`2024-11-05`..`2025-11-25`: `initialize`, `Mcp-Session-Id`) exactly as before and can
   also serve modern (`2026-07-28`) peers: the era is resolved per request from the
@@ -44,8 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `-32602` (the latter lists `data.supported`) instead of being served; requests without
   `io.modelcontextprotocol/*` keys are untouched. `server/discover` is always answered.
 - Conformance: 7 local `modern/*` scenarios (`lmcp conformance --era all`).
-- Not yet implemented (separate PRDs): `resultType`/`ttlMs`/`cacheScope`,
-  multi round-trip requests, `subscriptions/listen`.
+- Not yet implemented (separate PRDs): multi round-trip requests, `subscriptions/listen`.
 - `otel` extra (`opentelemetry-api>=1.27`) backing `instrument_otel=True`; it is also part
   of `lauren-mcp[all]`.
 - `SECURITY.md`: scope, no-upstream-`mcp` stance, triage SLA and a 90-day disclosure window.
