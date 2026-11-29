@@ -2,9 +2,35 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from ._protocol import McpClientProtocol
+
+_logger = logging.getLogger(__name__)
+
+
+def _bind_resource(auth: Any, resource: str | list[str] | None, url: str) -> None:
+    """Apply ``resource=`` to *auth* (RFC 8707), or note that the token is unbound.
+
+    ``stdio`` never calls this: stdio has no ``auth`` and no token (the OS user that
+    spawned the process is the authority boundary).
+    """
+    if resource is not None:
+        from ._oauth import ClientCredentialsProvider
+
+        if not isinstance(auth, ClientCredentialsProvider):
+            raise ValueError(
+                "resource= binds the OAuth token request, so auth= must be a "
+                "ClientCredentialsProvider (pass resource= to your own provider otherwise)"
+            )
+        auth.with_resource(resource)
+    elif auth is not None and not getattr(auth, "resources", ("n/a",)):
+        _logger.info(
+            "OAuth token for %s is not bound to a resource (no RFC 8707 resource= given): "
+            "the authorization server may issue a token that works at other servers too",
+            url,
+        )
 
 
 class McpServer:
@@ -141,6 +167,7 @@ class McpServer:
         *,
         headers: dict[str, str] | None = None,
         auth: Any = None,
+        resource: str | list[str] | None = None,
         max_retries: int = 3,
         startup_timeout: float = 10.0,
         **feature_kwargs: Any,
@@ -162,12 +189,20 @@ class McpServer:
         auth:
             Optional ``httpx``-compatible auth object (e.g.
             :class:`~lauren_mcp._client._oauth.ClientCredentialsProvider`).
+        resource:
+            Bind the OAuth token to this resource (RFC 8707): the canonical URI of the
+            MCP server, usually *url* itself.  Applied to *auth*, which must then be a
+            :class:`~lauren_mcp._client._oauth.ClientCredentialsProvider` not yet
+            bound.  Without it the token is requested unbound and an ``INFO`` line says
+            so.
         max_retries:
             Reconnect attempts after SSE stream closes unexpectedly.
         startup_timeout:
             Seconds to wait for the ``initialize`` handshake response.
         """
         from ._sse import McpHttpSseClient
+
+        _bind_resource(auth, resource, url)
 
         return McpHttpSseClient(
             url,
@@ -184,6 +219,7 @@ class McpServer:
         *,
         headers: dict[str, str] | None = None,
         auth: Any = None,
+        resource: str | list[str] | None = None,
         max_retries: int = 3,
         startup_timeout: float = 10.0,
         **feature_kwargs: Any,
@@ -201,12 +237,20 @@ class McpServer:
         auth:
             Optional ``httpx``-compatible auth object (e.g.
             :class:`~lauren_mcp._client._oauth.ClientCredentialsProvider`).
+        resource:
+            Bind the OAuth token to this resource (RFC 8707): the canonical URI of the
+            MCP server, usually *url* itself.  Applied to *auth*, which must then be a
+            :class:`~lauren_mcp._client._oauth.ClientCredentialsProvider` not yet
+            bound.  Without it the token is requested unbound and an ``INFO`` line says
+            so.
         max_retries:
             Reconnect attempts after the connection drops.
         startup_timeout:
             Seconds to wait for the ``initialize`` handshake response.
         """
         from ._streamable import McpStreamableHttpClient
+
+        _bind_resource(auth, resource, url)
 
         return McpStreamableHttpClient(
             url,
