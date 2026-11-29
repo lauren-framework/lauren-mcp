@@ -9,7 +9,7 @@ import os
 import signal
 from asyncio.subprocess import PIPE
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, cast
 
 from lauren_mcp._types import (
     Implementation,
@@ -228,6 +228,7 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
     # ------------------------------------------------------------------
 
     async def _handshake(self) -> None:
+        self._list_cache.invalidate()  # never serve a list from a previous connection
         """Send ``initialize`` and await the response, then confirm with notification."""
         result = await asyncio.wait_for(
             self._request(
@@ -377,16 +378,21 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
     # McpClientProtocol implementation
     # ------------------------------------------------------------------
 
-    async def list_tools(self) -> list[ToolSchema]:
-        result = await self._request("tools/list")
-        return [
-            ToolSchema(
-                name=t["name"],
-                description=t.get("description", ""),
-                inputSchema=t.get("inputSchema", {}),
-            )
-            for t in result.get("tools", [])
-        ]
+    async def list_tools(self, *, force_refresh: bool = False) -> list[ToolSchema]:
+        def build(result: dict[str, Any]) -> list[ToolSchema]:
+            return [
+                ToolSchema(
+                    name=t["name"],
+                    description=t.get("description", ""),
+                    inputSchema=t.get("inputSchema", {}),
+                )
+                for t in result.get("tools", [])
+            ]
+
+        items = await self._cached_list(
+            "tools/list", lambda: self._request("tools/list"), build, force_refresh
+        )
+        return cast("list[ToolSchema]", items)
 
     async def call_tool(
         self,
@@ -399,31 +405,41 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         )
         return result
 
-    async def list_resources(self) -> list[ResourceSchema]:
-        result = await self._request("resources/list")
-        return [
-            ResourceSchema(
-                uri=r["uri"],
-                name=r.get("name", r["uri"]),
-                description=r.get("description"),
-                mimeType=r.get("mimeType"),
-            )
-            for r in result.get("resources", [])
-        ]
+    async def list_resources(self, *, force_refresh: bool = False) -> list[ResourceSchema]:
+        def build(result: dict[str, Any]) -> list[ResourceSchema]:
+            return [
+                ResourceSchema(
+                    uri=r["uri"],
+                    name=r.get("name", r["uri"]),
+                    description=r.get("description"),
+                    mimeType=r.get("mimeType"),
+                )
+                for r in result.get("resources", [])
+            ]
+
+        items = await self._cached_list(
+            "resources/list", lambda: self._request("resources/list"), build, force_refresh
+        )
+        return cast("list[ResourceSchema]", items)
 
     async def read_resource(self, uri: str) -> Any:
         result = await self._request("resources/read", {"uri": uri})
         return result
 
-    async def list_prompts(self) -> list[PromptSchema]:
-        result = await self._request("prompts/list")
-        return [
-            PromptSchema(
-                name=p["name"],
-                description=p.get("description"),
-            )
-            for p in result.get("prompts", [])
-        ]
+    async def list_prompts(self, *, force_refresh: bool = False) -> list[PromptSchema]:
+        def build(result: dict[str, Any]) -> list[PromptSchema]:
+            return [
+                PromptSchema(
+                    name=p["name"],
+                    description=p.get("description"),
+                )
+                for p in result.get("prompts", [])
+            ]
+
+        items = await self._cached_list(
+            "prompts/list", lambda: self._request("prompts/list"), build, force_refresh
+        )
+        return cast("list[PromptSchema]", items)
 
     async def get_prompt(
         self,

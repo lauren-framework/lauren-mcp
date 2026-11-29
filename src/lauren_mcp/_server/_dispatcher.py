@@ -14,6 +14,7 @@ from lauren_mcp._era import MODERN_REMOVED_METHODS, ProtocolEra, resolve_era
 from lauren_mcp._mcp_version import SUPPORTED
 from lauren_mcp._server._cancel import UNCANCELLABLE_METHODS
 from lauren_mcp._server._discover import SERVER_DISCOVER, ordered_revisions
+from lauren_mcp._server._envelope import EnvelopePolicy, stamp_result
 from lauren_mcp._server._meta_envelope import (
     META_PROTOCOL_VERSION,
     RequestMeta,
@@ -117,6 +118,9 @@ class McpDispatcher:
         self._peer_cancelled: set[str | int] = set()
         #: Revisions this dispatcher serves (``for_root(protocol_eras=...)``).
         self.served_revisions: frozenset[str] = SUPPORTED
+        #: Cache policy advertised on modern list results (set by the registrar).
+        #: ``None`` means modern results get ``resultType`` only.
+        self.envelope: EnvelopePolicy | None = None
 
     @post_construct
     def _register_builtins(self) -> None:
@@ -238,6 +242,13 @@ class McpDispatcher:
 
         try:
             result = await task
+            # Result shaping seam: one place, keyed on the resolved era.  Legacy
+            # peers get the handler's object back unchanged.
+            result = stamp_result(
+                result,
+                era,
+                self.envelope.policy_for(request.method) if self.envelope else None,
+            )
             return JsonRpcResponse(id=request.id, result=result)
         except asyncio.CancelledError:
             return build_error_response(

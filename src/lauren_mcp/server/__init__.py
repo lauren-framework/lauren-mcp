@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from lauren_mcp._server._envelope import CachePolicy
+
 from ._builtin_resources import (
     DirectoryResource,
     FileResource,
@@ -24,6 +26,7 @@ from ._module import McpServerModule
 from ._openapi import RouteEntry, build_openapi_server_class
 
 __all__ = [
+    "CachePolicy",
     "mcp_server",
     "mcp_tool",
     "mcp_resource",

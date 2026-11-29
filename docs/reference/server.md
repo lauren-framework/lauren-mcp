@@ -5,7 +5,12 @@
 ## `mcp_server`
 
 ```python
-def mcp_server(path: str, *, transport: str = "ws") -> Callable[[type], type]:
+def mcp_server(
+    path: str,
+    *,
+    transport: str = "ws",
+    cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
+) -> Callable[[type], type]:
 ```
 
 Class decorator that registers a class as an MCP server endpoint.  Applies
@@ -18,6 +23,7 @@ constructor injection.
 |---|---|---|---|
 | `path` | `str` | required | URL path prefix (e.g. `"/mcp"`) |
 | `transport` | `str` | `"ws"` | `"ws"` \| `"sse"` \| `"streamable"` \| `"both"` \| `"all"` |
+| `cache` | `CachePolicy` or `{method: CachePolicy}` | `None` | Freshness advertised on list results to `2026-07-28` peers (see [Result envelope](#modern-era-result-envelope-and-list-caching)) |
 
 **Transport values**
 
@@ -833,6 +839,47 @@ envelope with other modern keys but no `protocolVersion` (and no
 `io.modelcontextprotocol/*` key, such as a legacy `progressToken`, are never rejected.
 `logging/setLevel` and `ping` stay unavailable to modern peers, and `initialize` is still
 answered (the dual-era default).
+
+---
+
+### Modern-era result envelope and list caching
+
+Every successful result sent to a `2026-07-28` peer carries `resultType: "complete"`.
+The four list results (`tools/list`, `resources/list`, `resources/templates/list`,
+`prompts/list`) also carry `ttlMs` and `cacheScope`. The shaping happens once, in
+`McpDispatcher.dispatch`, after the handler returns and keyed on the request's era.
+**Legacy peers receive the handler's result unchanged, byte for byte**: no `resultType`,
+`ttlMs` or `cacheScope`. JSON-RPC errors are never stamped.
+
+```json
+{"jsonrpc": "2.0", "id": 7, "result": {
+  "tools": [{"name": "search", "inputSchema": {}}],
+  "resultType": "complete", "ttlMs": 60000, "cacheScope": "public"}}
+```
+
+Declare the policy on the server; no handler changes:
+
+```python
+from lauren_mcp import CachePolicy, mcp_server
+
+@mcp_server("/mcp", cache=CachePolicy(ttl_ms=60_000, scope="public"))
+class Catalog: ...
+
+# or per list method (unnamed list methods keep ttl 0 / "private"):
+@mcp_server("/mcp", cache={"tools/list": CachePolicy(ttl_ms=60_000)})
+class Mixed: ...
+```
+
+`ttl_ms=0` (the default) means "do not cache". `scope="public"` says a shared
+intermediary may reuse the list, `"private"` says it may not. The server advertises the
+policy and keeps recomputing the list; it does not memoise or enforce the scope.
+`resources/templates/list` is stamped when a server registers that method; the built-in
+server does not register it yet.
+
+Our clients honour the hints: `list_tools()`, `list_resources()` and `list_prompts()`
+serve a list from an in-memory cache while `ttlMs` has not elapsed. The entry is dropped
+on `notifications/*/list_changed` and on every (re)connect; `force_refresh=True` bypasses
+it. A server that sends no `ttlMs`, or `0`, is never cached.
 
 ---
 

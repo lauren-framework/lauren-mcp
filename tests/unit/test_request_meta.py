@@ -117,7 +117,10 @@ async def test_malformed_envelope_returns_invalid_params_and_skips_handler() -> 
 async def test_dispatch_sets_and_resets_contextvar() -> None:
     d = _dispatcher()
     resp = await d.dispatch(_req("probe", {META_REVISION_KEY: MODERN}))
-    assert isinstance(resp, JsonRpcResponse) and resp.result == {"v": MODERN}
+    assert isinstance(resp, JsonRpcResponse) and resp.result == {
+        "v": MODERN,
+        "resultType": "complete",
+    }
     assert current_request_meta() is EMPTY_META
 
 
@@ -128,7 +131,7 @@ async def test_concurrent_requests_do_not_share_meta() -> None:
         d.dispatch(_req("probe", {META_REVISION_KEY: MODERN}, 1)),
         d.dispatch(_req("probe", {META_REVISION_KEY: other}, 2)),
     )
-    assert a.result == {"v": MODERN}  # type: ignore[union-attr]
+    assert a.result == {"v": MODERN, "resultType": "complete"}  # type: ignore[union-attr]
     assert b.result == {"v": other}  # type: ignore[union-attr]
 
 

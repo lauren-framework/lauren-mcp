@@ -217,6 +217,11 @@ async def list_tools() -> list[ToolSchema]
 ```
 Retrieve the server's tool catalogue (`tools/list`).
 
+`list_tools`, `list_resources` and `list_prompts` take a keyword-only
+`force_refresh: bool = False`. When the server advertised `ttlMs` > 0 (modern era) the
+list is cached until it expires, a `list_changed` notification arrives or the client
+reconnects; `force_refresh=True` bypasses the cache.
+
 ```python
 async def call_tool(name: str, arguments: dict | None = None) -> Any
 ```

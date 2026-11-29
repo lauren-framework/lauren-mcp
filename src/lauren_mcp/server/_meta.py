@@ -9,6 +9,9 @@ from typing import TYPE_CHECKING, Any
 from lauren_mcp._types import ToolAnnotations
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from lauren_mcp._server._envelope import CachePolicy
     from lauren_mcp._types import ResourceAnnotations
 
 # Attribute names used to store metadata on decorated objects
@@ -40,6 +43,9 @@ class McpServerMeta:
 
     path: str
     transport: str  # "ws" | "sse" | "streamable" | "both" | "all"
+    #: Freshness advertised on modern-era list results: one policy for every
+    #: list method, or a mapping of list method to policy.  ``None`` = ttl 0.
+    cache: CachePolicy | Mapping[str, CachePolicy] | None = None
 
 
 @dataclass
