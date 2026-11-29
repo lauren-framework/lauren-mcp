@@ -126,4 +126,74 @@ pins = "spec"
 # (spec), so the slow 3 s call returns early without a result.
 assert = "elapsed < 2.5 and 'result' not in outcome"
 
-# ---- modern era: empty until the dual-era protocol core lands ----
+# ---- modern era: grows with each modern-era PRD; kind = "modern" skips the handshake ----
+# Each scenario carries its own per-request ``_meta`` envelope (no initialize, no session).
+[[scenario]]
+id = "modern/discover-stdio"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "server/discover"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.protocolVersions[0] == '2026-07-28' and '2025-11-25' in result.protocolVersions and result.serverInfo.name != ''"
+
+[[scenario]]
+id = "modern/discover-http"
+era = "modern"
+transport = "streamable"
+kind = "modern"
+method = "server/discover"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.protocolVersions[0] == '2026-07-28' and 'tools' in result.capabilities"
+
+[[scenario]]
+id = "modern/tools-call-sessionless-stdio"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "tools/call"
+params = { name = "echo", arguments = { text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.content[0].text == 'hi'"
+
+[[scenario]]
+id = "modern/tools-call-sessionless-http"
+era = "modern"
+transport = "streamable"
+kind = "modern"
+method = "tools/call"
+params = { name = "echo", arguments = { text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.content[0].text == 'hi'"
+
+[[scenario]]
+id = "modern/malformed-envelope-invalid-params"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = 20260728 } }
+pins = "spec"
+assert = "error.code == -32602"
+
+[[scenario]]
+id = "modern/malformed-envelope-invalid-params-http"
+era = "modern"
+transport = "streamable"
+kind = "modern"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = 20260728 } }
+pins = "spec"
+assert = "error.code == -32602"
+
+[[scenario]]
+id = "modern/unsupported-version-lists-supported"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2099-01-01" } }
+pins = "spec"
+assert = "error.code == -32602 and '2026-07-28' in error.data.supported"

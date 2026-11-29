@@ -17,7 +17,8 @@ Node process cannot reach an in-process app.
 
 Recorded in `tests/conformance/baseline.json`.
 
-**Repo-local scenarios: 13 total, 12 pass, 1 debt, 0 fail** (all legacy era).
+**Repo-local scenarios: 20 total, 19 pass, 1 debt, 0 fail** (13 legacy, 7 modern; run with
+`lmcp conformance --era all`, the default is legacy only).
 
 **Official suite 0.1.16, server mode, active suite: 26 of 32 scenarios pass (81 %).**
 For reference, the SDK tier rules are 100 % for Tier 1 and 80 % for Tier 2 (SEP-1730).
@@ -61,11 +62,13 @@ Local debt (pinned current behaviour that differs from the spec, or is unsettled
   `2025-11-25`. Echoing each of the four advertised versions (`2024-11-05`, `2025-03-26`,
   `2025-06-18`, `2025-11-25`), unknown-version fallback, and the legacy HTTP+SSE transport
   are covered only by local scenarios.
-* **Modern (`2026-07-28`) era.** The suite has no scenarios for it. The server now has
-  the era core (per-request era detection, sessionless Streamable HTTP, `ping` and
-  `logging/setLevel` removed for modern peers) but not yet `server/discover`, `resultType`
-  or `subscriptions/listen`, so no modern conformance scenario can pass; the local
-  `modern` bucket stays empty until those land.
+* **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 7
+  local `modern/*` scenarios are the only measurement: `server/discover` over stdio and
+  Streamable HTTP, sessionless `tools/call` carrying the `_meta` envelope, and the
+  `-32602` answers for a malformed envelope and an unserved revision. They use
+  `kind = "modern"` (no `initialize`; the scenario's params carry their own `_meta`).
+  Not yet implemented, so unmeasured: `resultType`, `ttlMs`/`cacheScope`, multi
+  round-trip requests and `subscriptions/listen`.
 
 Local scenarios supplement the official suite; they never replace it. A scenario that
 pins current behaviour which contradicts the spec is `pins = "current"` and reports
