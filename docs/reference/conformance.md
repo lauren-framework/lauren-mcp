@@ -39,7 +39,7 @@ Two caveats about reading this number:
 
 1. The official suite looks entities up by name (`test_simple_text`, `test://static-text`,
    ...). The fixture provides most of them, so the score reflects protocol behaviour
-   rather than a missing fixture. The five "No fixture" rows are fixture gaps, not
+   rather than a missing fixture. The six scenarios in the "No fixture" rows are fixture gaps, not
    proven protocol defects; they are listed as expected failures until a fixture exists.
 2. A tool annotated `-> ToolOutput` gets an `outputSchema` derived from the annotation and
    is then rejected for returning no `structuredContent`. The fixture avoids that by not
