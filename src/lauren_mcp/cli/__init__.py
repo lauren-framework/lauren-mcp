@@ -13,10 +13,18 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
-from lauren_mcp.cli._commands import call, dev, inspect_cmd, install, run  # noqa: E402, F401
+from lauren_mcp.cli._commands import (  # noqa: E402, F401
+    call,
+    conformance,
+    dev,
+    inspect_cmd,
+    install,
+    run,
+)
 
 app.command("run")(run)
 app.command("dev")(dev)
 app.command("inspect")(inspect_cmd)
 app.command("call")(call)
 app.command("install")(install)
+app.command("conformance")(conformance)

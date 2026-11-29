@@ -5,6 +5,9 @@ on:
     branches: ["main", "dev"]
   pull_request:
     branches: ["main", "dev"]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1" # weekly: official conformance suite
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -117,6 +120,79 @@ jobs:
           name: lauren-mcp
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # --------------------------------------------------------------------------
+  # Conformance (hermetic) — every PR; no network, no Node.  Fails only when the
+  # report regresses against tests/conformance/baseline.json (known failures are
+  # recorded there as "debt"; the baseline can only improve).
+  # --------------------------------------------------------------------------
+  conformance-hermetic:
+    name: Conformance (hermetic, legacy era)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: false
+
+      - name: Install nox
+        run: uv tool install nox
+
+      - name: Run local scenarios and gate against the baseline
+        run: nox -s conformance
+
+      - name: Re-check the report with the standalone comparator
+        run: >
+          uv run python tools/check_conformance_baseline.py
+          --report tests/conformance/report.json
+          --baseline tests/conformance/baseline.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-report
+          path: tests/conformance/report.json
+
+  # --------------------------------------------------------------------------
+  # Conformance (official suite) — opt in: label `conformance`, manual dispatch or
+  # weekly schedule.  Known failures live in
+  # tests/conformance/official-expected-failures.yml; the suite exits 1 on a new
+  # failure AND on a stale entry, so the list can only shrink.
+  # --------------------------------------------------------------------------
+  conformance-official:
+    name: Conformance (official suite 0.1.16)
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      contains(github.event.pull_request.labels.*.name, 'conformance')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: false
+
+      - name: Install nox
+        run: uv tool install nox
+
+      - name: Run the official suite
+        run: nox -s conformance_official
 
   # --------------------------------------------------------------------------
   # Extras matrix — verify import guards for each install variant

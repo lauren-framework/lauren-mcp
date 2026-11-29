@@ -13,7 +13,16 @@ PRIMARY_PYTHON = "3.12"
 SUPPORTED_PYTHONS = ["3.11", "3.12", "3.13", "3.14"]
 ROOT = pathlib.Path(__file__).parent.resolve()
 
-nox.options.sessions = ["lint", "tests", "format", "build", "build_check", "llms_check", "prek"]
+nox.options.sessions = [
+    "lint",
+    "tests",
+    "format",
+    "build",
+    "build_check",
+    "llms_check",
+    "prek",
+    "conformance",
+]
 nox.options.reuse_venv = "yes"
 
 # ---------------------------------------------------------------------------
@@ -111,6 +120,34 @@ def tests_extras(session: nox.Session) -> None:
                 ),
                 external=False,
             )
+
+
+# ---------------------------------------------------------------------------
+# Conformance
+# ---------------------------------------------------------------------------
+
+
+@nox.session(python=False, name="conformance")
+def conformance(session: nox.Session) -> None:
+    """Hermetic conformance: local scenarios plus the baseline gate (no network, no Node)."""
+    _install_all(session)
+    session.run(
+        "uv", "run", "--extra", "all", "--dev", "lmcp", "conformance", "--era", "all",
+        *session.posargs,
+        external=True,
+    )  # fmt: skip
+
+
+@nox.session(python=False, name="conformance_official")
+def conformance_official(session: nox.Session) -> None:
+    """Run the pinned official suite (needs Node + network) against the fixture server."""
+    _install_all(session)
+    session.env["LMCP_NETWORK_TESTS"] = "1"
+    session.run(
+        "uv", "run", "--extra", "all", "--dev", "lmcp", "conformance", "--era", "all", "--official",
+        *session.posargs,
+        external=True,
+    )  # fmt: skip
 
 
 # ---------------------------------------------------------------------------

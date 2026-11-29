@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added — conformance harness
+
+- `lmcp conformance`, `tests/conformance/` and `nox -s conformance` / `conformance_official`:
+  hermetic legacy-era scenarios plus the pinned official `@modelcontextprotocol/conformance`
+  suite, gated by a checked-in baseline that known failures cannot grow. See
+  `docs/reference/conformance.md` for the recorded baseline.
+
 ### Added — MCP client/server capabilities
 
 - Typed `McpToolContext.list_roots()`, roots-change callback registration, and explicit

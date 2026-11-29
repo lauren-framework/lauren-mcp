@@ -339,3 +339,40 @@ def _absolute_file_spec(file_spec: str) -> str:
         file_part, class_name = file_spec.rsplit(":", 1)
         return f"{Path(file_part).resolve()}:{class_name}"
     return str(Path(file_spec).resolve())
+
+
+def conformance(
+    scenario: Annotated[list[str] | None, typer.Option(help="Scenario id; repeatable")] = None,
+    transport: Annotated[str, typer.Option(help="stdio | streamable | all")] = "all",
+    era: Annotated[str, typer.Option(help="legacy | modern | all")] = "legacy",
+    official: Annotated[
+        bool,
+        typer.Option(
+            "--official/--no-official",
+            help="Also run the official suite via npx (needs network + Node; LMCP_NETWORK_TESTS=1)",
+        ),
+    ] = False,
+    update_baseline: Annotated[
+        bool, typer.Option("--update-baseline", help="Rewrite tests/conformance/baseline.json")
+    ] = False,
+    list_only: Annotated[bool, typer.Option("--list", help="List scenario ids and exit")] = False,
+) -> None:
+    """Run the repo conformance scenarios and compare against the baseline.
+
+    Needs a source checkout (the scenarios live in tests/conformance).
+
+    Exit codes: 0 gate passed, 1 gate failed, 2 environment problem
+    (missing Node with --official, unreadable baseline).
+    """
+    from lauren_mcp.conformance import run_cli  # noqa: PLC0415
+
+    raise typer.Exit(
+        code=run_cli(
+            scenarios=scenario or [],
+            transport=transport,
+            era=era,
+            official=official,
+            update_baseline=update_baseline,
+            list_only=list_only,
+        )
+    )
