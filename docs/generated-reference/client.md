@@ -15,3 +15,7 @@
 ::: lauren_mcp._client._oauth.InMemoryTokenStorage
 
 ::: lauren_mcp._client._streamable.McpStreamableHttpClient
+
+::: lauren_mcp._client._cimd.fetch_client_metadata
+
+::: lauren_mcp._client._cimd.CimdDocument

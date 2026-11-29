@@ -572,6 +572,154 @@ async with bridge:
 
 ---
 
+## Authorization (RFC 8707 resource indicators, CIMD)
+
+Opt-in OAuth hardening.  The client names the resource when it requests a token
+(RFC 8707 `resource`); the server rejects a token whose `aud` does not name it.  By
+default the server validates nothing.  stdio is exempt.  Guide: `docs/guides/authorization.md`.
+
+### ClientCredentialsProvider
+
+```python
+class ClientCredentialsProvider:
+    def __init__(
+        self,
+        token_endpoint: str,
+        client_id: str,
+        client_secret: str,
+        scopes: list[str] | None = None,
+        storage: TokenStorage | None = None,
+        extra_params: dict[str, str] | None = None,
+        resource: str | list[str] | None = None,
+    ) -> None: ...
+    @property
+    def resources(self) -> tuple[str, ...]: ...
+    def with_resource(self, resource: str | list[str]) -> ClientCredentialsProvider: ...
+    async def get_token(self) -> str: ...
+```
+
+`httpx` auth object (requires `lauren-mcp[http]`) for the OAuth `client_credentials`
+grant.  `resource` is canonicalised and sent as one repeated `resource` form field per
+resource (never space-joined); with no `resource` the form is unchanged.  `with_resource`
+binds once, before the first token request (`ValueError` otherwise).  The factories
+`McpServer.http(..., auth=, resource=)` and `McpServer.streamable_http(..., auth=,
+resource=)` call it for you.  Redirects from the token endpoint are never followed; the
+token, secret and token response are never logged; a `client_id` that is not a URL logs
+one `WARNING` (dynamic client registration is deprecated in `2026-07-28` and is not
+implemented).
+
+### OAuthSettings
+
+```python
+@dataclass(frozen=True)
+class OAuthSettings:
+    authorization_server_metadata: Any | None = None   # has .to_dict(); RFC 8414
+    protected_resource_metadata: Any | None = None     # has .to_dict(); RFC 9728
+    verifier: TokenVerifier | None = None
+    resource_policy: ResourcePolicy | None = None
+```
+
+Pass as `McpServerModule.for_root(server, transport="streamable", oauth_settings=...)`.
+`verifier` and `resource_policy` enable token enforcement and must be given together
+(`ValueError` otherwise).  Enforcement covers every `POST`/`GET`/`DELETE` on the
+Streamable HTTP endpoint, runs before the body is read, and answers `401` (`403` for
+`insufficient_scope`) with `WWW-Authenticate: Bearer error=..., resource_metadata=...`.
+`for_root` raises `ValueError` when enforcement is combined with a ws/sse transport.
+
+### ResourcePolicy
+
+```python
+@dataclass(frozen=True)
+class ResourcePolicy:
+    canonical_uri: str                  # this server, e.g. "https://tools-a.example.com/mcp"
+    issuer: str | None = None           # required exact `iss` when set
+    require_audience: bool = True
+    require_expiry: bool = True
+    required_scopes: tuple[str, ...] = ()
+    clock_skew_s: int = 60
+    metadata_url: str | None = None     # advertised as resource_metadata
+```
+
+`aud` (string or list) or an RFC 8707 `resource` echo must contain `canonical_uri`
+exactly (canonicalised; no prefix match).  A token naming another resource is rejected
+even when `require_audience=False`.
+
+### TokenVerifier
+
+```python
+class TokenVerifier(Protocol):
+    def verify(self, token: str) -> Mapping[str, Any]: ...   # may be async
+```
+
+Establishes authenticity only and returns the claims; raise `TokenRejected` otherwise.
+Audience, issuer, expiry and scope are always checked afterwards.  A verifier that
+raises anything else, or returns a non-mapping, fails closed with `401`.
+
+### TokenRejected
+
+```python
+class TokenRejected(Exception):
+    detail: str   # short fixed phrase used as error_description; never put a token in it
+```
+
+### HmacTokenVerifier
+
+```python
+class HmacTokenVerifier:
+    def __init__(self, secret: str | bytes) -> None: ...   # >= 32 bytes
+    def verify(self, token: str) -> dict[str, Any]: ...
+```
+
+Stdlib-only HS256 JWT verifier: HS256 only (`alg: none` and every other algorithm are
+rejected), constant-time compare, signature checked before the payload is parsed.  For
+RS256/JWKS use a gateway or your own `TokenVerifier`.
+
+### canonicalize_resource
+
+```python
+def canonicalize_resource(uri: str) -> str: ...
+```
+
+Canonical form of an RFC 8707 resource URI: absolute ASCII http(s), no fragment, query or
+user information; lower-case scheme and host, default port dropped, empty path becomes
+`/`.  Raises `ValueError` otherwise.
+
+### fetch_client_metadata
+
+```python
+async def fetch_client_metadata(
+    client_id_url: str, *, timeout: float = 5.0, ttl: float = 300.0
+) -> CimdDocument: ...
+```
+
+Fetches and validates a Client ID Metadata Document (CIMD, SEP-991): `https` (or
+loopback `http`) URL with a path and no fragment; at most two same-origin redirects; body
+at most 64 KiB; document `client_id` equals the URL; `redirect_uris` non-empty and
+https/loopback; no `client_secret_*` auth method and no `client_secret`.  Raises
+`CimdError`.  Requires `lauren-mcp[http]`.  For a client reading its own document.
+
+### CimdDocument
+
+```python
+@dataclass(frozen=True)
+class CimdDocument:
+    client_id: str
+    redirect_uris: tuple[str, ...]
+    token_endpoint_auth_method: str = "none"
+    client_name: str | None = None
+    raw: Mapping[str, Any]
+```
+
+### CimdError
+
+```python
+class CimdError(Exception): ...
+```
+
+Raised by `fetch_client_metadata` for any fetch or validation failure.
+
+---
+
 ## Wire types
 
 ### JsonRpcRequest

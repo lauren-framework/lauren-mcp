@@ -37,6 +37,7 @@ Supported: `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` (LATEST)
 - `@mcp_tool(*, name, description, annotations, timeout, tags, meta, output_schema, structured_output)`
 - `@mcp_resource(uri_template, *, name, description, mime_type)` — RFC 6570: `{+p}`, `{p*}`, `{?p1,p2}`
 - `@mcp_prompt(name, *, description)`, `@mcp_completion(target, argument)`, `@mcp_lifespan()`
+- `McpServerModule.for_root(..., oauth_settings=OAuthSettings(verifier=HmacTokenVerifier(key), resource_policy=ResourcePolicy(uri)))` — opt-in bearer-token enforcement with audience binding (RFC 8707) on Streamable HTTP; off by default
 - `McpToolContext` — injected via type annotation in tool methods
   - `ctx.report_progress()`, `ctx.log()`, `ctx.sample()`, `ctx.elicit()`, `ctx.cancel_requested`
   - `ctx.lifespan_context` — dict yielded by `@mcp_lifespan()`

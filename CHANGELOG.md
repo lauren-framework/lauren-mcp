@@ -9,6 +9,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Authorization hardening (PRD #10, refs #70): RFC 8707 resource indicators and CIMD.
+  - Client: `ClientCredentialsProvider(resource=...)` and
+    `McpServer.http/streamable_http(..., auth=, resource=)` send one canonicalised,
+    repeated `resource` form field per resource (never space-joined) so the
+    authorization server can bind the token. With no `resource` the token request is
+    byte-identical to before. A provider binds once, before its first token request.
+  - Server (opt-in): `OAuthSettings(verifier=..., resource_policy=ResourcePolicy(...))`,
+    passed as `mcp_streamable_http_controller(oauth_settings=)` or
+    `McpServerModule.for_root(oauth_settings=)`, enforces a bearer token on every `POST`,
+    `GET` and `DELETE` of the Streamable HTTP endpoint, before the body is read: `aud` /
+    `resource` must name this server exactly, `iss` must match when configured, `exp` /
+    `nbf` are checked, `required_scopes` yield `403`. Rejections are `401` with an
+    RFC 6750 `WWW-Authenticate` challenge whose `resource_metadata` comes from the policy.
+    A token that names another resource is rejected even with `require_audience=False`.
+    Stdlib-only `HmacTokenVerifier` (HS256 only, no `alg: none`, key >= 32 bytes) and a
+    `TokenVerifier` protocol for your own. A verifier without a policy, or the reverse, is
+    refused; enforcement with a ws/sse transport raises `ValueError`. With no verifier and
+    policy the server behaves exactly as before.
+  - `fetch_client_metadata()` / `CimdDocument` / `CimdError`: fetch and validate a Client ID
+    Metadata Document (https only, same-origin redirects, 64 KiB cap, `client_id` must equal
+    the URL, no shared-secret methods). Dynamic client registration is deprecated in
+    `2026-07-28` and deliberately not implemented.
+  - New public symbols: `OAuthSettings`, `ResourcePolicy`, `TokenVerifier`, `TokenRejected`,
+    `HmacTokenVerifier`, `canonicalize_resource`, `ClientCredentialsProvider`,
+    `fetch_client_metadata`, `CimdDocument`, `CimdError`. No new runtime dependency. See
+    `docs/guides/authorization.md` for the threat model.
+
+### Security
+
+- Documented that the server does not authenticate callers unless a verifier and resource
+  policy are configured; the `.well-known` metadata alone enforces nothing.
+- The token request never follows redirects, so the client secret cannot be forwarded to
+  another host; a non-https token endpoint (other than loopback) logs a warning.
+
+### Changed (authorization)
+
+- `ClientCredentialsProvider` logs one `WARNING` at construction when `client_id` is not a
+  URL (the dynamically-registered shape; DCR is deprecated in `2026-07-28`).
+
 ### Changed
 
 - **Breaking:** `mcp_lifespan` is now a decorator factory like every other decorator.

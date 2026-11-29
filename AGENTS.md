@@ -99,7 +99,10 @@ Check before merging: `decorator()(target) is target` must hold, and a test must
 | `src/lauren_mcp/_client/_ws.py` | `McpWebSocketClient` (requires `[ws]` extra) |
 | `src/lauren_mcp/_client/_sse.py` | `McpHttpSseClient` (requires `[http]` extra) |
 | `src/lauren_mcp/_client/_streamable.py` | `McpStreamableHttpClient` — MCP 2025-03-26 (requires `[http]` extra) |
-| `src/lauren_mcp/_client/_oauth.py` | `ClientCredentialsProvider`, `InMemoryTokenStorage` |
+| `src/lauren_mcp/_client/_oauth.py` | `ClientCredentialsProvider` (RFC 8707 `resource`), `InMemoryTokenStorage` |
+| `src/lauren_mcp/_client/_cimd.py` | `fetch_client_metadata`, `CimdDocument`, `CimdError` (Client ID Metadata Documents; never DCR) |
+| `src/lauren_mcp/_resource.py` | `canonicalize_resource` — the one resource-URI canonical form shared by client and server |
+| `src/lauren_mcp/_server/_auth.py` | `OAuthSettings`, `ResourcePolicy`, `TokenVerifier`, `HmacTokenVerifier`, `check_claims`, `authenticate_bearer`, `build_challenge` (opt-in bearer-token enforcement) |
 | `src/lauren_mcp/cli/__init__.py` | Typer `app` ("lmcp" entry-point, requires `[cli]` extra) |
 | `src/lauren_mcp/cli/__main__.py` | `python -m lauren_mcp.cli` entry-point |
 | `src/lauren_mcp/cli/_commands.py` | `run`, `dev`, `inspect`, `call`, `install` commands |

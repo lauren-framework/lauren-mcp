@@ -165,6 +165,7 @@ src/lauren_mcp/
                            McpSamplingLoopError, build_elicitation_schema
     _subscriptions.py      ResourceSubscriptionManager — per-URI subscriber fan-out
     _event_store.py        EventStore ABC, InMemoryEventStore
+    _auth.py               OAuthSettings, ResourcePolicy, HmacTokenVerifier (opt-in token enforcement)
     _transport_security.py TransportSecuritySettings, McpTransportSecurityGuard
                            (DNS rebinding protection)
     _otel.py               instrument_dispatcher — wraps each handler in an OTel span
@@ -181,7 +182,8 @@ src/lauren_mcp/
     _sse.py                McpHttpSseClient (requires [http] extra)
     _streamable.py         McpStreamableHttpClient — MCP 2025-03-26 transport
                            (requires [http] extra)
-    _oauth.py              ClientCredentialsProvider, InMemoryTokenStorage
+    _oauth.py              ClientCredentialsProvider (RFC 8707 resource), InMemoryTokenStorage
+    _cimd.py               fetch_client_metadata, CimdDocument (Client ID Metadata Documents)
 
   cli/
     __init__.py            Typer app "lmcp" (requires [cli] extra)
