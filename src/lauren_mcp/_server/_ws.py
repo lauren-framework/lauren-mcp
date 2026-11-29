@@ -17,6 +17,7 @@ from lauren import (
 )
 
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
+from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -37,7 +38,6 @@ _logger = logging.getLogger(__name__)
 
 # MCP notification methods handled specially by the transport layer
 _METHOD_INITIALIZED = "notifications/initialized"
-_METHOD_CANCEL = "$/cancelRequest"
 
 # Default timeout for server-initiated client RPCs (sampling / elicitation).
 _CLIENT_RPC_TIMEOUT = 120.0
@@ -72,8 +72,10 @@ def mcp_ws_controller(
        is rejected with ``INVALID_REQUEST``.
     4. Forwards :class:`JsonRpcRequest` messages to the injected
        :class:`McpDispatcher` and sends the result back over the socket.
-    5. Handles ``$/cancelRequest`` notifications by calling
-       :meth:`McpDispatcher.cancel`.
+    5. Handles ``notifications/cancelled`` notifications (and the legacy
+       ``$/cancelRequest`` alias) by calling :meth:`McpDispatcher.cancel`.
+       Requests run as concurrent tasks so the cancel is read while the
+       call is still running; a peer-cancelled request gets no response.
     6. Supports server-initiated requests to the client (sampling /
        elicitation) by tracking ``srv-`` prefixed request ids and routing the
        client's response frames back to the awaiting coroutine.
@@ -110,6 +112,10 @@ def mcp_ws_controller(
     class McpWsController:
         """MCP WebSocket gateway — one instance per connection (REQUEST scope)."""
 
+        # Serialises frame writes (requests run concurrently); created lazily
+        # so instances built without ``__init__`` (tests) still work.
+        _write_lock: asyncio.Lock | None = None
+
         def __init__(
             self,
             dispatcher: McpDispatcher,
@@ -127,6 +133,7 @@ def mcp_ws_controller(
             # Server-initiated RPCs awaiting a client response.
             self._pending_client_rpcs: dict[str, asyncio.Future[Any]] = {}
             self._next_srv_id = 0
+            self._write_lock = asyncio.Lock()
 
         @on_connect
         async def handle_connect(self, ws: WebSocket) -> None:
@@ -142,14 +149,14 @@ def mcp_ws_controller(
             await ws.accept()
 
             async def _send(raw: str) -> None:
-                await ws.send_text(raw)
+                await self._send(ws, raw)
 
             self._registry_key = self._registry.register(_send)
 
             async def _send_notification(payload: dict[str, Any]) -> None:
                 import json
 
-                await ws.send_text(json.dumps(payload))
+                await self._send(ws, json.dumps(payload))
 
             binding = TransportBinding(
                 headers=getattr(ws, "headers", None),
@@ -186,7 +193,8 @@ def mcp_ws_controller(
                 fut: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
                 self._pending_client_rpcs[req_id] = fut
                 try:
-                    await ws.send_text(
+                    await self._send(
+                        ws,
                         json.dumps(
                             {
                                 "jsonrpc": "2.0",
@@ -194,7 +202,7 @@ def mcp_ws_controller(
                                 "method": method,
                                 "params": params,
                             }
-                        )
+                        ),
                     )
                     return await asyncio.wait_for(fut, timeout=_CLIENT_RPC_TIMEOUT)
                 finally:
@@ -202,19 +210,54 @@ def mcp_ws_controller(
 
             return client_rpc
 
+        async def _send(self, ws: Any, payload: str) -> None:
+            """Write one frame; the lock keeps concurrent results from interleaving."""
+            if self._write_lock is None:
+                self._write_lock = asyncio.Lock()
+            async with self._write_lock:
+                await ws.send_text(payload)
+
+        async def _run_frame_task(self, ws: Any, raw: str) -> None:
+            try:
+                await self._handle_frame(ws, raw)
+            except Exception:
+                _logger.exception("Unhandled error in MCP frame handler")
+
         async def _message_loop(self, ws: Any) -> None:
-            """Continuously receive frames and dispatch them until the socket closes."""
-            while True:
-                try:
-                    raw: str = await ws.receive_text()
-                except Exception:
-                    # WebSocketDisconnect or any transport error — exit cleanly.
-                    break
-                try:
-                    await self._handle_frame(ws, raw)
-                except Exception:
-                    _logger.exception("Unhandled error in MCP frame handler")
-                    break
+            """Receive frames until the socket closes.
+
+            Requests (other than ``initialize``) run as tasks so the loop keeps
+            reading and a ``notifications/cancelled`` frame is observed while the
+            call it targets is still running.  Notifications and ``initialize``
+            are handled inline, preserving ordering.
+            """
+            frame_tasks: set[asyncio.Task[None]] = set()
+            try:
+                while True:
+                    try:
+                        raw: str = await ws.receive_text()
+                    except Exception:
+                        # WebSocketDisconnect or any transport error — exit cleanly.
+                        break
+                    try:
+                        parsed = parse_message(raw)
+                    except McpParseError:
+                        parsed = None
+                    if isinstance(parsed, JsonRpcRequest) and parsed.method != "initialize":
+                        task = asyncio.create_task(self._run_frame_task(ws, raw))
+                        frame_tasks.add(task)
+                        task.add_done_callback(frame_tasks.discard)
+                        continue
+                    try:
+                        await self._handle_frame(ws, raw)
+                    except Exception:
+                        _logger.exception("Unhandled error in MCP frame handler")
+                        break
+            finally:
+                for task in frame_tasks:
+                    task.cancel()
+                if frame_tasks:
+                    await asyncio.gather(*frame_tasks, return_exceptions=True)
 
         async def _handle_frame(self, ws: Any, raw: str) -> None:
             """Parse *raw* and route it to the correct handler."""
@@ -227,7 +270,7 @@ def mcp_ws_controller(
                     code=McpErrorCode.PARSE_ERROR,
                     message=str(exc),
                 )
-                await ws.send_text(err.to_json())
+                await self._send(ws, err.to_json())
                 return
 
             # --- Notifications (no id, no response needed) ---
@@ -246,7 +289,7 @@ def mcp_ws_controller(
                         code=McpErrorCode.INVALID_REQUEST,
                         message=("Server has not been initialized. Send 'initialize' first."),
                     )
-                    await ws.send_text(err.to_json())
+                    await self._send(ws, err.to_json())
                     return
 
                 if msg.method == "initialize":
@@ -255,7 +298,10 @@ def mcp_ws_controller(
                 response: JsonRpcResponse | JsonRpcErrorResponse = await self._dispatcher.dispatch(
                     msg
                 )
-                await ws.send_text(response.to_json())
+                if self._dispatcher.was_peer_cancelled(msg.id):
+                    _logger.debug("Dropping response for peer-cancelled request %r", msg.id)
+                    return
+                await self._send(ws, response.to_json())
                 return
 
             # JsonRpcResponse / JsonRpcErrorResponse — the client replying to
@@ -297,17 +343,8 @@ def mcp_ws_controller(
                 self._initialized = True
                 return
 
-            if method == _METHOD_CANCEL:
-                params = notification.params or {}
-                if isinstance(params, dict):
-                    request_id = params.get("id")
-                    if request_id is not None:
-                        cancelled = self._dispatcher.cancel(request_id)
-                        if not cancelled:
-                            _logger.debug(
-                                "$/cancelRequest: no in-flight task for id=%r",
-                                request_id,
-                            )
+            if is_cancel_notification(method):
+                handle_cancel(self._dispatcher, method, notification.params)
                 return
 
             # All other notifications are silently accepted (spec says
