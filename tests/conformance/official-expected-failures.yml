@@ -2,13 +2,9 @@
 # The suite exits 1 for a failure NOT listed here AND for a listed scenario that now
 # passes (stale entry), so this list can only shrink.  See docs/reference/conformance.md.
 server:
-  - dns-rebinding-protection
   - elicitation-sep1034-defaults
   - elicitation-sep1330-enums
-  - prompts-list
-  - resources-read-text
   - tools-call-elicitation
-  - tools-call-error
   - tools-call-sampling
   - tools-call-with-logging
   - tools-call-with-progress

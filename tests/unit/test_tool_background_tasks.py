@@ -211,8 +211,8 @@ class TestBackgroundTaskExecution:
         meta = _make_meta(S.mytool)
         server = S()
         resp = await _call_tool(server, meta, {})
-        # Tool raised → error result from dispatcher
-        assert hasattr(resp, "error")
+        # Tool raised → a normal result carrying isError
+        assert resp.result["isError"] is True
         # Tasks added before raise still run
         await _wait_for(side_effects)
         assert side_effects == [99]

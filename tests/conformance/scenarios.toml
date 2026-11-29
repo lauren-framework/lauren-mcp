@@ -121,11 +121,9 @@ id = "legacy/cancel-request"
 era = "legacy"
 transport = "streamable"
 kind = "cancel"
-pins = "current"
-# The server listens for LSP's `$/cancelRequest`, not the spec's
-# `notifications/cancelled` (_server/_streamable.py, _server/_stdio.py), so the
-# slow call runs to completion.  Flips to `pass` when the cancellation fix lands.
-assert = "elapsed >= 2.5 and 'result' in outcome"
-spec_assert = "elapsed < 2.5"
+pins = "spec"
+# notifications/cancelled aborts the in-flight call: the server sends no response
+# (spec), so the slow 3 s call returns early without a result.
+assert = "elapsed < 2.5 and 'result' not in outcome"
 
 # ---- modern era: empty until the dual-era protocol core lands ----

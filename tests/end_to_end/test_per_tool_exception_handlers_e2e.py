@@ -19,7 +19,7 @@ import textwrap
 import pytest
 import pytest_asyncio
 
-from lauren_mcp import McpCallError, McpServer
+from lauren_mcp import McpServer
 from lauren_mcp._client._stdio import McpStdioClient
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -186,11 +186,10 @@ async def test_good_input_returns_normal_result(client: McpStdioClient):
     assert result["structuredContent"]["result"] == 8
 
 
-async def test_unhandled_exception_raises_mcp_call_error(client: McpStdioClient):
-    """Unhandled exception → McpCallError raised on the client."""
-    with pytest.raises(McpCallError) as exc_info:
-        await client.call_tool("crashing_tool", {})
-    assert exc_info.value.code == -32603  # INTERNAL_ERROR
+async def test_unhandled_exception_returns_is_error_result(client: McpStdioClient):
+    """Unhandled exception → a normal result with isError on the client."""
+    result = await client.call_tool("crashing_tool", {})
+    assert result["isError"] is True
 
 
 async def test_tools_list_does_not_expose_handlers(client: McpStdioClient):

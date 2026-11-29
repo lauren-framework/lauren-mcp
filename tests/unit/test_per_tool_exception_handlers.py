@@ -269,8 +269,9 @@ async def test_unmatched_exception_propagates():
     tool_meta = getattr(Server.bad_tool, MCP_TOOL_META)
     handler = make_tools_call_handler(server, [tool_meta])
     req = JsonRpcRequest(method="tools/call", id=1, params={"name": "bad_tool", "arguments": {}})
-    with pytest.raises(TypeError, match="wrong type"):
-        await handler(req)
+    result = await handler(req)
+    assert result["isError"] is True
+    assert "wrong type" in result["content"][0]["text"]
 
 
 async def test_handler_not_called_on_success():
@@ -408,5 +409,6 @@ async def test_no_exception_handlers_exception_propagates():
     req = JsonRpcRequest(
         method="tools/call", id=1, params={"name": "crashing_tool", "arguments": {}}
     )
-    with pytest.raises(RuntimeError, match="crash"):
-        await handler(req)
+    result = await handler(req)
+    assert result["isError"] is True
+    assert "crash" in result["content"][0]["text"]
