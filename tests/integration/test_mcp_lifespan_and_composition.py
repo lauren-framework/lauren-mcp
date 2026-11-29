@@ -1,4 +1,4 @@
-"""Integration tests for @mcp_lifespan and server composition (mounts)."""
+"""Integration tests for @mcp_lifespan() and server composition (mounts)."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ _lifespan_events: list[str] = []
 
 @mcp_server("/mcp-ls")
 class _LifespanServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         _lifespan_events.append("startup")
         try:
@@ -85,18 +85,18 @@ class TestLifespan:
     def test_decorator_rejects_non_generator(self):
         with pytest.raises(TypeError, match="async generator"):
 
-            @mcp_lifespan
+            @mcp_lifespan()
             async def not_a_generator(self):
                 return {}
 
     def test_two_lifespans_rejected(self):
         @mcp_server("/dup")
         class TwoLifespans:
-            @mcp_lifespan
+            @mcp_lifespan()
             async def one(self):
                 yield {}
 
-            @mcp_lifespan
+            @mcp_lifespan()
             async def two(self):
                 yield {}
 

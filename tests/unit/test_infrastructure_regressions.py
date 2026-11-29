@@ -84,13 +84,13 @@ class TestMcpLifespanDecorator:
             return None
 
         with pytest.raises(TypeError, match="async generator"):
-            mcp_lifespan(invalid_lifespan)
+            mcp_lifespan()(invalid_lifespan)
 
     def test_marks_async_generator(self) -> None:
         async def lifespan():
             yield {"resource": "ready"}
 
-        decorated = mcp_lifespan(lifespan)
+        decorated = mcp_lifespan()(lifespan)
 
         assert decorated is lifespan
         assert hasattr(decorated, "__mcp_lifespan_meta__") or any(

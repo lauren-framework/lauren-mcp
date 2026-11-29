@@ -46,7 +46,7 @@ content block.
 ```
 AI client  ──── WebSocket / Streamable HTTP / SSE ────▶  Lauren app
                                                            └─ @mcp_server("/mcp")
-                                                               ├─ @mcp_lifespan    (startup/shutdown)
+                                                               ├─ @mcp_lifespan()    (startup/shutdown)
                                                                ├─ @mcp_tool()      search(...)
                                                                ├─ @mcp_tool()      add_item(...)
                                                                └─ @mcp_resource()  items://{id}
@@ -104,7 +104,7 @@ async def process(self, data: str, ctx: McpToolContext) -> str:
 
 ### Lifespan
 
-`@mcp_lifespan` on an async generator method runs once at server startup and once at
+`@mcp_lifespan()` on an async generator method runs once at server startup and once at
 shutdown. The dict the generator yields is available as `ctx.lifespan_context` inside
 every tool call — a clean pattern for sharing database connections, HTTP clients, or
 any other startup-time resource.

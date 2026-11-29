@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `mcp_lifespan` is now a decorator factory like every other decorator.
+  Bare `@mcp_lifespan` raises `TypeError`; write `@mcp_lifespan()`.
+- Every decorator (`mcp_server`, `mcp_tool`, `mcp_resource`, `mcp_prompt`,
+  `mcp_completion`, `mcp_lifespan`) now rejects bare use (`@mcp_tool` without a call)
+  with a `TypeError` that names the correct form, instead of misreading the decorated
+  function as a configuration argument.
+- `@mcp_server` no longer applies `@injectable(scope=Scope.SINGLETON)` itself; it only
+  attaches `McpServerMeta` and returns the class unchanged. `McpServerModule.for_root()`
+  and `make_mount_binder()` apply it (unless the class already carries `@injectable`).
+
 ### Added
 
 - Dual-era protocol core (PRD #1, part of #61). The server answers legacy peers

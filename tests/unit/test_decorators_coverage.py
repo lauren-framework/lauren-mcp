@@ -452,7 +452,7 @@ class TestMcpCompletionDecorator:
 
 
 # ---------------------------------------------------------------------------
-# @mcp_lifespan decorator
+# @mcp_lifespan() decorator
 # ---------------------------------------------------------------------------
 
 
@@ -461,7 +461,7 @@ class TestMcpLifespanDecorator:
         async def my_lifespan(self):
             yield {}
 
-        decorated = mcp_lifespan(my_lifespan)
+        decorated = mcp_lifespan()(my_lifespan)
         meta = getattr(decorated, MCP_LIFESPAN_META)
         assert meta.method_name == "my_lifespan"
 
@@ -470,14 +470,14 @@ class TestMcpLifespanDecorator:
             pass
 
         with pytest.raises(TypeError, match="async generator"):
-            mcp_lifespan(not_a_gen)
+            mcp_lifespan()(not_a_gen)
 
     def test_raises_on_sync_gen(self):
         def sync_gen(self):
             yield {}
 
         with pytest.raises(TypeError, match="async generator"):
-            mcp_lifespan(sync_gen)
+            mcp_lifespan()(sync_gen)
 
 
 # ---------------------------------------------------------------------------

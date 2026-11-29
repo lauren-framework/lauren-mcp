@@ -60,13 +60,13 @@ ctx.extras           # dict[str, Any] — integration scratch space
 
 ## `ctx.lifespan_context` — accessing startup resources
 
-When `@mcp_lifespan` is declared on the server class, the dict it yields is
+When `@mcp_lifespan()` is declared on the server class, the dict it yields is
 available as `ctx.lifespan_context` for every tool call:
 
 ```python
 @mcp_server("/mcp")
 class MyServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = await create_db_connection()
         try:
@@ -333,7 +333,7 @@ class ReviewResult(BaseModel):
 @mcp_server("/mcp", transport="all")
 class ReviewServer:
 
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         yield {"review_queue": []}
 

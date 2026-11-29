@@ -112,7 +112,7 @@ class FilesystemServer:
     # Lifespan: validate / create the sandbox root on startup.
     # ------------------------------------------------------------------
 
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self) -> Any:
         """Validate sandbox directory exists on startup; yield context dict."""
         root = Path(os.environ.get("MCP_FS_ROOT", "."))

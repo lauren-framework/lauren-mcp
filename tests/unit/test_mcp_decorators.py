@@ -77,14 +77,18 @@ class TestMcpServerDecorator:
         meta: McpServerMeta = getattr(MyServer, MCP_SERVER_META)
         assert meta.transport == "both"
 
-    def test_makes_class_injectable(self):
-        """@mcp_server should apply @injectable(scope=Scope.SINGLETON)."""
+    def test_injectable_is_applied_by_for_root_not_the_decorator(self):
+        """@mcp_server is metadata-only; for_root() applies @injectable."""
         from lauren._di import INJECTABLE_META
+
+        from lauren_mcp import McpServerModule
 
         @mcp_server("/mcp")
         class MyServer:
             pass
 
+        assert not hasattr(MyServer, INJECTABLE_META)
+        McpServerModule.for_root(MyServer)
         assert hasattr(MyServer, INJECTABLE_META)
 
     def test_returns_original_class(self):

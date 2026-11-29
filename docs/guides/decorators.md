@@ -1,7 +1,7 @@
 # Decorators in Depth
 
 Lauren MCP exposes four method-level decorators — `@mcp_tool`, `@mcp_resource`,
-`@mcp_prompt`, and `@mcp_lifespan` — and one class-level decorator —
+`@mcp_prompt`, and `@mcp_lifespan()` — and one class-level decorator —
 `@mcp_server`.  This guide covers every option each decorator accepts, how
 schema generation works, `McpToolContext`, and common patterns.
 
@@ -25,9 +25,16 @@ class MyServer:
 | `path` | `str` | — | Mount path; WebSocket will be at `{path}/ws` |
 | `transport` | `str` | `"ws"` | `"ws"`, `"sse"`, `"streamable"`, `"both"`, or `"all"` |
 
-The decorator also applies `@injectable(scope=Scope.SINGLETON)` so the class
-participates in the Lauren DI container — constructor dependencies are resolved
-automatically.
+The decorator only attaches metadata and returns the class unchanged.
+`McpServerModule.for_root()` applies `@injectable(scope=Scope.SINGLETON)` later,
+so the class participates in the Lauren DI container and constructor dependencies
+are resolved automatically.
+
+!!! note "Decorator convention"
+    Every lauren-mcp decorator is a factory that is always called
+    (`@mcp_tool()`, `@mcp_lifespan()`, `@mcp_server("/mcp")`); the bare form
+    (`@mcp_tool`) raises a `TypeError` naming the correct form. A decorator only
+    attaches metadata and returns the very same object.
 
 === "WebSocket only (default)"
 
@@ -268,7 +275,7 @@ async def search(self, query: str, ctx: McpToolContext) -> list:
 | `metadata` | `dict[str, Any]` | Request-level metadata from the client |
 | `state` | `dict[str, Any]` | Mutable per-call scratch space |
 | `extras` | `dict[str, Any]` | Extension bag for integrations |
-| `lifespan_context` | `dict[str, Any]` | Dict yielded by `@mcp_lifespan` |
+| `lifespan_context` | `dict[str, Any]` | Dict yielded by `@mcp_lifespan()` |
 
 ### Methods
 
@@ -362,7 +369,7 @@ elicitation support.
 
 ---
 
-## `@mcp_lifespan`
+## `@mcp_lifespan()`
 
 Marks an `async generator` method as the server's lifespan hook.  The
 generator runs once at server startup; the dict it yields is available to
@@ -374,7 +381,7 @@ from lauren_mcp import mcp_server, mcp_lifespan, mcp_tool, McpToolContext
 
 @mcp_server("/mcp")
 class MyServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = await connect_database()
         cache = await connect_cache()
@@ -392,12 +399,13 @@ class MyServer:
 ```
 
 !!! note
-    `@mcp_lifespan` is a bare decorator (no call parentheses):
-    `@mcp_lifespan`, not `@mcp_lifespan()`.
+    Like every lauren-mcp decorator, `@mcp_lifespan()` is always called, even
+    though it takes no arguments. The bare form `@mcp_lifespan` raises a
+    `TypeError`.
 
 !!! warning
     The decorated method must be an async generator — it must contain exactly
-    one `yield`.  `@mcp_lifespan` raises `TypeError` on ordinary `async def`
+    one `yield`.  `@mcp_lifespan()` raises `TypeError` on ordinary `async def`
     methods.
 
 ---
@@ -832,7 +840,7 @@ class ShopServer:
 
     # ----- lifespan -----
 
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         catalogue = await build_catalogue(PRODUCTS)
         try:

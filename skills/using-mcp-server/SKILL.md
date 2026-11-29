@@ -2,7 +2,7 @@
 skill: using-mcp-server
 version: 3.1.0
 tags: [mcp, server, decorator, lauren, lifespan, structured-output, composition, guards, interceptors, exception-handlers, set-metadata, lauren-mcp]
-summary: Expose a Lauren service as an MCP server using @mcp_server, @mcp_tool, @mcp_resource, @mcp_prompt, and @mcp_lifespan.
+summary: Expose a Lauren service as an MCP server using @mcp_server, @mcp_tool, @mcp_resource, @mcp_prompt, and @mcp_lifespan().
 ---
 
 # Skill: Using MCP Server
@@ -40,7 +40,7 @@ Use this skill when you need to:
 
 @mcp_prompt(name=None, *, description=None, title=None)
 
-@mcp_lifespan   # method decorator — async generator; yields dict → lifespan_context
+@mcp_lifespan()   # method decorator — async generator; yields dict → lifespan_context
 
 @mcp_completion(target, argument, *, ref_type="ref/prompt")
 # target: prompt name or resource URI template
@@ -97,7 +97,7 @@ class ShopServer:
     # Lifespan: runs at startup; dict yielded → ctx.lifespan_context
     # ------------------------------------------------------------------
 
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = {"connection": "open"}       # stand-in for a real DB connection
         try:
@@ -279,14 +279,14 @@ McpServerModule.for_root(
 )
 ```
 
-## `@mcp_lifespan`
+## `@mcp_lifespan()`
 
 Decorate one async generator method. The dict it yields becomes
 `McpToolContext.lifespan_context` for every tool call. Code after
 the `yield` (typically in a `finally`) runs at server shutdown.
 
 ```python
-@mcp_lifespan
+@mcp_lifespan()
 async def lifespan(self):
     session = await make_db_session()
     try:

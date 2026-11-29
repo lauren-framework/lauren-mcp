@@ -278,12 +278,12 @@ async def summarise_prompt(self, topic: str = "general") -> str:
 ```python
 # from lauren_mcp.server import mcp_lifespan
 
-@mcp_lifespan          # no parentheses
+@mcp_lifespan()
 async def lifespan(self) -> AsyncGenerator[dict, None]:
     ...
 ```
 
-Method decorator (no arguments) that marks an async generator method as the server's
+Method decorator (no arguments, but always called: `@mcp_lifespan()`) that marks an async generator method as the server's
 lifespan hook. The generator runs **once** at server startup; the `dict` it yields
 becomes `McpToolContext.lifespan_context` for every subsequent tool call. Code after
 the `yield` (typically in a `finally` block) runs at server shutdown.
@@ -291,7 +291,7 @@ the `yield` (typically in a `finally` block) runs at server shutdown.
 **Rules**
 
 - Must be an `async def` with a single `yield`.
-- Only one `@mcp_lifespan` method per `@mcp_server` class.
+- Only one `@mcp_lifespan()` method per `@mcp_server` class.
 - The yielded value must be a `dict` (or `None` for an empty context).
 
 **Example**
@@ -302,7 +302,7 @@ from lauren_mcp.server import mcp_lifespan
 
 @mcp_server("/mcp")
 class MyServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = await Database.connect(DATABASE_URL)
         try:
@@ -450,7 +450,7 @@ class McpToolContext:
     metadata: dict[str, Any]         # from @set_metadata on the @mcp_server class
     state: dict[str, Any]            # mutable per-call scratch space
     extras: dict[str, Any]           # extension bag
-    lifespan_context: dict[str, Any] # dict yielded by @mcp_lifespan
+    lifespan_context: dict[str, Any] # dict yielded by @mcp_lifespan()
 ```
 
 Context injected into `@mcp_tool` methods when a parameter is annotated

@@ -288,11 +288,11 @@ async def product_analysis_prompt(
 ## `mcp_lifespan`
 
 ```python
-def mcp_lifespan(fn: AsyncGeneratorMethod) -> AsyncGeneratorMethod:
+def mcp_lifespan() -> Callable[[AsyncGeneratorMethod], AsyncGeneratorMethod]:
 ```
 
 Method decorator marking an async generator as the server's lifespan hook.
-No arguments — used as a bare decorator.
+No arguments, but always called: `@mcp_lifespan()`. Bare `@mcp_lifespan` raises `TypeError`.
 
 The generator runs **once at server startup**. The dict it yields becomes
 `McpToolContext.lifespan_context` for every tool call during that session.
@@ -308,7 +308,7 @@ from lauren_mcp.server import mcp_lifespan
 
 @mcp_server("/api")
 class MyServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = await create_db_pool()
         try:
@@ -347,7 +347,7 @@ frozen; `state` and `extras` are mutable bags.
 | `metadata` | `dict[str, Any]` | Server-level metadata (from `@set_metadata` on the server class) |
 | `state` | `dict[str, Any]` | Mutable per-call scratch space |
 | `extras` | `dict[str, Any]` | Extension bag (e.g. `extras["agent_context"]` from `lauren-ai`) |
-| `lifespan_context` | `dict[str, Any]` | Dict yielded by `@mcp_lifespan` |
+| `lifespan_context` | `dict[str, Any]` | Dict yielded by `@mcp_lifespan()` |
 
 **Methods**
 

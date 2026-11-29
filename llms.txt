@@ -36,10 +36,10 @@ Supported: `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25` (LATEST)
 - `@mcp_server(path, *, transport="ws")` — transport: `"ws"` | `"sse"` | `"streamable"` | `"both"` | `"all"`
 - `@mcp_tool(*, name, description, annotations, timeout, tags, meta, output_schema, structured_output)`
 - `@mcp_resource(uri_template, *, name, description, mime_type)` — RFC 6570: `{+p}`, `{p*}`, `{?p1,p2}`
-- `@mcp_prompt(name, *, description)`, `@mcp_completion(target, argument)`, `@mcp_lifespan`
+- `@mcp_prompt(name, *, description)`, `@mcp_completion(target, argument)`, `@mcp_lifespan()`
 - `McpToolContext` — injected via type annotation in tool methods
   - `ctx.report_progress()`, `ctx.log()`, `ctx.sample()`, `ctx.elicit()`, `ctx.cancel_requested`
-  - `ctx.lifespan_context` — dict yielded by `@mcp_lifespan`
+  - `ctx.lifespan_context` — dict yielded by `@mcp_lifespan()`
 - `McpServerModule.for_root(cls, *, transport, log_level, mounts, proxies, event_store, instrument_otel, stateless_http)`
 - `ToolAnnotations(readOnlyHint, destructiveHint, idempotentHint, openWorldHint)`
 - Schema: Pydantic, `msgspec.Struct`, `@dataclass`, `TypedDict`, `Literal`, `Annotated+Field` all supported
@@ -93,7 +93,7 @@ from lauren import LaurenFactory, module
 
 @mcp_server("/mcp")
 class MyServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = await init_db()
         try:

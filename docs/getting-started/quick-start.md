@@ -8,7 +8,7 @@ Two complete, runnable examples that cover the two main usage modes.
 
 Expose a catalogue search service as an MCP server. This example shows:
 
-- `@mcp_lifespan` for startup/shutdown resource management
+- `@mcp_lifespan()` for startup/shutdown resource management
 - `@mcp_tool` with `ToolAnnotations` and per-parameter docstring descriptions
 - `McpToolContext` for progress reporting and structured logging
 - `McpServerModule.for_root()` wired into a Lauren app
@@ -38,7 +38,7 @@ CATALOGUE = [
 class CatalogueServer:
     """Catalogue MCP server — exposes search and lookup tools."""
 
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         # Set up shared resources at startup; tear them down at shutdown.
         print("CatalogueServer starting up")

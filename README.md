@@ -113,7 +113,7 @@ Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no up
 - `@mcp_server(path, transport="ws")` — transport options: `"ws"`, `"sse"`, `"streamable"`, `"both"`, `"all"`
 - `@mcp_tool(title=, annotations=ToolAnnotations(...), timeout=30.0, tags={"search"}, output_schema=MyModel, structured_output=True)`
 - `@mcp_resource(uri_template, mime_type=...)` with RFC 6570 extensions (`{+path}`, `{?page,size}`)
-- `@mcp_prompt(title=)`, `@mcp_completion(target, argument)`, `@mcp_lifespan`
+- `@mcp_prompt(title=)`, `@mcp_completion(target, argument)`, `@mcp_lifespan()`
 - `McpToolContext` injection — `ctx.report_progress()`, `ctx.log/debug/info/warning/error()`, `ctx.sample()`, `ctx.elicit()`, `ctx.elicit_url()`, `ctx.cancel_requested`
 - Rich schema generation: Pydantic, msgspec.Struct, `@dataclass`, TypedDict, Literal, `Annotated+Field`
 - Binary resources: `bytes` return → auto base64 blob; `BlobResource`, `ResourceResult`
@@ -228,7 +228,7 @@ from lauren import LaurenFactory, module
 
 @mcp_server("/mcp")
 class CatalogueServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = await connect_db()
         try:
@@ -335,7 +335,7 @@ mcp_server(path, transport="ws", name=, version=, description=)
 mcp_tool(title=, annotations=, timeout=, tags=, meta=, output_schema=, structured_output=)
 mcp_resource(uri_template, mime_type=, title=, annotations=)
 mcp_prompt(title=)
-mcp_lifespan
+mcp_lifespan()
 mcp_completion(target, argument)
 
 # Module
@@ -379,7 +379,7 @@ ctx.sample(messages, model_preferences=, tools=, tool_choice=, max_tool_iteratio
 ctx.elicit(schema, message=)
 ctx.elicit_url(url, message=)
 ctx.cancel_requested               # asyncio.Event
-ctx.lifespan_context               # dict yielded by @mcp_lifespan
+ctx.lifespan_context               # dict yielded by @mcp_lifespan()
 
 # Wire types (selection)
 ToolSchema, ToolAnnotations, ToolCallParams, ToolResult, ToolOutput

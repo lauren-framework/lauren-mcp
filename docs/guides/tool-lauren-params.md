@@ -803,7 +803,7 @@ class FullServer:
 ## Next steps
 
 - **[Decorators in Depth](decorators.md)** — full reference for `@mcp_tool`,
-  `@mcp_resource`, `@mcp_prompt`, and `@mcp_lifespan`
+  `@mcp_resource`, `@mcp_prompt`, and `@mcp_lifespan()`
 - **[Tool Context](tool-context.md)** — `McpToolContext` fields and methods
   (`report_progress`, `log`, `sample`, `elicit`)
 - **[Testing](testing.md)** — how to test tools that use Lauren parameter
