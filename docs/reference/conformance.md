@@ -96,7 +96,7 @@ lmcp conformance --transport stdio
 lmcp conformance --scenario legacy/initialize-echo-2025-11-25
 lmcp conformance --list
 
-# Official suite (needs Node >= 18 and network; opt in explicitly).
+# Official suite (needs Node >= 22 and network; opt in explicitly).
 LMCP_NETWORK_TESTS=1 lmcp conformance --official
 
 # Through nox, as CI does.
