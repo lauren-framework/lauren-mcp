@@ -26,9 +26,10 @@ def test_list() -> None:
 
 
 def test_era_filter() -> None:
-    result = runner.invoke(app, ["conformance", "--era", "modern"])
+    result = runner.invoke(app, ["conformance", "--era", "modern", "--list"])
     assert result.exit_code == 0
-    assert "0 scenarios" in result.output
+    assert "modern/discover-stdio" in result.output
+    assert "legacy/" not in result.output
 
 
 def test_official_without_opt_in_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
