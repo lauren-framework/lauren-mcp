@@ -339,14 +339,12 @@ class TestE2EBackgroundTasks:
         text = next(c["text"] for c in result["content"] if c.get("type") == "text")
         assert "done:carol" in text
 
-    async def test_raise_with_bg_raises_mcp_call_error(self, client):
-        """When the tool raises after scheduling bg tasks, client gets INTERNAL_ERROR."""
-        with pytest.raises(McpCallError) as exc_info:
-            await asyncio.wait_for(
-                client.call_tool("raise_with_bg", {"name": "dave"}), timeout=10.0
-            )
-        # Tool raised → INTERNAL_ERROR (-32603)
-        assert exc_info.value.code == -32603
+    async def test_raise_with_bg_returns_is_error_result(self, client):
+        """When the tool raises after scheduling bg tasks, client gets an isError result."""
+        result = await asyncio.wait_for(
+            client.call_tool("raise_with_bg", {"name": "dave"}), timeout=10.0
+        )
+        assert result["isError"] is True
 
     async def test_sequential_bg_tool_calls_work_independently(self, client):
         r1 = await asyncio.wait_for(client.call_tool("process", {"name": "first"}), timeout=10.0)
