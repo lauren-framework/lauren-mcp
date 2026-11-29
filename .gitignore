@@ -68,3 +68,4 @@ _version.py
 # uv
 uv.lock
 prds/
+tests/conformance/report.json

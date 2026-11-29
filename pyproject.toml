@@ -123,10 +123,11 @@ cache_dir              = ".mypy_cache"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-addopts      = "-m 'not benchmark and not eval'"
+addopts      = "-m 'not benchmark and not eval and not network'"
 markers      = [
     "benchmark: performance benchmarks, excluded from default run",
     "eval: evaluation tests requiring live MCP servers, excluded from default run",
+    "network: needs outbound network or Node; opt in with LMCP_NETWORK_TESTS=1",
 ]
 testpaths  = ["tests"]
 pythonpath = ["src", "../lauren-framework"]
