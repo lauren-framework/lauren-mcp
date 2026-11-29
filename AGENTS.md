@@ -40,9 +40,13 @@ existing one.
    is a factory: calling it returns the function that decorates. Make it raise a
    clear `TypeError` when it is handed the decorated entity directly, rather than
    misreading that entity as its first argument.
-2. **Always usable as `@decorator()`.** With no arguments it must work. Every
-   parameter is optional or keyword-only with a sensible default, and `@decorator()`
-   is the minimal form in docs, examples and tests.
+2. **Always called, at minimum `@decorator()`.** The call form is the minimum. Where a
+   decorator can have sensible defaults, `@decorator()` with no arguments must work,
+   and every other parameter is optional or keyword-only. Where an argument is
+   genuinely required, it is a required parameter of the call and the decorator is
+   written with it: `@mcp_server("/mcp") class Server: ...`, because a server has no
+   default path. `@decorator()` is the form used in docs, examples and tests unless a
+   required argument says otherwise.
 3. **Metadata only.** A decorator does not alter the entity it decorates. It must not
    wrap the function or class, replace it, subclass it or change its signature,
    `__name__`, `__doc__` or behaviour. It attaches metadata (a `Mcp*Meta` object
