@@ -68,3 +68,10 @@ If a deployment behind a proxy starts returning `403`, add its public host to
 find out which `Host`/`Origin` values clients actually send.
 
 This guard is CSRF / DNS-rebinding defence, not authentication.
+
+## Testing
+
+Lauren's in-process `TestClient` sends `Host: testserver`, which the default
+(loopback-only) allow-list rejects with `403`. Use
+`TestClient(app, base_url="http://localhost")`, add `"testserver"` to
+`allowed_hosts`, or build the test app with `transport_security=False`.

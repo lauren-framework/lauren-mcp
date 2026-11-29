@@ -113,3 +113,20 @@ def mock_mcp_client() -> MagicMock:
     ):
         setattr(client, method, AsyncMock())
     return client
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _testclient_defaults_to_loopback_host():
+    """Make Lauren's in-process ``TestClient`` send ``Host: localhost``.
+
+    ``McpServerModule.for_root`` validates ``Host``/``Origin`` by default and the
+    default allow-list is loopback only, while ``TestClient`` defaults to
+    ``http://testserver``.  Tests that exercise the security guard itself pass
+    an explicit ``host`` header.
+    """
+    from lauren.testing import TestClient
+
+    original = TestClient.__init__.__kwdefaults__["base_url"]
+    TestClient.__init__.__kwdefaults__["base_url"] = "http://localhost"
+    yield
+    TestClient.__init__.__kwdefaults__["base_url"] = original

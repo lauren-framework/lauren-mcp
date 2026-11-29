@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+import logging
+from typing import Any, Literal
 
 from lauren import Scope, injectable, module, post_construct, pre_destruct
 
@@ -18,6 +19,7 @@ from lauren_mcp._server._streamable import (
     mcp_streamable_http_controller,
 )
 from lauren_mcp._server._subscriptions import ResourceSubscriptionManager
+from lauren_mcp._server._transport_security import TransportSecuritySettings
 from lauren_mcp._server._ws import mcp_ws_controller
 from lauren_mcp._types import (
     ClientCapabilities,
@@ -52,6 +54,33 @@ from ._meta import (
 )
 
 #: Transport spellings accepted by :meth:`McpServerModule.for_root`.
+_logger = logging.getLogger(__name__)
+
+
+def _resolve_transport_security(
+    value: TransportSecuritySettings | Literal["auto", "warn"] | bool | None,
+) -> tuple[TransportSecuritySettings | None, Literal["enforce", "warn"]]:
+    """Map the ``for_root(transport_security=...)`` argument to (settings, mode)."""
+    if isinstance(value, TransportSecuritySettings):
+        return value, "enforce"
+    if value is True or value == "auto":
+        return TransportSecuritySettings(), "enforce"
+    if value == "warn":
+        return TransportSecuritySettings(), "warn"
+    if value is False or value is None:
+        _logger.warning(
+            "MCP transport security is DISABLED (transport_security=%r): Host/Origin "
+            "are not validated, so the server is exposed to DNS rebinding and "
+            "cross-site requests from browsers.",
+            value,
+        )
+        return None, "enforce"
+    raise ValueError(
+        f"transport_security must be TransportSecuritySettings, 'auto', 'warn', "
+        f"True, False or None; got {value!r}"
+    )
+
+
 _TRANSPORTS = ("ws", "sse", "streamable", "both", "all")
 
 
@@ -72,6 +101,10 @@ class McpServerModule:
         mounts: list[tuple[type, str]] | None = None,
         proxies: list[tuple[Any, str]] | None = None,
         instrument_otel: bool | None = None,
+        transport_security: TransportSecuritySettings
+        | Literal["auto", "warn"]
+        | bool
+        | None = "auto",
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -125,6 +158,17 @@ class McpServerModule:
             ``False`` — never instrument.
             ``None``  — auto-detect: instrument if ``opentelemetry-api`` is
             installed (default).
+        transport_security:
+            ``Host``/``Origin`` (DNS-rebinding / cross-site) validation for the
+            WebSocket, SSE and Streamable HTTP endpoints.
+            ``"auto"`` (default) — enforce with safe defaults: loopback
+            ``Host`` only, any ``Origin`` whose host is loopback, requests
+            without ``Origin`` pass.
+            A :class:`TransportSecuritySettings` — enforce those settings
+            (use ``allowed_hosts`` / ``allowed_origins`` behind a proxy or
+            for browser apps).
+            ``"warn"`` — evaluate and log what would be rejected, never block.
+            ``False`` / ``None`` — **opt out** (logs a warning).
 
         Returns
         -------
@@ -262,13 +306,44 @@ class McpServerModule:
         # ------------------------------------------------------------------
         path: str = server_meta.path
 
+        resolved_ts, ts_mode = _resolve_transport_security(transport_security)
+        if resolved_ts is not None:
+            _logger.info(
+                "MCP transport security on (%s): allowed_hosts=%s allowed_origins=%s "
+                "(empty hosts = loopback only)",
+                ts_mode,
+                resolved_ts.allowed_hosts,
+                resolved_ts.allowed_origins,
+            )
+
         controllers: list[type] = []
         if effective_transport in ("ws", "both", "all"):
-            controllers.append(mcp_ws_controller(path, source=server_cls))
+            controllers.append(
+                mcp_ws_controller(
+                    path,
+                    source=server_cls,
+                    transport_security=resolved_ts,
+                    transport_security_mode=ts_mode,
+                )
+            )
         if effective_transport in ("sse", "both"):
-            controllers.append(mcp_http_sse_controller(path, source=server_cls))
+            controllers.append(
+                mcp_http_sse_controller(
+                    path,
+                    source=server_cls,
+                    transport_security=resolved_ts,
+                    transport_security_mode=ts_mode,
+                )
+            )
         if effective_transport in ("streamable", "all"):
-            controllers.append(mcp_streamable_http_controller(path, source=server_cls))
+            controllers.append(
+                mcp_streamable_http_controller(
+                    path,
+                    source=server_cls,
+                    transport_security=resolved_ts,
+                    transport_security_mode=ts_mode,
+                )
+            )
 
         # ------------------------------------------------------------------
         # 6. Capture all resolved values in closure-friendly locals

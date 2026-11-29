@@ -2056,6 +2056,31 @@ Built at dispatch time — before the tool method is invoked. Distinct from
 
 ---
 
+### TransportSecuritySettings
+
+```python
+@dataclass(frozen=True)
+class TransportSecuritySettings:
+    enable_dns_rebinding_protection: bool = True
+    allowed_hosts: list[str] = []    # empty = loopback only; "host:*" = any port
+    allowed_origins: list[str] = []  # non-empty = authoritative
+```
+
+`Host`/`Origin`/`Content-Type` validation for the WS, SSE and Streamable HTTP
+endpoints.  `McpServerModule.for_root(..., transport_security="auto")` attaches
+it by default (loopback-only); pass an instance to configure, `"warn"` to log
+without blocking, or `False` to opt out.  See `docs/guides/transport-security.md`.
+
+---
+
+### McpTransportSecurityGuard
+
+Lauren guard (`can_activate(ctx)`) that enforces a `TransportSecuritySettings`;
+`configure(settings, *, mode="enforce"|"warn", require_origin=False)`.  Attached
+automatically by the transport controllers; rarely used directly.
+
+---
+
 ### McpForbiddenError
 
 ```python
