@@ -1,5 +1,30 @@
 # CLAUDE.md — Development guide for lauren-mcp
 
+## Git workflow for agents (read first)
+
+Every change, however small, goes through a feature branch, a worktree and a pull
+request. Never edit or commit on `main`, and never edit in the shared checkout.
+
+1. **Branch.** Create a feature branch off the latest `origin/main`, named for the
+   change (`fix/…`, `feat/…`, `docs/…`, `chore/…`).
+2. **Worktree.** Do the work in a dedicated git worktree, not the shared checkout:
+   ```bash
+   git fetch origin main
+   git worktree add -b <branch> .claude/worktrees/<name> origin/main
+   cd .claude/worktrees/<name>
+   ```
+3. **Work.** Make the change and run the checks (see the commands below) inside the
+   worktree. Commit in small, logical commits.
+4. **Push.** Push the branch to the remote: `git push -u origin <branch>`. Never
+   force-push, and never push to `main`.
+5. **Pull request.** Open a PR against `main` with `gh pr create --base main`. State
+   what changed and why, and link the issue it closes if there is one.
+6. **Watch CI.** Follow the checks until they finish: `gh pr checks --watch`. If one
+   fails, read the log (`gh run view --log-failed`), fix it in the worktree, push
+   again and watch again. Do not report the work done while CI is red or pending.
+7. **Do not merge.** A human merges. Once the PR is merged or closed, clean up with
+   `git worktree remove .claude/worktrees/<name>`.
+
 ## Project overview
 
 `lauren-mcp` is a Model Context Protocol (MCP) server and client library for the
