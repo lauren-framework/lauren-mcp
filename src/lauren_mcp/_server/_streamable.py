@@ -14,6 +14,7 @@ from lauren import Scope, controller, delete, get, injectable, post, use_guards
 from lauren.sse import EventStream, ServerSentEvent
 from lauren.types import ExecutionContext, Headers, Request, Response
 
+from lauren_mcp._era import ProtocolEra
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
@@ -185,9 +186,17 @@ def mcp_streamable_http_controller(
                 )
                 return _json_response(err.to_json(), status=400)
 
-            if stateless:
+            # Modern-era peers (per-request ``_meta`` / ``Mcp-Protocol-Version``
+            # 2026-07-28) have no sessions: serve them on the sessionless path.
+            era = self._dispatcher.resolve_era(
+                msg.params
+                if isinstance(msg, JsonRpcRequest) and isinstance(msg.params, dict)
+                else None,
+                request.headers.get(_PROTOCOL_HEADER),
+            )
+            if stateless or era is ProtocolEra.MODERN:
                 return await self._handle_stateless(
-                    request, msg, execution_context=execution_context
+                    request, msg, execution_context=execution_context, era=era
                 )
 
             # --- Client responses to server-initiated RPCs ---
@@ -233,9 +242,18 @@ def mcp_streamable_http_controller(
             return _json_response(err.to_json(), status=400)
 
         async def _handle_stateless(
-            self, request: Request, msg: Any, *, execution_context: ExecutionContext | None = None
+            self,
+            request: Request,
+            msg: Any,
+            *,
+            execution_context: ExecutionContext | None = None,
+            era: ProtocolEra | None = None,
         ) -> Response | EventStream:
-            """Process a single JSON-RPC message with no session state."""
+            """Process a single JSON-RPC message with no session state.
+
+            Used for ``stateless=True`` servers and for modern-era peers, which
+            never carry ``Mcp-Session-Id``.  No session header is minted.
+            """
 
             # Notifications in stateless mode: accept and discard.
             if isinstance(msg, JsonRpcNotification):
@@ -255,6 +273,9 @@ def mcp_streamable_http_controller(
 
             # Build a per-request binding with a local queue for notifications.
             local_queue: asyncio.Queue[str] = asyncio.Queue()
+            # Only pass an explicit era for modern peers: legacy dispatch is
+            # byte-for-byte the call it always was.
+            era_kw: dict[str, Any] = {"era": era} if era is ProtocolEra.MODERN else {}
 
             async def _send_notification(payload: dict[str, Any]) -> None:
                 await local_queue.put(json.dumps(payload))
@@ -279,7 +300,7 @@ def mcp_streamable_http_controller(
                 # (no push channel in stateless mode).
                 token = CURRENT_BINDING.set(binding)
                 try:
-                    response = await self._dispatcher.dispatch(msg)
+                    response = await self._dispatcher.dispatch(msg, **era_kw)
                 finally:
                     CURRENT_BINDING.reset(token)
                 return _json_response(response.to_json())
@@ -288,7 +309,7 @@ def mcp_streamable_http_controller(
             async def _run() -> str:
                 tok = CURRENT_BINDING.set(binding)
                 try:
-                    resp = await self._dispatcher.dispatch(msg)
+                    resp = await self._dispatcher.dispatch(msg, **era_kw)
                 finally:
                     CURRENT_BINDING.reset(tok)
                 return resp.to_json()
@@ -322,7 +343,7 @@ def mcp_streamable_http_controller(
             client_version = params.get("protocolVersion") or (
                 request.headers.get(_PROTOCOL_HEADER) or ""
             )
-            version = negotiate_version(client_version)
+            version = negotiate_version(client_version, self._dispatcher.served_revisions)
             session = self._sessions.create(version)
             raw_caps = params.get("capabilities") or {}
             session.client_capabilities = ClientCapabilities(

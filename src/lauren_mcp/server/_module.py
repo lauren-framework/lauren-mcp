@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from lauren import Scope, injectable, module, post_construct, pre_destruct
 
+from lauren_mcp._mcp_version import SUPPORTED
 from lauren_mcp._server._catalog import McpCatalogManager
 from lauren_mcp._server._context import VALID_LOG_LEVELS, LogLevelState
 from lauren_mcp._server._dispatcher import McpDispatcher
@@ -105,6 +106,7 @@ class McpServerModule:
         | Literal["auto", "warn"]
         | bool
         | None = "auto",
+        protocol_eras: frozenset[str] | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -152,6 +154,15 @@ class McpServerModule:
             :class:`~lauren_mcp.McpClientProtocol` at startup and re-export
             the remote server's tools under the prefix.  Calls are forwarded
             over the client; connections close at shutdown.
+        protocol_eras:
+            Protocol revisions to serve, e.g.
+            ``frozenset({"2025-11-25", "2026-07-28"})``.  ``None`` (default)
+            serves everything in :data:`~lauren_mcp.SUPPORTED`, i.e. both the
+            legacy era (``initialize`` handshake, sessions) and the modern era
+            (per-request ``_meta`` revision, no ``initialize``, no
+            ``Mcp-Session-Id``).  Listing only legacy revisions turns the
+            modern era off.  A revision outside ``SUPPORTED`` (or an empty set)
+            raises ``ValueError`` at construction time.
         instrument_otel:
             ``True``  — always instrument with OpenTelemetry (raises
             ``ImportError`` if ``opentelemetry-api`` is not installed).
@@ -357,6 +368,16 @@ class McpServerModule:
         _resolved_server_info = resolved_server_info
         _log_level = log_level
         _instrument_otel = instrument_otel
+        if protocol_eras is None:
+            _served = SUPPORTED
+        else:
+            _served = frozenset(protocol_eras)
+            _unknown = _served - SUPPORTED
+            if not _served or _unknown:
+                raise ValueError(
+                    f"protocol_eras must be a non-empty subset of SUPPORTED "
+                    f"{sorted(SUPPORTED)}; got unsupported {sorted(_unknown)!r}"
+                )
         _server_metadata: dict[str, Any] = dict(
             getattr(server_cls, "__lauren_metadata__", None) or {}
         )
@@ -390,6 +411,7 @@ class McpServerModule:
             async def _register_handlers(self) -> None:
                 """Run the lifespan hook and wire all MCP handlers."""
                 dispatcher = self._dispatcher
+                dispatcher.served_revisions = _served
                 srv = self._server_instance
                 catalog = self._catalog
                 sub_mgr = self._subscriptions
@@ -458,7 +480,7 @@ class McpServerModule:
                         capabilities=client_caps,
                         clientInfo=client_info,
                     )
-                    result = build_initialize_result(init_params, _si, _sc)
+                    result = build_initialize_result(init_params, _si, _sc, _served)
                     caps_dict: dict[str, Any] = {}
                     if result.capabilities.tools is not None:
                         caps_dict["tools"] = result.capabilities.tools

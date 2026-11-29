@@ -10,6 +10,8 @@ from typing import Any
 
 from lauren import Scope, injectable, post_construct
 
+from lauren_mcp._era import MODERN_REMOVED_METHODS, ProtocolEra, resolve_era
+from lauren_mcp._mcp_version import SUPPORTED
 from lauren_mcp._server._cancel import UNCANCELLABLE_METHODS
 from lauren_mcp._types import (
     JsonRpcErrorResponse,
@@ -27,6 +29,19 @@ logger = logging.getLogger(__name__)
 CURRENT_REQUEST_ID: contextvars.ContextVar[str | int | None] = contextvars.ContextVar(
     "lauren_mcp_current_request_id", default=None
 )
+
+#: Era of the request whose handler task is running (inherited by the handler
+#: task).  Per-task, so interleaved peers never see each other's era.  This is
+#: the seam later PRDs (result shaping, MRTR) read via :func:`current_era`.
+_ERA: contextvars.ContextVar[ProtocolEra] = contextvars.ContextVar(
+    "lauren_mcp_era", default=ProtocolEra.LEGACY
+)
+
+
+def current_era() -> ProtocolEra:
+    """Era of the request being handled; ``LEGACY`` outside a request."""
+    return _ERA.get()
+
 
 # Type alias for an async handler: receives the request params dict (or None)
 # and returns a plain Python value that will be placed in `result`.
@@ -92,6 +107,8 @@ class McpDispatcher:
         self._method_of: dict[str | int, str] = {}
         # Ids cancelled by a peer notification; transports drop their response.
         self._peer_cancelled: set[str | int] = set()
+        #: Revisions this dispatcher serves (``for_root(protocol_eras=...)``).
+        self.served_revisions: frozenset[str] = SUPPORTED
 
     @post_construct
     def _register_builtins(self) -> None:
@@ -118,7 +135,15 @@ class McpDispatcher:
         """
         self._handlers[method] = handler
 
-    async def dispatch(self, request: JsonRpcRequest) -> JsonRpcResponse | JsonRpcErrorResponse:
+    def resolve_era(
+        self, params: dict[str, Any] | None = None, header: str | None = None
+    ) -> ProtocolEra:
+        """Resolve one request's era against the revisions this server serves."""
+        return resolve_era(params, header, served=self.served_revisions)
+
+    async def dispatch(
+        self, request: JsonRpcRequest, *, era: ProtocolEra | None = None
+    ) -> JsonRpcResponse | JsonRpcErrorResponse:
         """Dispatch *request* to its registered handler.
 
         The handler is wrapped in an ``asyncio.Task`` so it can be
@@ -130,8 +155,18 @@ class McpDispatcher:
         - ``asyncio.CancelledError``  → ``REQUEST_CANCELLED`` error response
         - any other ``Exception``     → ``INTERNAL_ERROR`` error response
         - method not registered       → ``METHOD_NOT_FOUND`` error response
+
+        *era* is the request's protocol era.  Transports that know it from
+        out-of-band data (the ``Mcp-Protocol-Version`` header) pass it; when
+        omitted it is resolved from the request's ``_meta`` envelope.  It is
+        exposed to handlers through :func:`current_era`.
         """
+        params: dict[str, Any] | None = request.params if isinstance(request.params, dict) else None
+        if era is None:
+            era = self.resolve_era(params)
         handler = self._handlers.get(request.method)
+        if era is ProtocolEra.MODERN and request.method in MODERN_REMOVED_METHODS:
+            handler = None  # removed in the modern era (not "helpfully" kept alive)
         if handler is None:
             return build_error_response(
                 id=request.id,
@@ -139,12 +174,12 @@ class McpDispatcher:
                 message=f"Method not found: {request.method!r}",
             )
 
-        params: dict[str, Any] | None = request.params if isinstance(request.params, dict) else None
-
         id_token = CURRENT_REQUEST_ID.set(request.id)
+        era_token = _ERA.set(era)
         try:
             task: asyncio.Task[Any] = asyncio.create_task(handler(params))
         finally:
+            _ERA.reset(era_token)
             CURRENT_REQUEST_ID.reset(id_token)
 
         request_id = request.id

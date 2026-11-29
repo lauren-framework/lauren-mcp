@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from lauren_mcp._mcp_version import LATEST, SUPPORTED
 from lauren_mcp._types import (
     Implementation,
@@ -11,16 +13,18 @@ from lauren_mcp._types import (
 )
 
 
-def negotiate_version(client_version: str) -> str:
+def negotiate_version(client_version: str, supported: Collection[str] = SUPPORTED) -> str:
     """Return the best mutually-supported protocol version.
 
     If the client's requested version is in the server's supported set,
     that version is used as-is.  If the client requests a version the
     server does not recognise (e.g. a newer draft), the server falls back
-    to :data:`~lauren_mcp._version.LATEST` — the most recent version the
-    server is known to handle correctly.
+    to :data:`~lauren_mcp._mcp_version.LATEST` — the newest *legacy* revision.
+    It never guesses a modern revision for a peer it cannot classify.
+
+    *supported* narrows the served set (``for_root(protocol_eras=...)``).
     """
-    if client_version in SUPPORTED:
+    if client_version in supported:
         return client_version
     return LATEST
 
@@ -29,13 +33,14 @@ def build_initialize_result(
     params: InitializeParams,
     server_info: Implementation,
     capabilities: ServerCapabilities,
+    supported: Collection[str] = SUPPORTED,
 ) -> InitializeResult:
     """Build a fully-populated :class:`InitializeResult` for the given params.
 
     Negotiates the protocol version, then composes the result that the
     server sends back to the client as the response to ``initialize``.
     """
-    version = negotiate_version(params.protocolVersion)
+    version = negotiate_version(params.protocolVersion, supported)
     return InitializeResult(
         protocolVersion=version,
         capabilities=capabilities,

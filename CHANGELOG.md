@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Dual-era protocol core (PRD #1, part of #61). The server answers legacy peers
+  (`2024-11-05`..`2025-11-25`: `initialize`, `Mcp-Session-Id`) exactly as before and can
+  also serve modern (`2026-07-28`) peers: the era is resolved per request from the
+  `_meta` `io.modelcontextprotocol/protocolVersion` or the `Mcp-Protocol-Version` header
+  (`lauren_mcp._era`), modern Streamable HTTP requests need no session, and `ping` and
+  `logging/setLevel` return `-32601` for modern peers. `"2026-07-28"` is in `SUPPORTED`;
+  `LATEST` stays `"2025-11-25"` until the modern era is complete.
+- `McpServerModule.for_root(protocol_eras=...)` narrows the served revisions
+  (default: all of `SUPPORTED`; unknown revisions raise `ValueError`).
+- Not yet implemented (separate PRDs): `server/discover`, `resultType`/`ttlMs`/`cacheScope`,
+  multi round-trip requests, `subscriptions/listen`.
 - `otel` extra (`opentelemetry-api>=1.27`) backing `instrument_otel=True`; it is also part
   of `lauren-mcp[all]`.
 - `SECURITY.md`: scope, no-upstream-`mcp` stance, triage SLA and a 90-day disclosure window.

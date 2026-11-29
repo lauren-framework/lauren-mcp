@@ -91,10 +91,10 @@ def instrument_dispatcher(dispatcher: Any) -> None:
     original_dispatch = dispatcher.dispatch
 
     @functools.wraps(original_dispatch)
-    async def _instrumented_dispatch(request: Any) -> Any:
+    async def _instrumented_dispatch(request: Any, **kwargs: Any) -> Any:
         tracer = _get_tracer()
         if tracer is None:
-            return await original_dispatch(request)
+            return await original_dispatch(request, **kwargs)
 
         params_dict = request.params if isinstance(request.params, dict) else {}
         meta = params_dict.get("_meta") if isinstance(params_dict, dict) else None
@@ -116,7 +116,7 @@ def instrument_dispatcher(dispatcher: Any) -> None:
                         span.set_attribute("mcp.tool_name", str(tool_name))
 
                 try:
-                    response = await original_dispatch(request)
+                    response = await original_dispatch(request, **kwargs)
                 except Exception as exc:
                     span.record_exception(exc)
                     span.set_status(StatusCode.ERROR, str(exc))

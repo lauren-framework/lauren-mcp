@@ -61,8 +61,11 @@ Local debt (pinned current behaviour that differs from the spec, or is unsettled
   `2025-11-25`. Echoing each of the four advertised versions (`2024-11-05`, `2025-03-26`,
   `2025-06-18`, `2025-11-25`), unknown-version fallback, and the legacy HTTP+SSE transport
   are covered only by local scenarios.
-* **Modern (`2026-07-28`) era.** The suite has no scenarios for it and the repo does not
-  implement it; the local `modern` bucket is empty.
+* **Modern (`2026-07-28`) era.** The suite has no scenarios for it. The server now has
+  the era core (per-request era detection, sessionless Streamable HTTP, `ping` and
+  `logging/setLevel` removed for modern peers) but not yet `server/discover`, `resultType`
+  or `subscriptions/listen`, so no modern conformance scenario can pass; the local
+  `modern` bucket stays empty until those land.
 
 Local scenarios supplement the official suite; they never replace it. A scenario that
 pins current behaviour which contradicts the spec is `pins = "current"` and reports
