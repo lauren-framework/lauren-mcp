@@ -36,17 +36,17 @@ Every decorator in `lauren-mcp` follows the same three rules as the decorators i
 `lauren-framework`. They apply to every new decorator and to every change to an
 existing one.
 
-1. **Never usable bare.** `@decorator` without parentheses must not work. A decorator
-   is a factory: calling it returns the function that decorates. Make it raise a
-   clear `TypeError` when it is handed the decorated entity directly, rather than
-   misreading that entity as its first argument.
-2. **Always called, at minimum `@decorator()`.** The call form is the minimum. Where a
-   decorator can have sensible defaults, `@decorator()` with no arguments must work,
-   and every other parameter is optional or keyword-only. Where an argument is
-   genuinely required, it is a required parameter of the call and the decorator is
-   written with it: `@mcp_server("/mcp") class Server: ...`, because a server has no
-   default path. `@decorator()` is the form used in docs, examples and tests unless a
-   required argument says otherwise.
+1. **Never bare, always called.** A decorator is never used as `@decorator`. It is
+   always used with a call: `@decorator()` when it needs no arguments, or
+   `@decorator(...)` when it takes some, such as `@mcp_server("/mcp") class Server: ...`
+   (a server has no default path, so `path` is required). A decorator is therefore a
+   factory: calling it returns the function that decorates. Bare use must fail loudly
+   with a clear `TypeError`, not be misread as the decorated entity being the first
+   argument.
+2. **Minimum is `@decorator()`.** Wherever a sensible default exists, `@decorator()`
+   with no arguments must work, and the other parameters are optional or keyword-only.
+   Only a genuinely required argument, such as the path of `@mcp_server`, may be
+   mandatory. `@decorator()` is the form used in docs, examples and tests.
 3. **Metadata only.** A decorator does not alter the entity it decorates. It must not
    wrap the function or class, replace it, subclass it or change its signature,
    `__name__`, `__doc__` or behaviour. It attaches metadata (a `Mcp*Meta` object
