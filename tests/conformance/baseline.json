@@ -18,7 +18,7 @@
   ]
  },
  "scenarios": {
-  "legacy/cancel-request": "debt",
+  "legacy/cancel-request": "pass",
   "legacy/http-initialize-2025-06-18": "pass",
   "legacy/http-no-session-rejected": "debt",
   "legacy/http-session-header": "pass",
@@ -35,16 +35,16 @@
  "schema": 1,
  "server_side": {
   "local": {
-   "debt": 2,
+   "debt": 1,
    "fail": 0,
-   "pass": 11,
+   "pass": 12,
    "total": 13
   },
   "official": {
-   "pass": 20,
+   "pass": 24,
    "scenarios": {
     "completion-complete": "pass",
-    "dns-rebinding-protection": "fail",
+    "dns-rebinding-protection": "pass",
     "elicitation-sep1034-defaults": "fail",
     "elicitation-sep1330-enums": "fail",
     "logging-set-level": "pass",
@@ -53,10 +53,10 @@
     "prompts-get-simple": "pass",
     "prompts-get-with-args": "pass",
     "prompts-get-with-image": "pass",
-    "prompts-list": "fail",
+    "prompts-list": "pass",
     "resources-list": "pass",
     "resources-read-binary": "pass",
-    "resources-read-text": "fail",
+    "resources-read-text": "pass",
     "resources-subscribe": "pass",
     "resources-templates-read": "pass",
     "resources-unsubscribe": "pass",
@@ -65,7 +65,7 @@
     "tools-call-audio": "pass",
     "tools-call-elicitation": "fail",
     "tools-call-embedded-resource": "pass",
-    "tools-call-error": "fail",
+    "tools-call-error": "pass",
     "tools-call-image": "pass",
     "tools-call-mixed-content": "pass",
     "tools-call-sampling": "fail",

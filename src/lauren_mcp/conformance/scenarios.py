@@ -244,6 +244,9 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
                 )
             except RpcError as exc:
                 outcome["error"] = exc.error
+            except RuntimeError:
+                # A cancelled request gets no response (spec); HTTP answers 202.
+                outcome["cancelled"] = True
             outcome["elapsed"] = time.monotonic() - t0
 
         thread = threading.Thread(target=call)
