@@ -87,12 +87,16 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 |---|---|
 | `pip install lauren-mcp` | Core: wire types + server decorators + stdio client |
 | `pip install "lauren-mcp[ws]"` | + WebSocket client (`websockets`) |
-| `pip install "lauren-mcp[http]"` | + HTTP+SSE client (`httpx` + `httpx-sse`) |
+| `pip install "lauren-mcp[http]"` | + HTTP+SSE and Streamable HTTP clients (`httpx` + `httpx-sse`) |
 | `pip install "lauren-mcp[pydantic]"` | + Pydantic model schemas (`pydantic>=2`) |
 | `pip install "lauren-mcp[msgspec]"` | + msgspec.Struct schemas (`msgspec`) |
 | `pip install "lauren-mcp[cli]"` | + `lmcp` CLI, Uvicorn, and all client transport dependencies |
 | `pip install "lauren-mcp[otel]"` | + OpenTelemetry tracing (`opentelemetry-api`) |
 | `pip install "lauren-mcp[all]"` | Everything, including the `lmcp` CLI |
+
+Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no upstream `mcp` SDK). See the
+[installation guide](https://lauren-framework.github.io/lauren-mcp/getting-started/installation/) for dependency advice and
+[SECURITY.md](SECURITY.md) for vulnerability reporting.
 
 ## MCP protocol versions
 

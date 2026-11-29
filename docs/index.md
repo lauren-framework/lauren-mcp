@@ -57,7 +57,8 @@ await client.close()
 | `pip install "lauren-mcp[http]"` | + HTTP+SSE and Streamable HTTP clients (`httpx`) |
 | `pip install "lauren-mcp[pydantic]"` | + rich JSON Schema generation for Pydantic models |
 | `pip install "lauren-mcp[msgspec]"` | + rich JSON Schema generation for `msgspec.Struct` |
-| `pip install "lauren-mcp[all]"` | All transports + pydantic + msgspec |
+| `pip install "lauren-mcp[otel]"` | + OpenTelemetry tracing |
+| `pip install "lauren-mcp[all]"` | All transports + pydantic + msgspec + CLI + OpenTelemetry |
 
 ## What's included
 
