@@ -135,3 +135,88 @@ def test_default_settings_enable_protection():
     assert s.enable_dns_rebinding_protection is True
     assert s.allowed_hosts == []
     assert s.allowed_origins == []
+
+
+# ---------------------------------------------------------------------------
+# Hardening (issue #66)
+# ---------------------------------------------------------------------------
+
+
+def _ctx(headers: dict[str, str], method: str = "GET"):
+    from unittest.mock import MagicMock
+
+    ctx = MagicMock()
+    ctx.request.headers = headers
+    ctx.request.method = method
+    return ctx
+
+
+def _guard(settings, **kw):
+    from lauren_mcp._server._transport_security import McpTransportSecurityGuard
+
+    g = McpTransportSecurityGuard()
+    g.configure(settings, **kw)
+    return g
+
+
+def test_explicit_origins_are_authoritative():
+    s = TransportSecuritySettings(
+        allowed_origins=["https://a.example"], allowed_hosts=["b.example"]
+    )
+    assert _origin_allowed("https://b.example", s) is False
+    assert _origin_allowed("https://a.example", s) is True
+
+
+def test_ipv6_loopback_host_allowed():
+    assert _host_allowed("[::1]:8000", []) is True
+    assert _host_allowed("[::1]", []) is True
+    assert _host_allowed("evil.example:80", []) is False
+
+
+async def test_content_type_substring_rejected():
+    g = _guard(TransportSecuritySettings())
+    base = {"host": "localhost"}
+    assert (
+        await g.can_activate(_ctx({**base, "content-type": "application/jsonp"}, "POST")) is False
+    )
+    assert (
+        await g.can_activate(_ctx({**base, "content-type": "text/x; application/json"}, "POST"))
+        is False
+    )
+    assert (
+        await g.can_activate(
+            _ctx({**base, "content-type": "application/json; charset=utf-8"}, "POST")
+        )
+        is True
+    )
+
+
+@pytest.mark.parametrize("method", ["GET", "DELETE", "POST"])
+async def test_foreign_origin_rejected_on_every_method(method):
+    g = _guard(TransportSecuritySettings())
+    headers = {
+        "host": "localhost",
+        "origin": "https://evil.example",
+        "content-type": "application/json",
+    }
+    assert await g.can_activate(_ctx(headers, method)) is False
+
+
+async def test_ws_origin_policy_require_origin():
+    s = TransportSecuritySettings()
+    headers = {"host": "localhost"}
+    assert await _guard(s).can_activate(_ctx(headers)) is True
+    assert await _guard(s, require_origin=True).can_activate(_ctx(headers)) is False
+
+
+async def test_warn_mode_allows_but_logs(caplog):
+    g = _guard(TransportSecuritySettings(), mode="warn")
+    with caplog.at_level("WARNING"):
+        assert await g.can_activate(_ctx({"host": "evil.example"})) is True
+    assert "would reject" in caplog.text
+
+
+def test_settings_importable_from_package():
+    import lauren_mcp
+
+    assert lauren_mcp.TransportSecuritySettings is TransportSecuritySettings

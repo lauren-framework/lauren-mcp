@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
+from typing import Any, Literal
 
 from lauren import (
     WebSocket,
@@ -22,6 +22,10 @@ from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
 from lauren_mcp._server._subscriptions import ResourceSubscriptionManager
+from lauren_mcp._server._transport_security import (
+    McpTransportSecurityGuard,
+    TransportSecuritySettings,
+)
 from lauren_mcp._types import (
     ClientCapabilities,
     JsonRpcErrorResponse,
@@ -56,6 +60,9 @@ def mcp_ws_controller(
     guard_classes: tuple[type, ...] = (),
     interceptor_classes: tuple[type, ...] = (),
     middleware_classes: tuple[type, ...] = (),
+    transport_security: TransportSecuritySettings | None = None,
+    transport_security_mode: Literal["enforce", "warn"] = "enforce",
+    require_origin: bool = False,
 ) -> type:
     """Return a ``@ws_controller`` class mounted at ``path + "/ws"``.
 
@@ -105,6 +112,18 @@ def mcp_ws_controller(
         Explicit interceptor classes — used only when *source* is ``None``.
     middleware_classes:
         Explicit middleware classes — used only when *source* is ``None``.
+    transport_security:
+        :class:`TransportSecuritySettings` for ``Host``/``Origin`` validation
+        of the WebSocket handshake.  The check runs as a class guard, i.e.
+        before ``@on_connect`` calls ``ws.accept()``.  ``None`` (default for
+        direct callers) attaches no guard; ``McpServerModule.for_root``
+        passes one by default.
+    transport_security_mode:
+        ``"enforce"`` rejects; ``"warn"`` only logs what would be rejected.
+    require_origin:
+        Reject handshakes that carry no ``Origin`` header.  Defaults to
+        ``False`` because non-browser clients (including lauren-mcp's own)
+        send none, while browsers -- the DNS-rebinding vector -- always do.
     """
     ws_path = path.rstrip("/") + "/ws"
 
@@ -379,5 +398,18 @@ def mcp_ws_controller(
             use_interceptors(*interceptor_classes)(McpWsController)
         if middleware_classes:
             use_middlewares(*middleware_classes)(McpWsController)
+
+    # Host/Origin validation of the upgrade request, before ws.accept().
+    if transport_security is not None:
+        _guard = McpTransportSecurityGuard()
+        _guard.configure(
+            transport_security, mode=transport_security_mode, require_origin=require_origin
+        )
+
+        class _BoundWsTransportSecurityGuard:
+            async def can_activate(self, ctx: Any) -> bool:
+                return await _guard.can_activate(ctx)
+
+        use_guards(_BoundWsTransportSecurityGuard)(McpWsController)
 
     return McpWsController

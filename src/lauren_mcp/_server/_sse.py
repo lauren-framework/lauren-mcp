@@ -6,7 +6,7 @@ import json
 import logging
 import secrets
 from collections.abc import AsyncGenerator
-from typing import Any
+from typing import Any, Literal
 
 from lauren import (
     controller,
@@ -54,6 +54,7 @@ def mcp_http_sse_controller(
     interceptor_classes: tuple[type, ...] = (),
     middleware_classes: tuple[type, ...] = (),
     transport_security: TransportSecuritySettings | None = None,
+    transport_security_mode: Literal["enforce", "warn"] = "enforce",
 ) -> type:
     """Return a ``@controller(base_path)`` class implementing the MCP HTTP+SSE transport.
 
@@ -261,7 +262,7 @@ def mcp_http_sse_controller(
     # Apply transport security guard if configured.
     if transport_security is not None:
         _guard = McpTransportSecurityGuard()
-        _guard.configure(transport_security)
+        _guard.configure(transport_security, mode=transport_security_mode)
 
         class _BoundSseTransportSecurityGuard:
             async def can_activate(self, ctx: ExecutionContext) -> bool:

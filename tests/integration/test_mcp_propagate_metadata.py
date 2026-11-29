@@ -30,6 +30,9 @@ from lauren import (
 )
 from lauren.serialization import StdlibJSONEncoder
 from lauren.testing import TestClient, WsTestClient
+
+# MCP POSTs are JSON; the default transport-security guard requires it.
+_JSON = {"content-type": "application/json"}
 from lauren.types import ExecutionContext, Request, Response
 
 from lauren_mcp import McpServerModule, mcp_server, mcp_tool
@@ -173,12 +176,12 @@ class TestSseGuardPropagated:
         return _make_app(_SseGuardedServer, transport="sse")
 
     def test_post_without_key_returns_403(self, app):
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         r = client.post("/sse-guard-test/", content=b"{}")
         assert r.status_code == 403
 
     def test_post_with_key_passes_guard(self, app):
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         # 400 because no session-id header, but guard passed (not 403)
         r = client.post(
             "/sse-guard-test/",
@@ -188,7 +191,7 @@ class TestSseGuardPropagated:
         assert r.status_code != 403
 
     def test_post_wrong_key_returns_403(self, app):
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         r = client.post(
             "/sse-guard-test/",
             content=b"{}",
@@ -244,14 +247,14 @@ class TestSseMiddlewarePropagated:
 
     def test_middleware_fires_on_sse_post(self, app):
         _mw_calls.clear()
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         client.post("/mw-test/", content=b"{}")
         assert "before" in _mw_calls
         assert "after" in _mw_calls
 
     def test_middleware_fires_on_second_post(self, app):
         _mw_calls.clear()
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         client.post("/mw-test/", content=b"{}")
         count = _mw_calls.count("before")
         assert count >= 1  # at least one before/after pair per request
@@ -291,7 +294,7 @@ class TestSseInterceptorPropagated:
 
     def test_interceptor_fires_on_post(self, app):
         _interceptor_calls.clear()
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         client.post("/icp-test/", content=b"{}")
         assert "enter" in _interceptor_calls
         assert "exit" in _interceptor_calls
@@ -397,12 +400,12 @@ class TestCombinedPropagation:
         return _make_app(_CombinedServer, transport="sse")
 
     def test_guard_rejects_without_header(self, app):
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         r = client.post("/combined-test/", content=b"{}")
         assert r.status_code == 403
 
     def test_guard_allows_with_header_on_post(self, app):
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         r = client.post(
             "/combined-test/",
             content=b"{}",
@@ -412,7 +415,7 @@ class TestCombinedPropagation:
 
     def test_middleware_fires_with_valid_header(self, app):
         _combined_mw_calls.clear()
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         client.post(
             "/combined-test/",
             content=b"{}",
@@ -422,7 +425,7 @@ class TestCombinedPropagation:
 
     def test_interceptor_fires_with_valid_header(self, app):
         _combined_icp_calls.clear()
-        client = TestClient(app)
+        client = TestClient(app, headers=_JSON)
         client.post(
             "/combined-test/",
             content=b"{}",

@@ -8,7 +8,7 @@ import logging
 import secrets
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from lauren import Scope, controller, delete, get, injectable, post, use_guards
 from lauren.sse import EventStream, ServerSentEvent
@@ -106,6 +106,7 @@ def mcp_streamable_http_controller(
     stateless: bool = False,
     event_store: EventStore | None = None,
     transport_security: TransportSecuritySettings | None = None,
+    transport_security_mode: Literal["enforce", "warn"] = "enforce",
     oauth_settings: Any | None = None,
 ) -> type:
     """Return a ``@controller(base_path)`` implementing Streamable HTTP.
@@ -587,7 +588,7 @@ def mcp_streamable_http_controller(
     # Apply transport security guard if configured.
     if transport_security is not None:
         _guard = McpTransportSecurityGuard()
-        _guard.configure(transport_security)
+        _guard.configure(transport_security, mode=transport_security_mode)
         _ts = transport_security
 
         class _BoundTransportSecurityGuard:

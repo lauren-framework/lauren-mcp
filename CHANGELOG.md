@@ -41,6 +41,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   suite, gated by a checked-in baseline that known failures cannot grow. See
   `docs/reference/conformance.md` for the recorded baseline.
 
+### Security — Transport security on by default
+
+- `McpServerModule.for_root(transport_security=...)` (default `"auto"`) now attaches the
+  `Host`/`Origin` guard to the WebSocket, SSE and Streamable HTTP controllers. Defaults accept
+  loopback hosts/origins only; use `TransportSecuritySettings(allowed_hosts=..., allowed_origins=...)`
+  behind a proxy, `"warn"` to log without blocking, or `False` to opt out (see
+  `docs/guides/transport-security.md`).
+- `mcp_ws_controller` gains `transport_security` / `require_origin`; the guard rejects the
+  handshake before `ws.accept()`.
+- A non-empty `allowed_origins` is now authoritative (no host fallback); `Origin` is checked on
+  every HTTP method, not only `POST`; `Content-Type` is parsed rather than substring-matched.
+- `TransportSecuritySettings` and `McpTransportSecurityGuard` are exported from `lauren_mcp`.
+
 ### Added — MCP client/server capabilities
 
 - Typed `McpToolContext.list_roots()`, roots-change callback registration, and explicit
