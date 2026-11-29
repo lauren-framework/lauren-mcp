@@ -47,6 +47,7 @@ class ToolsA:
 
 
 def test_client_example_binds_the_resource() -> None:
+    pytest.importorskip("httpx")
     auth = ClientCredentialsProvider(
         token_endpoint="https://auth.example.com/oauth/token",
         client_id="https://client.example.com/client.json",
