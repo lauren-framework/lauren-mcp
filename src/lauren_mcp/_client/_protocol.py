@@ -46,11 +46,16 @@ class McpClientProtocol(ABC):
     # ------------------------------------------------------------------
 
     @abstractmethod
-    async def list_tools(self) -> list[ToolSchema]:
+    async def list_tools(self, *, force_refresh: bool = False) -> list[ToolSchema]:
         """Retrieve the server's tool catalogue (``tools/list``).
 
         Returns a list of :class:`~lauren_mcp._types.ToolSchema` objects
         describing each available tool.
+
+        When the server advertised ``ttlMs`` > 0 the list is served from an
+        in-memory cache until it expires, a ``list_changed`` notification
+        arrives or the client reconnects; ``force_refresh=True`` bypasses it.
+        The same applies to :meth:`list_resources` and :meth:`list_prompts`.
         """
 
     @abstractmethod
@@ -80,7 +85,7 @@ class McpClientProtocol(ABC):
     # ------------------------------------------------------------------
 
     @abstractmethod
-    async def list_resources(self) -> list[ResourceSchema]:
+    async def list_resources(self, *, force_refresh: bool = False) -> list[ResourceSchema]:
         """Retrieve the server's resource catalogue (``resources/list``).
 
         Returns a list of :class:`~lauren_mcp._types.ResourceSchema`
@@ -140,7 +145,7 @@ class McpClientProtocol(ABC):
     # ------------------------------------------------------------------
 
     @abstractmethod
-    async def list_prompts(self) -> list[PromptSchema]:
+    async def list_prompts(self, *, force_refresh: bool = False) -> list[PromptSchema]:
         """Retrieve the server's prompt catalogue (``prompts/list``).
 
         Returns a list of :class:`~lauren_mcp._types.PromptSchema`

@@ -16,6 +16,7 @@ from lauren_mcp._server._discover import (
     capabilities_to_dict,
 )
 from lauren_mcp._server._dispatcher import McpDispatcher
+from lauren_mcp._server._envelope import EnvelopePolicy
 from lauren_mcp._server._handshake import build_initialize_result
 from lauren_mcp._server._registry import McpConnectionRegistry
 from lauren_mcp._server._session import SseSessionStore
@@ -392,6 +393,7 @@ class McpServerModule:
                     f"protocol_eras must be a non-empty subset of SUPPORTED "
                     f"{sorted(SUPPORTED)}; got unsupported {sorted(_unknown)!r}"
                 )
+        _declared_cache = server_meta.cache
         _server_metadata: dict[str, Any] = dict(
             getattr(server_cls, "__lauren_metadata__", None) or {}
         )
@@ -426,6 +428,7 @@ class McpServerModule:
                 """Run the lifespan hook and wire all MCP handlers."""
                 dispatcher = self._dispatcher
                 dispatcher.served_revisions = _served
+                dispatcher.envelope = EnvelopePolicy.from_declared(_declared_cache)
                 srv = self._server_instance
                 catalog = self._catalog
                 sub_mgr = self._subscriptions

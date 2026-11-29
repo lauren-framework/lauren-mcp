@@ -13,6 +13,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from lauren_mcp._client._cache import ListCache
 from lauren_mcp._mcp_version import LATEST
 from lauren_mcp._types import (
     JsonRpcNotification,
@@ -45,6 +46,11 @@ _LIST_CHANGED_METHODS = {
     "notifications/tools/list_changed": "tools",
     "notifications/resources/list_changed": "resources",
     "notifications/prompts/list_changed": "prompts",
+}
+_LIST_CACHE_KEYS = {
+    "tools": "tools/list",
+    "resources": "resources/list",
+    "prompts": "prompts/list",
 }
 
 
@@ -86,6 +92,24 @@ class _ClientFeaturesMixin:
         self._sampling_handler = sampling_handler
         self._elicitation_handler = elicitation_handler
         self._sampling_tools: bool = sampling_tools
+        self._list_cache = ListCache()
+
+    async def _cached_list(
+        self,
+        method: str,
+        fetch: Callable[[], Awaitable[dict[str, Any]]],
+        build: Callable[[dict[str, Any]], list[Any]],
+        force_refresh: bool,
+    ) -> list[Any]:
+        """Serve a list from the ``ttlMs`` cache, or fetch, build and store it."""
+        if not force_refresh:
+            cached = self._list_cache.get(method)
+            if cached is not None:
+                return cached
+        result = await fetch()
+        items = build(result)
+        self._list_cache.put(method, items, result)
+        return items
 
     # ------------------------------------------------------------------
     # Protocol version
@@ -191,6 +215,7 @@ class _ClientFeaturesMixin:
         elif msg.method == "notifications/message":
             self._invoke_all(self._log_handlers, params)
         elif msg.method in _LIST_CHANGED_METHODS:
+            self._list_cache.invalidate(_LIST_CACHE_KEYS[_LIST_CHANGED_METHODS[msg.method]])
             self._invoke_all(self._list_changed_handlers, _LIST_CHANGED_METHODS[msg.method])
         elif msg.method == "notifications/resources/updated":
             uri = params.get("uri", "")

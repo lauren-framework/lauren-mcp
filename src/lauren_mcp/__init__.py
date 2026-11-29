@@ -11,6 +11,7 @@ from ._client._stdio import McpCallError
 from ._mcp_version import LATEST, STABLE, SUPPORTED
 from ._server._context import LogLevel, McpToolContext
 from ._server._dispatcher import McpForbiddenError
+from ._server._envelope import CachePolicy
 from ._server._exec_context import McpExecutionContext
 from ._server._transport_security import McpTransportSecurityGuard, TransportSecuritySettings
 from ._types import (
@@ -87,6 +88,7 @@ from .server import (
 from .server._handlers import McpCallHandler
 
 __all__ = [
+    "CachePolicy",
     "mcp_server",
     "mcp_tool",
     "mcp_resource",

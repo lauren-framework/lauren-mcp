@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from lauren_mcp._server._context import McpToolContext
+from lauren_mcp._server._envelope import validate_declared_cache
 from lauren_mcp._types import ToolAnnotations, ToolStream
 
 from ._docstring import parse_docstring
@@ -31,6 +32,9 @@ from ._meta import (
 from ._schema import SchemaBuilder
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from lauren_mcp._server._envelope import CachePolicy
     from lauren_mcp._types import ResourceAnnotations
 
 _SENTINEL = object()
@@ -775,7 +779,12 @@ def ensure_injectable(cls: type) -> type:
 # ---------------------------------------------------------------------------
 
 
-def mcp_server(path: str, *, transport: str = "ws") -> Callable[[type], type]:
+def mcp_server(
+    path: str,
+    *,
+    transport: str = "ws",
+    cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
+) -> Callable[[type], type]:
     """Class decorator that marks a class as an MCP server.
 
     Attaches :class:`McpServerMeta` as an attribute and returns the class
@@ -786,11 +795,17 @@ def mcp_server(path: str, *, transport: str = "ws") -> Callable[[type], type]:
         path: The mount path for the MCP server endpoint (e.g. ``"/mcp"``).
         transport: One of ``"ws"``, ``"sse"``, ``"streamable"``, ``"both"``,
             or ``"all"``.
+        cache: Freshness advertised (``ttlMs`` / ``cacheScope``) on list results
+            for ``2026-07-28`` peers: one :class:`CachePolicy` for every list
+            method, or a mapping of list method (``"tools/list"``, ...) to
+            policy.  Default: ``ttlMs`` 0, ``cacheScope`` ``"private"``.  Legacy
+            peers never see these fields.
     """
     _reject_bare_use("mcp_server", path, '@mcp_server("/mcp")')
+    validate_declared_cache(cache)
 
     def decorator(cls: type) -> type:
-        setattr(cls, MCP_SERVER_META, McpServerMeta(path=path, transport=transport))
+        setattr(cls, MCP_SERVER_META, McpServerMeta(path=path, transport=transport, cache=cache))
         return cls
 
     return decorator
