@@ -49,8 +49,9 @@ def test_supported_contains_2025_06_18():
     assert "2025-06-18" in SUPPORTED
 
 
-def test_supported_contains_all_four_versions():
-    assert frozenset({"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}) == SUPPORTED
+def test_supported_is_legacy_versions_plus_modern():
+    legacy = frozenset({"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"})
+    assert legacy | {"2026-07-28"} == SUPPORTED
 
 
 # ---------------------------------------------------------------------------

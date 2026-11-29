@@ -273,6 +273,9 @@ def mcp_streamable_http_controller(
 
             # Build a per-request binding with a local queue for notifications.
             local_queue: asyncio.Queue[str] = asyncio.Queue()
+            # Only pass an explicit era for modern peers: legacy dispatch is
+            # byte-for-byte the call it always was.
+            era_kw: dict[str, Any] = {"era": era} if era is ProtocolEra.MODERN else {}
 
             async def _send_notification(payload: dict[str, Any]) -> None:
                 await local_queue.put(json.dumps(payload))
@@ -297,7 +300,7 @@ def mcp_streamable_http_controller(
                 # (no push channel in stateless mode).
                 token = CURRENT_BINDING.set(binding)
                 try:
-                    response = await self._dispatcher.dispatch(msg, era=era)
+                    response = await self._dispatcher.dispatch(msg, **era_kw)
                 finally:
                     CURRENT_BINDING.reset(token)
                 return _json_response(response.to_json())
@@ -306,7 +309,7 @@ def mcp_streamable_http_controller(
             async def _run() -> str:
                 tok = CURRENT_BINDING.set(binding)
                 try:
-                    resp = await self._dispatcher.dispatch(msg, era=era)
+                    resp = await self._dispatcher.dispatch(msg, **era_kw)
                 finally:
                     CURRENT_BINDING.reset(tok)
                 return resp.to_json()
