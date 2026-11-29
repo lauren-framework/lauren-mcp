@@ -89,7 +89,7 @@ class TestMcpStreamableHttpClient:
         original = mod._HTTPX_AVAILABLE
         try:
             mod._HTTPX_AVAILABLE = False
-            with pytest.raises(ImportError, match="lauren-mcp\\[sse\\]"):
+            with pytest.raises(ImportError, match="lauren-mcp\\[http\\]"):
                 mod.McpStreamableHttpClient("http://localhost/mcp")
         finally:
             mod._HTTPX_AVAILABLE = original
@@ -795,7 +795,7 @@ class TestMcpHttpSseClient:
         original = mod._SSE_AVAILABLE
         try:
             mod._SSE_AVAILABLE = False
-            with pytest.raises(ImportError, match="lauren-mcp\\[sse\\]"):
+            with pytest.raises(ImportError, match="lauren-mcp\\[http\\]"):
                 mod.McpHttpSseClient("http://localhost/mcp")
         finally:
             mod._SSE_AVAILABLE = original
@@ -1758,7 +1758,7 @@ class TestClientCredentialsProviderAdditional:
         original = mod._HTTPX_AVAILABLE
         try:
             mod._HTTPX_AVAILABLE = False
-            with pytest.raises(ImportError, match="lauren-mcp\\[sse\\]"):
+            with pytest.raises(ImportError, match="lauren-mcp\\[http\\]"):
                 mod.ClientCredentialsProvider(
                     token_endpoint="https://auth.example.com/token",
                     client_id="cid",

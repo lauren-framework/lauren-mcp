@@ -464,7 +464,7 @@ class TestMcpHttpSseClientImportGuard:
         original = sse_module._SSE_AVAILABLE
         try:
             sse_module._SSE_AVAILABLE = False
-            with pytest.raises(ImportError, match="lauren-mcp\\[sse\\]"):
+            with pytest.raises(ImportError, match="lauren-mcp\\[http\\]"):
                 from lauren_mcp._client._sse import McpHttpSseClient
 
                 McpHttpSseClient("http://localhost:8000/mcp")
