@@ -118,4 +118,9 @@ async def test_removed_methods_are_not_found_for_modern_only() -> None:
 async def test_narrowed_served_revisions_disable_modern() -> None:
     d = await _dispatcher()
     d.served_revisions = frozenset(LEGACY_REVISIONS)
-    assert await _era_of(d, _MODERN_META) == "legacy"
+    # Era classification is unchanged (a narrowed server never treats a peer as modern)...
+    assert d.resolve_era(_MODERN_META) is ProtocolEra.LEGACY
+    # ...and a peer that explicitly declares an unserved revision gets a precise error
+    # (server/discover, PRD #2) instead of being silently served as a legacy peer.
+    resp = await d.dispatch(JsonRpcRequest(id=1, method="probe", params=_MODERN_META))
+    assert resp.to_json().count("-32602") == 1
