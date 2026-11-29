@@ -73,15 +73,33 @@ def stdio_target() -> Iterator[Target]:
 
 
 @contextlib.contextmanager
-def http_target(timeout: float = STARTUP_TIMEOUT) -> Iterator[Target]:
-    """Bind a real TCP port, yield its URL, and always reap the child."""
+def http_target(
+    timeout: float = STARTUP_TIMEOUT,
+    *,
+    stateless: bool = False,
+    env: dict[str, str] | None = None,
+) -> Iterator[Target]:
+    """Bind a real TCP port, yield its URL, and always reap the child.
+
+    *stateless* serves legacy-era clients without sessions (``stateless_http=True``);
+    *env* adds environment variables to the child, e.g. a shared MRTR secret.
+    """
     port = free_port()
     proc = subprocess.Popen(  # noqa: S603
-        [sys.executable, "-m", MODULE, "--transport", "streamable", "--port", str(port)],
+        [
+            sys.executable,
+            "-m",
+            MODULE,
+            "--transport",
+            "streamable",
+            "--port",
+            str(port),
+            *(["--stateless"] if stateless else []),
+        ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         cwd=ROOT,
-        env=_env(),
+        env={**_env(), **(env or {})},
         start_new_session=True,
     )
     try:
