@@ -18,10 +18,10 @@ class McpServer:
         # WebSocket (requires lauren-mcp[ws])
         client = McpServer.ws("ws://localhost:8000/mcp/ws")
 
-        # HTTP + SSE, legacy 2024-11-05 transport (requires lauren-mcp[sse])
+        # HTTP + SSE, legacy 2024-11-05 transport (requires lauren-mcp[http])
         client = McpServer.http("http://localhost:8000/mcp")
 
-        # Streamable HTTP, 2025-03-26 transport (requires lauren-mcp[sse])
+        # Streamable HTTP, 2025-03-26 transport (requires lauren-mcp[http])
         client = McpServer.streamable_http("http://localhost:8000/mcp")
 
         await client.connect()
@@ -147,7 +147,7 @@ class McpServer:
     ) -> McpClientProtocol:
         """Create an MCP HTTP+SSE client (legacy 2024-11-05 transport).
 
-        Requires ``pip install 'lauren-mcp[sse]'``.
+        Requires ``pip install 'lauren-mcp[http]'``.
 
         For servers speaking the 2025-03-26 Streamable HTTP transport use
         :meth:`streamable_http` instead.
@@ -190,7 +190,7 @@ class McpServer:
     ) -> McpClientProtocol:
         """Create an MCP Streamable HTTP client (2025-03-26 transport).
 
-        Requires ``pip install 'lauren-mcp[sse]'``.
+        Requires ``pip install 'lauren-mcp[http]'``.
 
         Parameters
         ----------

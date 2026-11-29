@@ -46,7 +46,8 @@ def _load_spec(spec: dict[str, Any] | str | Path) -> dict[str, Any]:
             import yaml  # type: ignore[import-untyped]
         except ImportError as exc:
             raise ImportError(
-                "Reading YAML OpenAPI specs requires pyyaml: pip install pyyaml"
+                "Reading YAML OpenAPI specs requires the http extra (pyyaml): "
+                "pip install 'lauren-mcp[http]'"
             ) from exc
         return dict(yaml.safe_load(text))
 

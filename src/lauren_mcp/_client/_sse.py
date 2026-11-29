@@ -41,7 +41,7 @@ class McpHttpSseClient(_McpBaseRemoteClient):
 
     Requires ``httpx`` and ``httpx-sse``::
 
-        pip install 'lauren-mcp[sse]'
+        pip install 'lauren-mcp[http]'
 
     Parameters
     ----------
@@ -69,8 +69,8 @@ class McpHttpSseClient(_McpBaseRemoteClient):
     ) -> None:
         if not _SSE_AVAILABLE:
             raise ImportError(
-                "Install lauren-mcp[sse] to use HTTP+SSE MCP transport: "
-                "pip install 'lauren-mcp[sse]'"
+                "Install lauren-mcp[http] to use HTTP+SSE MCP transport: "
+                "pip install 'lauren-mcp[http]'"
             )
         super().__init__(
             client_info=client_info,

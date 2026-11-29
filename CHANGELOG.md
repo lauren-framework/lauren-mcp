@@ -7,7 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## Unreleased
+## [Unreleased]
+
+### Added
+
+- `otel` extra (`opentelemetry-api>=1.27`) backing `instrument_otel=True`; it is also part
+  of `lauren-mcp[all]`.
+- `SECURITY.md`: scope, no-upstream-`mcp` stance, triage SLA and a 90-day disclosure window.
+- Dependency-advice section in the installation guide.
+
+### Fixed
+
+- Install instructions printed by the HTTP+SSE, Streamable HTTP, OAuth and client-factory
+  code, and by the docs, named a `lauren-mcp[sse]` extra that did not exist; they now name
+  `lauren-mcp[http]`. `[sse]` is accepted as a deprecated alias of `[http]` so instructions
+  printed by earlier releases work.
+- `[otel]`, advertised in the README and in the `instrument_otel` error message, now exists.
+- The wheel `artifacts` list no longer names `src/lauren_mcp/llms.txt`, which never existed
+  (the repo-root `llms.txt` still ships in the sdist).
+- `lauren-mcp[cli]` now composes `[ws,http]` instead of duplicating their requirements.
+- The YAML OpenAPI `ImportError` names `lauren-mcp[http]` (which now carries `pyyaml`)
+  instead of an unmanaged `pip install pyyaml`.
+
+### Deprecated
+
+- The `sse` extra. Use `http`. It will be removed in 2.0.0.
+
 
 ### Added — conformance harness
 
@@ -32,6 +57,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   malformed schema declarations.
 - Validate ToolAnnotations hint values as booleans and document that annotations are
   advisory metadata, not an authorization boundary.
+
+## [1.2.2] — 2026-09-03
+
+_Reconstructed from `git log v1.2.1..v1.2.2`._
+
+### Fixed
+
+- Client: do not set an exception on abandoned futures in `_fail_all_pending`.
+
+## [1.2.1] — 2026-09-03
+
+_Reconstructed from `git log v1.2.0..v1.2.1`._
+
+### Fixed
+
+- Client: `McpStreamableHttpClient` follows HTTP redirects.
+- Tooling: the `llms-full-txt-sync` pre-commit hook uses `language: system` to avoid an
+  editable-install regression in uv 0.12.9.
+
+## [1.2.0] — 2026-08-14
+
+_Reconstructed from `git log v1.1.0..v1.2.0` (single commit, "update types")._
+
+### Changed
+
+- Type updates across the public surface.
+
+## [1.1.0] — 2026-07-23
+
+_Reconstructed from `git log v1.0.0..v1.1.0` (single commit, "making sure cli works")._
+
+### Fixed
+
+- The `lmcp` CLI works end to end.
 
 ## [1.0.0] — 2026-06-14
 

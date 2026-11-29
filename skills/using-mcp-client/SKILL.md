@@ -22,8 +22,8 @@ Use this skill when you need to:
 |---|---|---|
 | `McpServer.stdio(cmd)` | JSON-RPC over stdin/stdout | none |
 | `McpServer.ws(url)` | WebSocket | `lauren-mcp[ws]` |
-| `McpServer.streamable_http(url)` | **Recommended** HTTP (MCP 2025-03-26) | `lauren-mcp[sse]` |
-| `McpServer.http(url)` | Legacy HTTP+SSE (MCP 2024-11-05) | `lauren-mcp[sse]` |
+| `McpServer.streamable_http(url)` | **Recommended** HTTP (MCP 2025-03-26) | `lauren-mcp[http]` |
+| `McpServer.http(url)` | Legacy HTTP+SSE (MCP 2024-11-05) | `lauren-mcp[http]` |
 
 Use `streamable_http` for new deployments. Use `http` only to connect to older
 servers that do not support the 2025-03-26 Streamable HTTP transport.
@@ -66,7 +66,7 @@ asyncio.run(main())
 ## Transport 2: Streamable HTTP (recommended for remote servers)
 
 ```bash
-pip install "lauren-mcp[sse]"
+pip install "lauren-mcp[http]"
 ```
 
 ```python
@@ -249,7 +249,7 @@ client = McpServer.streamable_http(url, elicitation_handler=my_elicitation_handl
 
 ## OAuth 2.0 (client-credentials flow)
 
-Requires `lauren-mcp[sse]`:
+Requires `lauren-mcp[http]`:
 
 ```python
 from lauren_mcp import McpServer

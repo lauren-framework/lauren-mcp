@@ -103,8 +103,8 @@ class ClientCredentialsProvider:
     ) -> None:
         if not _HTTPX_AVAILABLE:
             raise ImportError(
-                "Install lauren-mcp[sse] to use ClientCredentialsProvider: "
-                "pip install 'lauren-mcp[sse]'"
+                "Install lauren-mcp[http] to use ClientCredentialsProvider: "
+                "pip install 'lauren-mcp[http]'"
             )
         self._token_endpoint = token_endpoint
         self._client_id = client_id

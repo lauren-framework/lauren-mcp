@@ -136,7 +136,7 @@ sampling and elicitation work over WebSocket connections. See
 Connects to an MCP server over HTTP + Server-Sent Events (legacy transport,
 MCP protocol version 2024-11-05).
 
-**Requires:** `pip install "lauren-mcp[sse]"`
+**Requires:** `pip install "lauren-mcp[http]"`
 
 ```python
 McpServer.http(
@@ -161,7 +161,7 @@ Connects using the MCP 2025-03-26 Streamable HTTP transport. Each request is an
 HTTP POST; the server can respond with plain JSON or an SSE stream for long-running
 operations. This is the recommended HTTP transport for new deployments.
 
-**Requires:** `pip install "lauren-mcp[sse]"`
+**Requires:** `pip install "lauren-mcp[http]"`
 
 ```python
 McpServer.streamable_http(
@@ -489,4 +489,4 @@ McpServer.ws(url) → McpClientProtocol (not yet connected)
 | Sampling / Elicitation | yes | yes | **no** | yes |
 | Roots | yes | yes | yes | yes |
 | Progress notifications | yes | yes | yes | yes |
-| Extra install | — | `[ws]` | `[sse]` | `[sse]` |
+| Extra install | — | `[ws]` | `[http]` | `[http]` |

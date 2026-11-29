@@ -10,17 +10,20 @@ generation:
 |---|---|---|
 | `pip install lauren-mcp` | Core only | Server-only; stdio client; write your own transport |
 | `pip install "lauren-mcp[ws]"` | Core + `websockets` | WebSocket client transport |
-| `pip install "lauren-mcp[http]"` | Core + `httpx` + `httpx-sse` | HTTP+SSE client (legacy 2024-11-05) **and** Streamable HTTP client (2025-03-26) |
-| `pip install "lauren-mcp[cli]"` | Core + Typer, Uvicorn, WebSocket, and HTTP client dependencies | The `lmcp` command (`run`, `dev`, `inspect`, `call`, `install`) |
+| `pip install "lauren-mcp[http]"` | Core + `httpx` + `httpx-sse` + `pyyaml` | HTTP+SSE client (legacy 2024-11-05) **and** Streamable HTTP client (2025-03-26); YAML OpenAPI specs |
 | `pip install "lauren-mcp[pydantic]"` | Core + `pydantic>=2` | Rich JSON Schema generation for Pydantic `BaseModel` parameters |
 | `pip install "lauren-mcp[msgspec]"` | Core + `msgspec>=0.18` | Rich JSON Schema generation for `msgspec.Struct` parameters |
-| `pip install "lauren-mcp[all]"` | Core + WS + HTTP + pydantic + msgspec + CLI | Everything |
+| `pip install "lauren-mcp[cli]"` | Core + Typer, Uvicorn, WebSocket, and HTTP client dependencies | The `lmcp` command (`run`, `dev`, `inspect`, `call`, `install`) |
+| `pip install "lauren-mcp[otel]"` | Core + `opentelemetry-api>=1.27` | OpenTelemetry tracing (`instrument_otel=True`) |
+| `pip install "lauren-mcp[all]"` | Core + WS + HTTP + pydantic + msgspec + CLI + OpenTelemetry | Everything |
 
 !!! note "HTTP extras cover both SSE transports"
     The `[http]` extra installs `httpx` and `httpx-sse`, which are used by both
     `McpServer.http()` (legacy HTTP+SSE, MCP 2024-11-05) and
     `McpServer.streamable_http()` (Streamable HTTP, MCP 2025-03-26). You do not
-    need a separate extra for the newer transport.
+    need a separate extra for the newer transport. Releases up to 1.2.2 printed
+    `pip install 'lauren-mcp[sse]'` in some error messages; `[sse]` still resolves, as a
+    deprecated alias for `[http]`, and will be removed in 2.0.0.
 
 !!! tip "Schema extras are optional for servers too"
     Without `[pydantic]` or `[msgspec]`, tool parameters of those types still work —
@@ -39,6 +42,9 @@ pip install "lauren-mcp[ws]"
 
 # HTTP+SSE client (legacy) and Streamable HTTP client (2025-03-26)
 pip install "lauren-mcp[http]"
+
+# OpenTelemetry tracing
+pip install "lauren-mcp[otel]"
 
 # Rich schema generation for Pydantic models
 pip install "lauren-mcp[pydantic]"
@@ -129,3 +135,21 @@ Optional:
 - `httpx >= 0.27` and `httpx-sse >= 0.4` (for `[http]` extra)
 - `pydantic >= 2.0` (for `[pydantic]` extra)
 - `msgspec >= 0.18` (for `[msgspec]` extra)
+
+## Dependency advice
+
+- **Runtime dependencies.** `lauren-mcp` depends on `lauren>=1.7.0`, `anyio>=4.0` and
+  `jsonschema>=4.20`. It does **not** depend on the upstream `mcp` SDK, so it neither
+  pins nor inherits that package's version line or advisories. If your project also
+  installs `mcp`, the two coexist; you own that surface.
+- **Python.** Python 3.11 or newer. 3.11, 3.12, 3.13 and 3.14 are tested in CI.
+- **Upper bounds.** There are deliberately no upper bounds on `lauren` or `anyio`, so
+  `lauren-mcp` does not force your resolver to backtrack in shared environments. If you
+  need reproducible installs, pin in your own lock file rather than relying on ours.
+  An upper bound is added only for a documented reason: a known breaking change in the
+  next major that we cannot yet adapt to, an unmaintained dependency, or a transitive pin
+  we must align with. It is never added just to turn a red CI matrix green.
+- **Extras are additive.** Importing `lauren_mcp` needs none of them; each optional
+  capability raises a one-sentence `ImportError` naming the extra to install.
+- **Reporting vulnerabilities.** See
+  [SECURITY.md](https://github.com/lauren-framework/lauren-mcp/blob/main/SECURITY.md).
