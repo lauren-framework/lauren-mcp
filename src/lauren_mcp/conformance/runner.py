@@ -76,14 +76,17 @@ def run_cli(
     http_needed = official or any(s.transport == "streamable" for s in selected)
     with contextlib.ExitStack() as stack:
         url: str | None = None
+        stateless_url: str | None = None
         if http_needed:
             try:
                 url = stack.enter_context(harness.http_target()).url
+                if any(s.transport == "streamable" and s.target == "stateless" for s in selected):
+                    stateless_url = stack.enter_context(harness.http_target(stateless=True)).url
             except (TimeoutError, RuntimeError) as exc:
                 _say(f"error: could not start the HTTP fixture: {exc}")
                 return 2
         for s in selected:
-            status, detail = run_scenario(s, http_url=url)
+            status, detail = run_scenario(s, http_url=url, stateless_url=stateless_url)
             statuses[s.id] = status
             _say(f"  {_FLAG[status]} {s.id}" + (f"  ({detail})" if status != "pass" else ""))
         official_block: dict[str, Any] | None = None

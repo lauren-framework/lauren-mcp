@@ -28,7 +28,10 @@ SCENARIOS_FILE = ROOT / "tests" / "conformance" / "scenarios.toml"
 ERAS = ("legacy", "modern")
 PINS = ("spec", "current")
 TRANSPORTS = ("stdio", "streamable")
-KINDS = ("rpc", "http-no-session", "cancel", "modern", "mrtr")
+KINDS = ("rpc", "http-no-session", "cancel", "modern", "mrtr", "http")
+#: Fixture servers a scenario can run against: the default (sessions for legacy peers)
+#: and one built with ``stateless_http=True``.
+TARGETS = ("default", "stateless")
 RPC_TIMEOUT = 60.0
 
 
@@ -49,6 +52,12 @@ class Scenario:
     answers: dict[str, Any] | None = None
     #: ``kind = "mrtr"``: corrupt the ``requestState`` before echoing it.
     tamper: bool = False
+    #: ``kind = "http"``: the HTTP verb (``method``/``params`` form the body of a POST).
+    http_method: str = "POST"
+    #: ``kind = "http"``: extra request headers.
+    headers: dict[str, str] | None = None
+    #: Which fixture server this scenario runs against (Streamable HTTP only).
+    target: str = "default"
 
 
 def load_scenarios(path: Path = SCENARIOS_FILE) -> tuple[dict[str, Any], list[Scenario]]:
@@ -71,6 +80,9 @@ def load_scenarios(path: Path = SCENARIOS_FILE) -> tuple[dict[str, Any], list[Sc
                 note=raw.get("note", ""),
                 answers=raw.get("answers"),
                 tamper=bool(raw.get("tamper", False)),
+                http_method=raw.get("http_method", "POST"),
+                headers=raw.get("headers"),
+                target=raw.get("target", "default"),
             )
         )
     return data.get("meta", {}), out
@@ -180,7 +192,14 @@ class _HttpClient:
             headers["mcp-session-id"] = self.session
         if with_session and self.protocol:
             headers["mcp-protocol-version"] = self.protocol
-        req = urllib.request.Request(self.url, json.dumps(body).encode(), headers, method="POST")  # noqa: S310
+        return self.send("POST", headers, body)
+
+    def send(
+        self, verb: str, headers: dict[str, str], body: dict[str, Any] | None = None
+    ) -> tuple[int, dict[str, str], Any]:
+        """One raw HTTP request; returns ``(status, lowercased headers, parsed JSON | None)``."""
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.url, data, headers, method=verb)  # noqa: S310
         try:
             with urllib.request.urlopen(req, timeout=RPC_TIMEOUT) as resp:  # noqa: S310
                 status, hdrs, raw = resp.status, resp.headers, resp.read()
@@ -238,6 +257,17 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
             {"jsonrpc": "2.0", "id": 99, "method": "tools/list", "params": {}}, with_session=False
         )
         return {"request_without_session": _Obj(status=status)}
+    if sc.kind == "http":
+        # One raw request, no handshake and no implicit session or version header: the
+        # scenario states every header it sends, so what the server does with their
+        # absence or contradiction is what is measured.
+        headers = {"accept": "application/json", **(sc.headers or {})}
+        body: dict[str, Any] | None = None
+        if sc.http_method == "POST":
+            headers.setdefault("content-type", "application/json")
+            body = {"jsonrpc": "2.0", "id": 1, "method": sc.method, "params": sc.params or {}}
+        status, hdrs, payload = client.send(sc.http_method, headers, body)
+        return {"status": status, "response_headers": hdrs, "body": _wrap(payload)}
     if sc.kind == "cancel":
         _handshake(client, sc.version)
         outcome: dict[str, Any] = {}
@@ -290,16 +320,23 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
     return {"result": _wrap(result), "response_headers": client.init_headers}
 
 
-def run_scenario(sc: Scenario, *, http_url: str | None) -> tuple[str, str]:
-    """Run one scenario; return ``(status, detail)``."""
+def run_scenario(
+    sc: Scenario, *, http_url: str | None, stateless_url: str | None = None
+) -> tuple[str, str]:
+    """Run one scenario; return ``(status, detail)``.
+
+    *http_url* is the default Streamable HTTP fixture; *stateless_url* the one built
+    with ``stateless_http=True`` (used by scenarios with ``target = "stateless"``).
+    """
     ensure_importable()
     client: Any
     if sc.transport == "stdio":
         client = _StdioClient()
     else:
-        if http_url is None:
-            return "error", "no HTTP target available"
-        client = _HttpClient(http_url)
+        url = stateless_url if sc.target == "stateless" else http_url
+        if url is None:
+            return "error", f"no {sc.target} HTTP target available"
+        client = _HttpClient(url)
     try:
         ns = _execute(sc, client)
         if sc.pins == "current":

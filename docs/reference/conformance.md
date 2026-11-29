@@ -17,10 +17,14 @@ Node process cannot reach an in-process app.
 
 Recorded in `tests/conformance/baseline.json`.
 
-**Repo-local scenarios: 36 total, 35 pass, 1 debt, 0 fail** (15 legacy, 21 modern; run with
-`lmcp conformance --era all`, the default is legacy only).
+**Repo-local scenarios: 46 total, 46 pass, 0 debt, 0 fail** (18 legacy, 28 modern; run with
+`lmcp conformance --era all`, the default is legacy only). Ten of them are new with the
+sessionless Streamable HTTP work (see below).
 
-**Official suite 0.1.16, server mode, active suite: 26 of 32 scenarios pass (81 %).**
+**Official suite 0.1.16, server mode, active suite: 26 of 32 checks pass (81 %); by scenario
+name that is 24 of 30** (a scenario such as `dns-rebinding-protection` runs more than one check;
+`baseline.json` records the per-scenario count). Re-run on 2026-11-29 with the sessionless
+changes in: the same 6 expected failures, no new one.
 For reference, the SDK tier rules are 100 % for Tier 1 and 80 % for Tier 2 (SEP-1730).
 This is a baseline, not a claim of tier.
 
@@ -45,12 +49,14 @@ Two caveats about reading this number:
    annotating those tools, so that one defect does not mask the behaviour under test. It
    is a real defect that the suite does not report.
 
-Local debt (pinned current behaviour that differs from the spec, or is unsettled).
-`legacy/cancel-request` was debt until cancellation landed and is now a spec-pinned `pass`:
-
-| Scenario | Pinned behaviour |
-|---|---|
-| `legacy/http-no-session-rejected` | Streamable HTTP requires a session; a request without `mcp-session-id` is an error. Whether sessionless mode is in scope is an open question. |
+Local debt (pinned current behaviour that differs from the spec, or is unsettled): none.
+`legacy/cancel-request` was debt until cancellation landed. `legacy/http-no-session-rejected`
+was debt while sessionless mode was an open question; it is now a spec-pinned `pass`, because
+the 2025-11-25 transport says a server that requires a session SHOULD answer a request without
+one (other than `initialize`) with `400`, and the default server does. A deployment that
+cannot pin clients to a replica opts into the sessionless shape with
+`McpServerModule.for_root(..., stateless_http=True)`, measured by the `legacy/stateless-http-*`
+scenarios below.
 
 ## What the official suite cannot measure
 
@@ -62,7 +68,7 @@ Local debt (pinned current behaviour that differs from the spec, or is unsettled
   `2025-11-25`. Echoing each of the four advertised versions (`2024-11-05`, `2025-03-26`,
   `2025-06-18`, `2025-11-25`), unknown-version fallback, and the legacy HTTP+SSE transport
   are covered only by local scenarios.
-* **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 21
+* **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 28
   local `modern/*` scenarios are the only measurement: `server/discover` over stdio and
   Streamable HTTP, sessionless `tools/call` carrying the `_meta` envelope, the
   `-32602` answers for a malformed envelope and an unserved revision, and the result
@@ -78,6 +84,20 @@ Local debt (pinned current behaviour that differs from the spec, or is unsettled
   `2026-07-28` schema. `legacy/tools-list-no-envelope` guards that legacy peers never see
   the new keys. They use
   `kind = "modern"` (no `initialize`; the scenario's params carry their own `_meta`).
+  Sessionless Streamable HTTP is measured by 10 more scenarios, all asserting this repo's
+  own behaviour rather than the published schema. Seven are modern: a `tools/list` with no
+  session header (`modern/http-tools-list-no-session`), `GET` and `DELETE` answering `405`
+  with `Allow: POST` (`modern/http-get-channel-405`, `modern/http-delete-405`), a
+  `Mcp-Protocol-Version` header that contradicts `_meta` or names an unserved revision
+  answering `400` (`modern/http-protocol-header-*-400`), and `initialize` being `-32601` over
+  stdio and HTTP (`modern/initialize-removed-*`). Three are legacy and run against a second
+  fixture server built with `stateless_http=True` (`target = "stateless"`): `initialize` mints
+  no session, a call needs none, and `GET` is `405`. They use `kind = "http"`, one raw request
+  whose every header the scenario states. The HTTP 400 for a header that contradicts `_meta`
+  is this repo's reading of "an invalid `Mcp-Protocol-Version` is a client error"; it is not
+  taken from the `2026-07-28` text. Cross-process behaviour (a `requestState` minted by one
+  replica resumed on another) is covered by `tests/end_to_end/test_sessionless_multiprocess.py`,
+  not by a scenario.
   Not yet implemented, so unmeasured: `subscriptions/listen`, MRTR on `prompts/get` and
   `resources/read`, and a modern-era client.
 

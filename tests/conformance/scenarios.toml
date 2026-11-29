@@ -2,7 +2,10 @@
 #
 # Fields: id, era (legacy|modern), transport (stdio|streamable), pins (spec|current),
 # assert (expression over `result` / `response_headers` / ...), optional version,
-# method, params, kind (rpc|http-no-session|cancel), spec_assert, note.
+# method, params, kind (rpc|http-no-session|cancel|modern|mrtr|http), spec_assert, note,
+# and for kind = "http": http_method, headers (the scenario states every header it sends).
+# target = "stateless" runs a Streamable HTTP scenario against a second fixture server
+# built with stateless_http=True (legacy-era clients served without sessions).
 #
 # pins = "spec"    -> the assertion states what the spec requires.
 # pins = "current" -> the assertion records what lauren-mcp DOES today, which differs
@@ -112,9 +115,13 @@ id = "legacy/http-no-session-rejected"
 era = "legacy"
 transport = "streamable"
 kind = "http-no-session"
-pins = "current"
-note = "sessionless mode is an open question (PRD OQ-2); today a missing session is an error"
-assert = "request_without_session.status >= 400"
+pins = "spec"
+# 2025-11-25 Streamable HTTP: a server that requires a session SHOULD answer a request
+# without Mcp-Session-Id (other than initialize) with 400.  The default server requires
+# one; the sessionless shape is the opt-in stateless_http=True (see the stateless/
+# scenarios below) and, for modern peers, the only shape.
+note = "default server: sessions for legacy peers; sessionless is opt-in via stateless_http"
+assert = "request_without_session.status == 400"
 
 [[scenario]]
 id = "legacy/cancel-request"
@@ -361,3 +368,115 @@ params = { name = "confirm_booking", arguments = { destination = "LIS" } }
 pins = "spec"
 note = "a legacy peer without the elicitation capability never sees input_required"
 assert = "result.isError == True and 'resultType' not in result and 'inputRequests' not in result and 'requestState' not in result"
+
+# ---- sessionless Streamable HTTP, PRD #9 ----
+# Modern era (default server): no session is read, minted or required; GET and DELETE
+# have nothing to open or close; the version header, when sent, must agree with _meta.
+
+[[scenario]]
+id = "modern/http-tools-list-no-session"
+kind = "http"
+era = "modern"
+transport = "streamable"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "status == 200 and 'mcp-session-id' not in response_headers and body.result.resultType == 'complete' and len(body.result.tools) > 0"
+
+[[scenario]]
+id = "modern/http-get-channel-405"
+kind = "http"
+era = "modern"
+transport = "streamable"
+http_method = "GET"
+headers = { accept = "text/event-stream", "mcp-protocol-version" = "2026-07-28" }
+pins = "spec"
+note = "the GET push channel is replaced by the subscriptions/listen request"
+assert = "status == 405 and response_headers['allow'] == 'POST' and 'subscriptions/listen' in body.error"
+
+[[scenario]]
+id = "modern/http-delete-405"
+kind = "http"
+era = "modern"
+transport = "streamable"
+http_method = "DELETE"
+headers = { "mcp-protocol-version" = "2026-07-28" }
+pins = "spec"
+note = "no session exists, so there is nothing to tear down"
+assert = "status == 405 and response_headers['allow'] == 'POST'"
+
+[[scenario]]
+id = "modern/http-protocol-header-mismatch-400"
+kind = "http"
+era = "modern"
+transport = "streamable"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+headers = { "mcp-protocol-version" = "2025-11-25" }
+pins = "spec"
+assert = "status == 400 and body.error.code == -32602"
+
+[[scenario]]
+id = "modern/http-protocol-header-unsupported-400"
+kind = "http"
+era = "modern"
+transport = "streamable"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+headers = { "mcp-protocol-version" = "1999-01-01" }
+pins = "spec"
+assert = "status == 400 and body.error.code == -32602 and '2026-07-28' in body.error.data.supported"
+
+[[scenario]]
+id = "modern/initialize-removed-stdio"
+kind = "modern"
+era = "modern"
+transport = "stdio"
+method = "initialize"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "error.code == -32601"
+
+[[scenario]]
+id = "modern/initialize-removed-http"
+kind = "modern"
+era = "modern"
+transport = "streamable"
+method = "initialize"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "error.code == -32601"
+
+# Legacy era on the stateless fixture (stateless_http=True): the handshake still
+# answers, but mints no session and nothing after it needs one.
+
+[[scenario]]
+id = "legacy/stateless-http-initialize-mints-no-session"
+era = "legacy"
+transport = "streamable"
+target = "stateless"
+pins = "spec"
+assert = "result.protocolVersion == '2025-11-25' and 'mcp-session-id' not in response_headers"
+
+[[scenario]]
+id = "legacy/stateless-http-call-without-session"
+kind = "http"
+era = "legacy"
+transport = "streamable"
+target = "stateless"
+method = "tools/call"
+params = { name = "echo", arguments = { text = "hi" } }
+headers = { "mcp-protocol-version" = "2025-11-25" }
+pins = "spec"
+assert = "status == 200 and body.result.content[0].text == 'hi' and 'mcp-session-id' not in response_headers"
+
+[[scenario]]
+id = "legacy/stateless-http-get-405"
+kind = "http"
+era = "legacy"
+transport = "streamable"
+target = "stateless"
+http_method = "GET"
+headers = { accept = "text/event-stream" }
+pins = "spec"
+assert = "status == 405 and response_headers['allow'] == 'POST'"
