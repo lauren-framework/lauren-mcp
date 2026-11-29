@@ -17,7 +17,7 @@ Node process cannot reach an in-process app.
 
 Recorded in `tests/conformance/baseline.json`.
 
-**Repo-local scenarios: 29 total, 28 pass, 1 debt, 0 fail** (14 legacy, 15 modern; run with
+**Repo-local scenarios: 36 total, 35 pass, 1 debt, 0 fail** (15 legacy, 21 modern; run with
 `lmcp conformance --era all`, the default is legacy only).
 
 **Official suite 0.1.16, server mode, active suite: 26 of 32 scenarios pass (81 %).**
@@ -62,18 +62,24 @@ Local debt (pinned current behaviour that differs from the spec, or is unsettled
   `2025-11-25`. Echoing each of the four advertised versions (`2024-11-05`, `2025-03-26`,
   `2025-06-18`, `2025-11-25`), unknown-version fallback, and the legacy HTTP+SSE transport
   are covered only by local scenarios.
-* **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 15
+* **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 21
   local `modern/*` scenarios are the only measurement: `server/discover` over stdio and
   Streamable HTTP, sessionless `tools/call` carrying the `_meta` envelope, the
   `-32602` answers for a malformed envelope and an unserved revision, and the result
   envelope (`resultType` on `tools/call`; `resultType`, `ttlMs` and `cacheScope` on
-  `tools/list`, `resources/list` and `prompts/list`, over both transports). These assert
+  `tools/list`, `resources/list` and `prompts/list`, over both transports), and multi
+  round-trip requests (`modern/mrtr-*`, over both transports): a `tools/call` returns
+  `resultType: "input_required"` with `inputRequests` and a `requestState`, the retry
+  (`kind = "mrtr"`: the runner echoes the state and sends the scenario's `answers`)
+  completes, and a tampered state is `-32602` naming `requestState`.
+  `legacy/tools-call-no-input-required` guards that a legacy peer never sees the new
+  shape. These assert
   the field names and values this repo emits; they are not checked against the published
   `2026-07-28` schema. `legacy/tools-list-no-envelope` guards that legacy peers never see
   the new keys. They use
   `kind = "modern"` (no `initialize`; the scenario's params carry their own `_meta`).
-  Not yet implemented, so unmeasured: multi round-trip requests and
-  `subscriptions/listen`.
+  Not yet implemented, so unmeasured: `subscriptions/listen`, MRTR on `prompts/get` and
+  `resources/read`, and a modern-era client.
 
 Local scenarios supplement the official suite; they never replace it. A scenario that
 pins current behaviour which contradicts the spec is `pins = "current"` and reports

@@ -23,6 +23,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Multi round-trip requests for `tools/call` (PRD #4, part of #61, #64). A tool can ask for
+  user input without a session or an open channel: on a `2026-07-28` peer
+  `ctx.request_input(key=, message=, schema=, data=)` (and `ctx.request_sample(...)`) makes
+  the call return `resultType: "input_required"` with `inputRequests` and a signed
+  `requestState`; the client retries `tools/call` with `requestState` and `inputResponses`
+  and the tool is re-entered from the top (`ctx.resume_data` carries `data=`). On a legacy
+  peer the same call falls back to the nested `elicitation/create` /
+  `sampling/createMessage` request, with bytes unchanged; `ctx.elicit()`, `ctx.sample()` and
+  `ctx.elicit_url()` are untouched. `requestState` is HMAC-SHA256 signed and bound to the
+  tool, a digest of the arguments and a TTL (default 300 s); a malformed, forged, expired or
+  misdirected token is `-32602` naming `requestState`. New: `McpInputRequired`,
+  `McpInputDeclined`, `MrtrStateCodec`, `McpServerModule.for_root(mrtr_codec=...)`,
+  `LAUREN_MCP_MRTR_SECRET`. Client: `call_tool_with_mrtr` / `McpMrtrRoundLimit` and
+  `call_tool(..., request_state=, input_responses=)`. Not covered yet: `prompts/get` and
+  `resources/read`, batching several requests per round trip, roots, principal binding.
+- Conformance: 7 local scenarios (6 modern, 1 legacy) for multi round-trip requests; new
+  `kind = "mrtr"` runner step. Baseline 36 scenarios (35 pass, 1 debt).
 - Result envelope and list-result caching (PRD #3, part of #61, #63). Every successful
   result sent to a `2026-07-28` peer carries `resultType: "complete"`; `tools/list`,
   `resources/list`, `resources/templates/list` and `prompts/list` also carry `ttlMs` and
