@@ -142,7 +142,7 @@ class TestNotificationsInitialized:
 
 
 # ---------------------------------------------------------------------------
-# Tests: $/cancelRequest
+# Tests: notifications/cancelled
 # ---------------------------------------------------------------------------
 
 
@@ -157,8 +157,10 @@ class TestCancelRequest:
         instance._initialized = True
 
         ws = make_ws()
-        await instance._handle_frame(ws, rpc_notification("$/cancelRequest", params={"id": 42}))
-        mock_dispatcher.cancel.assert_called_once_with(42)
+        await instance._handle_frame(
+            ws, rpc_notification("notifications/cancelled", params={"requestId": 42})
+        )
+        mock_dispatcher.cancel.assert_called_once_with(42, reason=None)
 
     async def test_cancel_request_sends_no_response(self):
         dispatcher = McpDispatcher()
@@ -166,18 +168,22 @@ class TestCancelRequest:
         ctrl = make_controller_instance(dispatcher)
         ctrl._initialized = True
         ws = make_ws()
-        await ctrl._handle_frame(ws, rpc_notification("$/cancelRequest", params={"id": 99}))
+        await ctrl._handle_frame(
+            ws, rpc_notification("notifications/cancelled", params={"requestId": 99})
+        )
         ws.send_text.assert_not_called()
 
     async def test_cancel_request_unknown_id_no_exception(self):
-        """$/cancelRequest for an unknown id should not raise."""
+        """notifications/cancelled for an unknown id should not raise."""
         dispatcher = McpDispatcher()
         dispatcher._register_builtins()
         ctrl = make_controller_instance(dispatcher)
         ctrl._initialized = True
         ws = make_ws()
         # Should not raise
-        await ctrl._handle_frame(ws, rpc_notification("$/cancelRequest", params={"id": 9999}))
+        await ctrl._handle_frame(
+            ws, rpc_notification("notifications/cancelled", params={"requestId": 9999})
+        )
         ws.send_text.assert_not_called()
 
 

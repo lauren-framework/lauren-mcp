@@ -3,17 +3,29 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import logging
 from collections.abc import Callable, Coroutine
 from typing import Any
 
 from lauren import Scope, injectable, post_construct
 
+from lauren_mcp._server._cancel import UNCANCELLABLE_METHODS
 from lauren_mcp._types import (
     JsonRpcErrorResponse,
     JsonRpcRequest,
     JsonRpcResponse,
     McpErrorCode,
     build_error_response,
+)
+
+logger = logging.getLogger(__name__)
+
+#: Id of the request whose handler task is running (inherited by the handler
+#: task), so handlers that only receive ``params`` can register their context
+#: for cancellation.
+CURRENT_REQUEST_ID: contextvars.ContextVar[str | int | None] = contextvars.ContextVar(
+    "lauren_mcp_current_request_id", default=None
 )
 
 # Type alias for an async handler: receives the request params dict (or None)
@@ -76,6 +88,10 @@ class McpDispatcher:
         # Per-request context registry: request_id → McpToolContext
         # Used by cancel() to set the cooperative cancel_requested event.
         self._contexts: dict[str | int, Any] = {}
+        # request_id -> method, so cancel() can refuse uncancellable methods.
+        self._method_of: dict[str | int, str] = {}
+        # Ids cancelled by a peer notification; transports drop their response.
+        self._peer_cancelled: set[str | int] = set()
 
     @post_construct
     def _register_builtins(self) -> None:
@@ -106,7 +122,7 @@ class McpDispatcher:
         """Dispatch *request* to its registered handler.
 
         The handler is wrapped in an ``asyncio.Task`` so it can be
-        cancelled by a concurrent ``$/cancelRequest`` notification via
+        cancelled by a concurrent ``notifications/cancelled`` notification via
         :meth:`cancel`.  The task is tracked in ``_in_flight`` by
         request id for the duration of its execution.
 
@@ -125,11 +141,16 @@ class McpDispatcher:
 
         params: dict[str, Any] | None = request.params if isinstance(request.params, dict) else None
 
-        task: asyncio.Task[Any] = asyncio.create_task(handler(params))
+        id_token = CURRENT_REQUEST_ID.set(request.id)
+        try:
+            task: asyncio.Task[Any] = asyncio.create_task(handler(params))
+        finally:
+            CURRENT_REQUEST_ID.reset(id_token)
 
         request_id = request.id
         if request_id is not None:
             self._in_flight[request_id] = task
+            self._method_of[request_id] = request.method
 
         try:
             result = await task
@@ -171,29 +192,52 @@ class McpDispatcher:
             if request_id is not None:
                 self._in_flight.pop(request_id, None)
                 self._contexts.pop(request_id, None)
+                self._method_of.pop(request_id, None)
 
-    def cancel(self, request_id: str | int) -> bool:
+    def cancel(self, request_id: str | int, *, reason: str | None = None) -> bool:
         """Cancel the in-flight task for *request_id*.
 
-        Before hard-cancelling the task, sets the cooperative
-        ``cancel_requested`` event on the registered
-        :class:`~lauren_mcp._server._context.McpToolContext` (if any) so
-        tool code can detect cancellation and clean up gracefully.
+        Sets the cooperative ``cancel_requested`` event on the registered
+        :class:`~lauren_mcp._server._context.McpToolContext` (if any) *before*
+        hard-cancelling the task, then records the id so the transport can
+        drop the response frame (see :meth:`was_peer_cancelled`).
+
+        ``initialize`` cannot be cancelled (the spec forbids it).
 
         Returns ``True`` if a task was found and cancelled, ``False``
-        if the request was already complete or never registered.
+        if the request was already complete, never registered, or uncancellable.
         """
-        # Signal the cooperative cancel event first (if the tool accessed it).
-        # Uses getattr with a default of None so this is safe whether or not
-        # McpToolContext has the _cancel_event field (added by a parallel change).
-        ctx = self._contexts.get(request_id)
-        if ctx is not None:
-            cancel_event = getattr(ctx, "_cancel_event", None)
-            if cancel_event is not None:
-                cancel_event.set()
-
         task = self._in_flight.get(request_id)
         if task is None or task.done():
             return False
+        if self._method_of.get(request_id) in UNCANCELLABLE_METHODS:
+            logger.debug("Ignoring cancel for uncancellable request %r", request_id)
+            return False
+        ctx = self._contexts.get(request_id)
+        if ctx is not None:
+            # ``cancel_requested`` allocates the event lazily, so use it (not the
+            # private field) to guarantee a tool that reads it only *after* the
+            # cancel still observes it set.
+            if isinstance(getattr(type(ctx), "cancel_requested", None), property):
+                cancel_event = ctx.cancel_requested
+            else:
+                cancel_event = getattr(ctx, "_cancel_event", None)
+            if cancel_event is not None:
+                cancel_event.set()
+            object.__setattr__(ctx, "_cancel_reason", reason)
+        self._peer_cancelled.add(request_id)
+        logger.debug("Cancelling request %r (%s)", request_id, reason or "no reason")
         task.cancel()
+        return True
+
+    def was_peer_cancelled(self, request_id: str | int | None) -> bool:
+        """Return ``True`` (once) if *request_id* was cancelled by a peer notification.
+
+        Consuming: the id is removed so the set cannot grow across a session.
+        Transports call this after ``dispatch()`` returns and, when ``True``,
+        do not write the ``-32800`` response.
+        """
+        if request_id is None or request_id not in self._peer_cancelled:
+            return False
+        self._peer_cancelled.discard(request_id)
         return True

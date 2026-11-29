@@ -325,10 +325,11 @@ class McpToolContext:
     _log_level_state: LogLevelState | None = None
 
     # ---------- cancellation ----------
-    # Private — set by the dispatcher when $/cancelRequest arrives.
+    # Private — set by the dispatcher when notifications/cancelled arrives.
     # The frozen dataclass can be constructed without specifying it;
     # the property allocates the event on first access.
     _cancel_event: asyncio.Event | None = field(default=None, repr=False)
+    _cancel_reason: str | None = field(default=None, repr=False)
 
     def get_metadata(self, key: str, default: Any = None) -> Any:
         return self.metadata.get(key, default)
@@ -353,11 +354,16 @@ class McpToolContext:
 
         .. note::
             The event is never set on the legacy HTTP+SSE transport (which
-            does not implement ``$/cancelRequest``).
+            does not implement ``notifications/cancelled``).
         """
         if self._cancel_event is None:
             object.__setattr__(self, "_cancel_event", asyncio.Event())
         return self._cancel_event  # type: ignore[return-value]
+
+    @property
+    def cancel_reason(self) -> str | None:
+        """The ``reason`` string from the client's cancellation, if it sent one."""
+        return self._cancel_reason
 
     # ------------------------------------------------------------------
     # Progress

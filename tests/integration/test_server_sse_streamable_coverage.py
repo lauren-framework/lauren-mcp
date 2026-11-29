@@ -752,14 +752,14 @@ async def test_streamable_notifications_initialized_sets_session_flag() -> None:
 
 
 async def test_streamable_cancel_request_notification(monkeypatch: Any) -> None:
-    """$/cancelRequest notification calls dispatcher.cancel (lines 212-215)."""
+    """notifications/cancelled notification calls dispatcher.cancel (lines 212-215)."""
     ctrl = _make_raw_streamable_ctrl("/cancel-notif-sl")
 
     session = ctrl._sessions.create("2025-03-26")
     cancelled_ids: list[Any] = []
     original_cancel = ctrl._dispatcher.cancel
 
-    def _fake_cancel(req_id: Any) -> bool:
+    def _fake_cancel(req_id: Any, *, reason: str | None = None) -> bool:
         cancelled_ids.append(req_id)
         return False
 
@@ -768,8 +768,8 @@ async def test_streamable_cancel_request_notification(monkeypatch: Any) -> None:
     body = json.dumps(
         {
             "jsonrpc": "2.0",
-            "method": "$/cancelRequest",
-            "params": {"id": "req-to-cancel-123"},
+            "method": "notifications/cancelled",
+            "params": {"requestId": "req-to-cancel-123"},
         }
     ).encode()
     req = _make_mock_request(body, headers={_SESSION_HEADER: session.session_id})
@@ -1529,7 +1529,6 @@ class TestFullStreamableIntegration:
         assert resp.status_code == 200
         # Body should contain the message event
         assert "data:" in resp.text
-
 
 
 async def test_sse_stream_disconnect_cleans_resource_subscriptions() -> None:

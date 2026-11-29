@@ -13,7 +13,7 @@ from typing import Any
 
 from lauren_mcp._server._binding import CURRENT_BINDING
 from lauren_mcp._server._context import LogLevelState, McpToolContext
-from lauren_mcp._server._dispatcher import McpResourceNotFoundError
+from lauren_mcp._server._dispatcher import CURRENT_REQUEST_ID, McpResourceNotFoundError
 from lauren_mcp._types import (
     BlobResource,
     EmbeddedResource,
@@ -755,7 +755,7 @@ def make_tools_call_handler(
     dispatcher:
         Optional McpDispatcher reference.  When provided, the built context
         is registered via dispatcher.register_context(req.id, ctx) so that
-        $/cancelRequest can set the cooperative cancel_requested event on the
+        notifications/cancelled can set the cooperative cancel_requested event on the
         context before hard-cancelling the task.
     container:
         Optional Lauren DI container.  When provided and a tool declares
@@ -827,8 +827,9 @@ def make_tools_call_handler(
         if meta.reads_context and meta.context_param_name and ctx is not None:
             kwargs[meta.context_param_name] = ctx
             # Register the context so cancel() can signal it cooperatively.
-            if dispatcher is not None and req.id is not None:
-                dispatcher.register_context(req.id, ctx)
+            ctx_request_id = req.id if req.id is not None else CURRENT_REQUEST_ID.get()
+            if dispatcher is not None and ctx_request_id is not None:
+                dispatcher.register_context(ctx_request_id, ctx)
 
         # 4. Inject Header[T] params.
         if meta.header_params:

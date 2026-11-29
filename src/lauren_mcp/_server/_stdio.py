@@ -13,6 +13,7 @@ import json
 import sys
 from typing import Any
 
+from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._types import (
     JsonRpcNotification,
@@ -40,6 +41,10 @@ async def run_stdio_server(app: Any) -> None:
     loop = asyncio.get_running_loop()
     await loop.connect_read_pipe(lambda: protocol, sys.stdin)
 
+    # In-flight request tasks: requests run concurrently so the read loop can
+    # observe notifications/cancelled while a call is still running.
+    pending: set[asyncio.Task[None]] = set()
+
     try:
         while True:
             line = await reader.readline()
@@ -60,25 +65,34 @@ async def run_stdio_server(app: Any) -> None:
                 continue
 
             if isinstance(message, JsonRpcRequest):
-                response = await dispatcher.dispatch(message)
-                _write_message(response.to_json())
+                task = asyncio.create_task(_dispatch_and_write(dispatcher, message))
+                pending.add(task)
+                task.add_done_callback(pending.discard)
             elif isinstance(message, JsonRpcNotification):
                 await _handle_notification(dispatcher, message)
             # Responses are client-side messages and are not expected on the
             # server stdin; ignore them rather than echoing them back.
     finally:
+        # Let in-flight calls finish so a closing stdin does not truncate results.
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
         await app.shutdown()
+
+
+async def _dispatch_and_write(dispatcher: McpDispatcher, message: JsonRpcRequest) -> None:
+    """Dispatch one request and write its response unless the peer cancelled it."""
+
+    response = await dispatcher.dispatch(message)
+    if dispatcher.was_peer_cancelled(message.id):
+        return
+    _write_message(response.to_json())
 
 
 async def _handle_notification(dispatcher: McpDispatcher, message: JsonRpcNotification) -> None:
     """Handle the stdio notifications that affect dispatcher state."""
 
-    if message.method != "$/cancelRequest":
-        return
-    params = message.params if isinstance(message.params, dict) else {}
-    request_id = params.get("requestId")
-    if isinstance(request_id, (str, int)):
-        dispatcher.cancel(request_id)
+    if is_cancel_notification(message.method):
+        handle_cancel(dispatcher, message.method, message.params)
 
 
 def _write_message(raw: str) -> None:

@@ -15,6 +15,7 @@ from lauren.sse import EventStream, ServerSentEvent
 from lauren.types import ExecutionContext, Headers, Request, Response
 
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
+from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import negotiate_version
@@ -212,10 +213,8 @@ def mcp_streamable_http_controller(
                     return session
                 if msg.method == "notifications/initialized":
                     session.initialized = True
-                elif msg.method == "$/cancelRequest" and isinstance(msg.params, dict):
-                    request_id = msg.params.get("id")
-                    if request_id is not None:
-                        self._dispatcher.cancel(request_id)
+                elif is_cancel_notification(msg.method):
+                    handle_cancel(self._dispatcher, msg.method, msg.params)
                 return Response(body=b"", status=202)
 
             # --- Requests ---
@@ -239,6 +238,8 @@ def mcp_streamable_http_controller(
 
             # Notifications in stateless mode: accept and discard.
             if isinstance(msg, JsonRpcNotification):
+                if is_cancel_notification(msg.method):
+                    handle_cancel(self._dispatcher, msg.method, msg.params)
                 return Response(body=b"", status=202)
 
             # Client response frames in stateless mode: unexpected, discard.
@@ -409,6 +410,8 @@ def mcp_streamable_http_controller(
                     response = await self._dispatcher.dispatch(msg)
                 finally:
                     CURRENT_BINDING.reset(token)
+                if self._dispatcher.was_peer_cancelled(msg.id):
+                    return Response(body=b"", status=202)
                 return _json_response(
                     response.to_json(),
                     headers=[(_PROTOCOL_HEADER, session.protocol_version)],
@@ -447,7 +450,10 @@ def mcp_streamable_http_controller(
                         # then emit the final response.
                         while not stream_queue.empty():
                             yield ServerSentEvent(event="message", data=stream_queue.get_nowait())
-                        yield ServerSentEvent(event="message", data=dispatch_task.result())
+                        final = dispatch_task.result()
+                        if self._dispatcher.was_peer_cancelled(msg.id):
+                            break  # peer cancelled: no response frame
+                        yield ServerSentEvent(event="message", data=final)
                         break
                 except asyncio.CancelledError:
                     dispatch_task.cancel()

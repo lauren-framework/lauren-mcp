@@ -525,9 +525,26 @@ async def connect_github(self, ctx: McpToolContext) -> str:
 
 ## Cancellation
 
-`ctx.cancel_requested` is an `asyncio.Event` that is set when the client sends a
-`notifications/cancelled` notification for the current request. Tools should poll
-it at natural checkpoints to exit cleanly rather than being killed mid-operation.
+`ctx.cancel_requested` is an `asyncio.Event` that is set when the **client** sends a
+`notifications/cancelled` notification (`params.requestId`, optional `params.reason`)
+for the current request. The server never sends cancellation. It is accepted on all
+three server transports (WebSocket, stdio and Streamable HTTP) and is read while the
+call is still running, so a cancel arriving 200 ms into a long tool is observed at
+about 200 ms.
+
+On a cancel the server, in this order: sets `ctx.cancel_requested`, records
+`ctx.cancel_reason` (the client's `reason`, or `None`), then cancels the tool's
+`asyncio` task. No response is written for a cancelled request, and `initialize`
+cannot be cancelled. Tools should poll the event at natural checkpoints to exit
+cleanly rather than being killed mid-operation.
+
+!!! note "Legacy alias"
+    The non-MCP name `$/cancelRequest` (with `params.id`) is still accepted for
+    one minor release and logs a warning. Send `notifications/cancelled`.
+
+!!! warning "Synchronous code cannot be preempted"
+    The event is set and the task is cancelled, but a blocking synchronous call
+    inside a tool keeps running until it returns.
 
 ```python
 @mcp_tool(description="Process a large file line by line")
@@ -537,7 +554,7 @@ async def process_file(self, path: str, ctx: McpToolContext) -> str:
 
     for line in lines:
         if ctx.cancel_requested.is_set():
-            await ctx.warning("Cancelled after %d lines", processed)
+            await ctx.warning("Cancelled after %d lines: %s", processed, ctx.cancel_reason)
             return f"Partial result: processed {processed} lines"
 
         await process_line(line)
