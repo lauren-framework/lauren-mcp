@@ -10,6 +10,11 @@ from lauren import Scope, injectable, module, post_construct, pre_destruct
 from lauren_mcp._mcp_version import SUPPORTED
 from lauren_mcp._server._catalog import McpCatalogManager
 from lauren_mcp._server._context import VALID_LOG_LEVELS, LogLevelState
+from lauren_mcp._server._discover import (
+    SERVER_DISCOVER,
+    build_discover_result,
+    capabilities_to_dict,
+)
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._handshake import build_initialize_result
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -107,6 +112,7 @@ class McpServerModule:
         | bool
         | None = "auto",
         protocol_eras: frozenset[str] | None = None,
+        instructions: str | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -163,6 +169,9 @@ class McpServerModule:
             ``Mcp-Session-Id``).  Listing only legacy revisions turns the
             modern era off.  A revision outside ``SUPPORTED`` (or an empty set)
             raises ``ValueError`` at construction time.
+        instructions:
+            Optional free-text usage hints returned by both ``initialize`` and
+            ``server/discover``.
         instrument_otel:
             ``True``  — always instrument with OpenTelemetry (raises
             ``ImportError`` if ``opentelemetry-api`` is not installed).
@@ -367,6 +376,7 @@ class McpServerModule:
         _resolved_caps = resolved_caps
         _resolved_server_info = resolved_server_info
         _log_level = log_level
+        _instructions = instructions
         _instrument_otel = instrument_otel
         if protocol_eras is None:
             _served = SUPPORTED
@@ -481,20 +491,9 @@ class McpServerModule:
                         clientInfo=client_info,
                     )
                     result = build_initialize_result(init_params, _si, _sc, _served)
-                    caps_dict: dict[str, Any] = {}
-                    if result.capabilities.tools is not None:
-                        caps_dict["tools"] = result.capabilities.tools
-                    if result.capabilities.resources is not None:
-                        caps_dict["resources"] = result.capabilities.resources
-                    if result.capabilities.prompts is not None:
-                        caps_dict["prompts"] = result.capabilities.prompts
-                    if result.capabilities.logging is not None:
-                        caps_dict["logging"] = result.capabilities.logging
-                    if result.capabilities.experimental is not None:
-                        caps_dict["experimental"] = result.capabilities.experimental
-                    # completions is not a field on ServerCapabilities yet; handle separately
-                    if _has_completions:
-                        caps_dict["completions"] = {}
+                    caps_dict = capabilities_to_dict(
+                        result.capabilities, completions=_has_completions
+                    )
                     return {
                         "protocolVersion": result.protocolVersion,
                         "capabilities": caps_dict,
@@ -502,14 +501,22 @@ class McpServerModule:
                             "name": result.serverInfo.name,
                             "version": result.serverInfo.version,
                         },
-                        **(
-                            {"instructions": result.instructions}
-                            if result.instructions is not None
-                            else {}
-                        ),
+                        **({"instructions": _instructions} if _instructions is not None else {}),
                     }
 
                 dispatcher.register("initialize", _initialize_handler)
+
+                # --- server/discover (modern era) ---
+                async def _discover_handler(params: dict[str, Any] | None) -> dict[str, Any]:
+                    return build_discover_result(
+                        server_info=_si,
+                        capabilities=_sc,
+                        instructions=_instructions,
+                        served_revisions=dispatcher.served_revisions,
+                        completions=_has_completions,
+                    )
+
+                dispatcher.register(SERVER_DISCOVER, _discover_handler)
 
                 # --- logging/setLevel ---
                 log_state = self._log_state

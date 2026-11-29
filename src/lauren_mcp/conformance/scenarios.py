@@ -28,7 +28,7 @@ SCENARIOS_FILE = ROOT / "tests" / "conformance" / "scenarios.toml"
 ERAS = ("legacy", "modern")
 PINS = ("spec", "current")
 TRANSPORTS = ("stdio", "streamable")
-KINDS = ("rpc", "http-no-session", "cancel")
+KINDS = ("rpc", "http-no-session", "cancel", "modern")
 RPC_TIMEOUT = 60.0
 
 
@@ -258,6 +258,12 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
         )
         thread.join(timeout=30)
         return {"elapsed": outcome.get("elapsed", 99.0), "outcome": _wrap(outcome)}
+    if sc.kind == "modern":
+        # Modern era: no handshake; the scenario's params carry their own ``_meta``.
+        try:
+            return {"result": _wrap(client.request(sc.method, sc.params or {})), "error": None}
+        except RpcError as exc:
+            return {"result": None, "error": _wrap(exc.error)}
     init = _handshake(client, sc.version)
     result = init if sc.method == "initialize" else client.request(sc.method, sc.params or {})
     return {"result": _wrap(result), "response_headers": client.init_headers}
