@@ -32,17 +32,19 @@ dependencies = [
 
 [project.optional-dependencies]
 ws       = ["websockets>=12"]
-http     = ["httpx>=0.27", "httpx-sse>=0.4"]
+http     = ["httpx>=0.27", "httpx-sse>=0.4", "pyyaml>=6"]
 pydantic = ["pydantic>=2.0"]
 msgspec  = ["msgspec>=0.18"]
-all      = ["lauren-mcp[ws,http,pydantic,msgspec,cli]"]
+otel     = ["opentelemetry-api>=1.27"]
+# Deprecated alias for ``http``: older releases printed ``pip install 'lauren-mcp[sse]'``.
+# Kept so those instructions work; scheduled for removal at 2.0.0.
+sse      = ["lauren-mcp[http]"]
+all      = ["lauren-mcp[ws,http,pydantic,msgspec,cli,otel]"]
 cli      = [
+    "lauren-mcp[ws,http]",
     "typer>=0.12",
     "python-dotenv>=1.0",
     "uvicorn>=0.31",
-    "websockets>=12",
-    "httpx>=0.27",
-    "httpx-sse>=0.4",
 ]
 
 [project.scripts]
@@ -60,7 +62,7 @@ fallback-version = "0.0.0+unknown"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lauren_mcp"]
-artifacts = ["src/lauren_mcp/py.typed", "src/lauren_mcp/llms-full.txt", "src/lauren_mcp/llms.txt"]
+artifacts = ["src/lauren_mcp/py.typed", "src/lauren_mcp/llms-full.txt"]
 
 [tool.hatch.build.targets.sdist]
 # Only include what a downstream user or contributor needs

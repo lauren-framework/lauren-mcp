@@ -564,8 +564,8 @@ class McpServerModule:
                 if effective_otel:
                     if not is_otel_available():
                         raise ImportError(
-                            "instrument_otel=True requires opentelemetry-api; "
-                            "install it with: pip install 'lauren-mcp[otel]'"
+                            "instrument_otel=True requires the otel extra (opentelemetry-api): "
+                            "pip install 'lauren-mcp[otel]'"
                         )
                     instrument_dispatcher(dispatcher)
 

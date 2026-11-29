@@ -42,7 +42,7 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
 
     Requires ``httpx``::
 
-        pip install 'lauren-mcp[sse]'
+        pip install 'lauren-mcp[http]'
     """
 
     def __init__(
@@ -58,8 +58,8 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
     ) -> None:
         if not _HTTPX_AVAILABLE:
             raise ImportError(
-                "Install lauren-mcp[sse] to use Streamable HTTP MCP transport: "
-                "pip install 'lauren-mcp[sse]'"
+                "Install lauren-mcp[http] to use Streamable HTTP MCP transport: "
+                "pip install 'lauren-mcp[http]'"
             )
         super().__init__(
             client_info=client_info,

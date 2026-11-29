@@ -240,7 +240,7 @@ app = LaurenFactory.create(AppModule)
 Run with uvicorn:
 
 ```bash
-pip install "lauren-mcp[ws,sse]" uvicorn
+pip install "lauren-mcp[ws,http]" uvicorn
 uvicorn app:app --port 8000
 ```
 
