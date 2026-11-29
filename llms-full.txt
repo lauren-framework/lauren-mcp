@@ -525,6 +525,55 @@ answer: ElicitResult = await ctx.elicit(
 
 ---
 
+### Multi round-trip requests (`input_required`)
+
+`2026-07-28` peers cannot receive a server-to-client request: a tool that needs input
+*returns* `resultType: "input_required"` and the client retries `tools/call` with the
+answers. Use `ctx.request_input(...)` / `ctx.request_sample(...)` to ask in both eras:
+
+```python
+@mcp_tool()
+async def book_flight(self, destination: str, ctx: McpToolContext) -> str:
+    answer = await ctx.request_input(
+        key="confirm",                      # unique, stable id of this question
+        message=f"Confirm booking to {destination}?",
+        schema={"type": "object", "properties": {"confirm": {"type": "boolean"}},
+                "required": ["confirm"]},
+        data={"destination": destination},  # optional; read back as ctx.resume_data
+    )
+    return "booked" if answer["confirm"] else "not booked"
+```
+
+- Modern peer: the first run raises `McpInputRequired` (a `BaseException`, so a tool's
+  `except Exception` cannot swallow it) and the call returns
+  `{"resultType": "input_required", "inputRequests": {key: {"method", "params"}},
+  "requestState": "<signed>"}`. The retry re-enters the tool **from the top**, so code before
+  `request_input` runs again (keep it idempotent); the call then returns the accepted content.
+  A modern client must have declared the `elicitation` (`sampling`) capability in its `_meta`
+  envelope, otherwise `McpElicitationNotAvailable` / `McpSamplingNotAvailable` is raised.
+- Legacy peer: falls back to the nested `elicitation/create` (`sampling/createMessage`)
+  request, exactly as `ctx.elicit()` / `ctx.sample()` do today.
+- A declined or cancelled answer raises `McpInputDeclined` (`.key`, `.action`).
+- `requestState` is an HMAC-SHA256 signed, tool-bound, argument-bound, time-bound token
+  (`MrtrStateCodec`, default TTL 300 s, 4096 byte body limit). It is integrity-protected, not
+  encrypted. Set `LAUREN_MCP_MRTR_SECRET` when running several workers, or pass
+  `McpServerModule.for_root(..., mrtr_codec=MrtrStateCodec(secret=b"..."))`.
+- A malformed, forged, expired, wrong-tool or wrong-arguments `requestState` is JSON-RPC
+  `-32602` with `data.field == "requestState"`.
+
+### McpInputRequired / McpInputDeclined / MrtrStateCodec
+
+```python
+class McpInputRequired(BaseException): ...      # raised by ctx.request_input(); control flow
+class McpInputDeclined(RuntimeError): key: str; action: str
+@dataclass(frozen=True)
+class MrtrStateCodec:
+    secret: bytes
+    max_age: float = 300.0
+    @classmethod
+    def from_env(cls, max_age: float = 300.0) -> MrtrStateCodec: ...   # LAUREN_MCP_MRTR_SECRET
+```
+
 ### ToolAnnotations
 
 ```python
@@ -737,6 +786,23 @@ Common codes: `PARSE_ERROR = -32700`, `METHOD_NOT_FOUND = -32601`,
 `INTERNAL_ERROR = -32603`.
 
 ---
+
+### call_tool_with_mrtr / McpMrtrRoundLimit
+
+```python
+async def call_tool_with_mrtr(
+    client: McpClientProtocol, name: str, arguments: dict | None = None, *,
+    on_input: Callable[[str, dict], Awaitable[dict]],   # (key, {"method","params"}) -> response
+    max_rounds: int = 4,
+) -> Any
+```
+
+Calls a tool and, while the server answers `resultType: "input_required"`, answers each
+`inputRequests` entry with `on_input` (return the response object as it goes on the wire,
+e.g. `{"action": "accept", "content": {...}}`) and re-sends the call with the echoed
+`requestState` (`client.call_tool(..., request_state=..., input_responses=...)`). Raises
+`McpMrtrRoundLimit` after `max_rounds` requests. The bundled clients still speak the legacy
+handshake; the driver works with any `McpClientProtocol` that talks to a modern server.
 
 ### McpServerConfig
 

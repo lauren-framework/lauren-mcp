@@ -22,6 +22,18 @@ from lauren_mcp._server._dispatcher import (
     current_era,
 )
 from lauren_mcp._server._meta_envelope import current_request_meta
+from lauren_mcp._server._mrtr import (
+    RESULT_TYPE_INPUT_REQUIRED,
+    McpInputRequired,
+    MrtrCall,
+    MrtrState,
+    MrtrStateCodec,
+    arguments_digest,
+    build_input_required_result,
+    default_codec,
+    merge_answers,
+    read_input_responses,
+)
 from lauren_mcp._types import (
     BlobResource,
     EmbeddedResource,
@@ -371,13 +383,21 @@ async def _execute_with_interceptors(
     """
 
     async def base() -> dict[str, Any]:
-        result = await method(**kwargs)
-        if isinstance(result, ToolStream):
-            ctx_obj: McpToolContext | None = (
-                kwargs.get(meta.context_param_name) if meta.context_param_name else None
-            ) or tool_ctx
-            return await _drain_tool_stream(result, meta, ctx_obj)
-        return _coerce_tool_result(result, meta)
+        ctx_obj: McpToolContext | None = (
+            kwargs.get(meta.context_param_name) if meta.context_param_name else None
+        ) or tool_ctx
+        try:
+            result = await method(**kwargs)
+            if isinstance(result, ToolStream):
+                return await _drain_tool_stream(result, meta, ctx_obj)
+            return _coerce_tool_result(result, meta)
+        except McpInputRequired as pending:
+            # ``ctx.request_input()`` yields a round trip: the call *returns* an
+            # ``input_required`` result (not an error) and the client retries.
+            call = ctx_obj._mrtr if ctx_obj is not None else None
+            if call is None:
+                raise
+            return build_input_required_result(pending, call=call, tool=meta.name)
 
     interceptors = getattr(meta, "interceptors", ())
     if not interceptors:
@@ -749,6 +769,30 @@ async def _drain_tool_stream(
     return _coerce_tool_result(final, meta)
 
 
+def _resume_mrtr(
+    params: dict[str, Any],
+    arguments: dict[str, Any],
+    tool: str,
+    codec: MrtrStateCodec | None,
+) -> MrtrCall:
+    """Build the MRTR state of one modern ``tools/call``, resuming from ``requestState``.
+
+    A first call has neither ``requestState`` nor usable ``inputResponses``.  A retry
+    carries the signed state (verified here: signature, tool, arguments, expiry) and
+    the answers to the keys that state says were pending.  ``-32602`` on any defect.
+    """
+    responses = read_input_responses(params.get("inputResponses"))
+    digest = arguments_digest(arguments)
+    token = params.get("requestState")
+    answers: dict[str, Any] = {}
+    data: dict[str, Any] = {}
+    if token is not None:
+        state: MrtrState = (codec or default_codec()).decode(token, tool=tool, digest=digest)
+        answers = merge_answers(state, responses)
+        data = state.data
+    return MrtrCall(modern=True, answers=answers, data=data, digest=digest, codec=codec)
+
+
 def make_tools_call_handler(
     server_instance: Any,
     tools: list[McpToolMeta] | Callable[[], list[McpToolMeta]],
@@ -758,6 +802,7 @@ def make_tools_call_handler(
     container: Any | None = None,
     owning_module: type | None = None,
     server_metadata: dict[str, Any] | None = None,
+    mrtr_codec: MrtrStateCodec | None = None,
 ) -> _Handler:
     """Return an async handler for tools/call.
 
@@ -783,6 +828,9 @@ def make_tools_call_handler(
         Class-level ``@set_metadata`` dict from the ``@mcp_server`` class;
         merged with the per-tool metadata before being passed to guards and
         interceptors.
+    mrtr_codec:
+        Signs and verifies ``requestState`` for multi round-trip requests.  ``None``
+        uses the process-wide codec built from ``LAUREN_MCP_MRTR_SECRET``.
     """
     get_tools = tools if callable(tools) else (lambda: tools)
 
@@ -848,6 +896,11 @@ def make_tools_call_handler(
                     client_info=envelope.client_info,
                     client_capabilities=envelope.client_capabilities,
                     era=current_era().value,
+                )
+            if current_era() is ProtocolEra.MODERN:
+                ctx = dataclasses.replace(
+                    ctx,
+                    _mrtr=_resume_mrtr(params, arguments, meta.name, mrtr_codec),
                 )
         if meta.reads_context and meta.context_param_name and ctx is not None:
             kwargs[meta.context_param_name] = ctx
@@ -1035,7 +1088,8 @@ def make_tools_call_handler(
                     "isError": True,
                 }
 
-            _validate_output(out.get("structuredContent"), meta)
+            if out.get("resultType") != RESULT_TYPE_INPUT_REQUIRED:
+                _validate_output(out.get("structuredContent"), meta)
             return out
 
         finally:

@@ -63,6 +63,9 @@ class McpClientProtocol(ABC):
         self,
         name: str,
         arguments: dict[str, Any] | None = None,
+        *,
+        request_state: str | None = None,
+        input_responses: dict[str, Any] | None = None,
     ) -> Any:
         """Invoke a tool on the server (``tools/call``).
 
@@ -73,6 +76,11 @@ class McpClientProtocol(ABC):
         arguments:
             Keyword arguments to pass to the tool.  Must conform to the
             tool's ``inputSchema``.
+        request_state, input_responses:
+            Retry fields of a multi round-trip request: the ``requestState`` the
+            server returned (echoed verbatim) and the answers to its
+            ``inputRequests``.  Omitted from the request when ``None``.  See
+            :func:`~lauren_mcp.call_tool_with_mrtr`, which drives the loop.
 
         Returns
         -------

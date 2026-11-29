@@ -28,7 +28,7 @@ SCENARIOS_FILE = ROOT / "tests" / "conformance" / "scenarios.toml"
 ERAS = ("legacy", "modern")
 PINS = ("spec", "current")
 TRANSPORTS = ("stdio", "streamable")
-KINDS = ("rpc", "http-no-session", "cancel", "modern")
+KINDS = ("rpc", "http-no-session", "cancel", "modern", "mrtr")
 RPC_TIMEOUT = 60.0
 
 
@@ -45,6 +45,10 @@ class Scenario:
     params: dict[str, Any] | None = None
     spec_assertion: str | None = None
     note: str = ""
+    #: ``kind = "mrtr"``: ``inputResponses`` sent on the retry.
+    answers: dict[str, Any] | None = None
+    #: ``kind = "mrtr"``: corrupt the ``requestState`` before echoing it.
+    tamper: bool = False
 
 
 def load_scenarios(path: Path = SCENARIOS_FILE) -> tuple[dict[str, Any], list[Scenario]]:
@@ -65,6 +69,8 @@ def load_scenarios(path: Path = SCENARIOS_FILE) -> tuple[dict[str, Any], list[Sc
                 params=raw.get("params"),
                 spec_assertion=raw.get("spec_assert"),
                 note=raw.get("note", ""),
+                answers=raw.get("answers"),
+                tamper=bool(raw.get("tamper", False)),
             )
         )
     return data.get("meta", {}), out
@@ -264,6 +270,21 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
             return {"result": _wrap(client.request(sc.method, sc.params or {})), "error": None}
         except RpcError as exc:
             return {"result": None, "error": _wrap(exc.error)}
+    if sc.kind == "mrtr":
+        # Modern multi round-trip: call, then retry with the echoed ``requestState``.
+        first = client.request(sc.method, sc.params or {})
+        state = first["requestState"]
+        if sc.tamper:
+            state = state[:-2] + ("A" if state[-2] != "A" else "B") + state[-1]
+        retry = {**(sc.params or {}), "requestState": state, "inputResponses": sc.answers or {}}
+        try:
+            return {
+                "first": _wrap(first),
+                "result": _wrap(client.request(sc.method, retry)),
+                "error": None,
+            }
+        except RpcError as exc:
+            return {"first": _wrap(first), "result": None, "error": _wrap(exc.error)}
     init = _handshake(client, sc.version)
     result = init if sc.method == "initialize" else client.request(sc.method, sc.params or {})
     return {"result": _wrap(result), "response_headers": client.init_headers}

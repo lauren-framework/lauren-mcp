@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import anyio
 
-from lauren_mcp import CachePolicy, mcp_prompt, mcp_resource, mcp_server, mcp_tool
+from lauren_mcp import CachePolicy, McpToolContext, mcp_prompt, mcp_resource, mcp_server, mcp_tool
 from lauren_mcp._types import BlobResource, ToolOutput
 from lauren_mcp.server import mcp_completion
 
@@ -50,6 +50,20 @@ class ConformanceServer:
         """Sleep, so a cancellation scenario has something to cancel."""
         await anyio.sleep(seconds)
         return "slept"
+
+    @mcp_tool()
+    async def confirm_booking(self, destination: str, ctx: McpToolContext) -> str:
+        """Ask the user to confirm (multi round-trip request on a modern peer)."""
+        answer = await ctx.request_input(
+            key="confirm",
+            message=f"Confirm booking to {destination}?",
+            schema={
+                "type": "object",
+                "properties": {"confirm": {"type": "boolean"}},
+                "required": ["confirm"],
+            },
+        )
+        return f"booked {destination}" if answer["confirm"] else "not booked"
 
     @mcp_resource("mem://note/1")
     async def note(self) -> str:

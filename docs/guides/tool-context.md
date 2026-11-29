@@ -523,6 +523,110 @@ async def connect_github(self, ctx: McpToolContext) -> str:
 
 ---
 
+## Asking for input in both protocol eras (`request_input`)
+
+`ctx.elicit()` and `ctx.sample()` send a request to the client while the tool is still
+running. Peers on the `2026-07-28` protocol era cannot do that: there is no session and no
+open channel, and the spec replaces the nested request with **multi round-trip requests**
+(MRTR). The tool call *returns* a result with `resultType: "input_required"`, the client
+gathers the answer and sends `tools/call` again, and the server resumes the tool.
+
+`ctx.request_input()` is one call site for both eras:
+
+```python
+from lauren_mcp import McpToolContext, mcp_server, mcp_tool
+
+@mcp_server("/mcp")
+class Travel:
+    @mcp_tool()
+    async def book_flight(self, destination: str, ctx: McpToolContext) -> str:
+        answer = await ctx.request_input(
+            key="confirm",
+            message=f"Confirm booking to {destination}?",
+            schema={
+                "type": "object",
+                "properties": {"confirm": {"type": "boolean"}},
+                "required": ["confirm"],
+            },
+        )
+        return f"booked {destination}" if answer["confirm"] else "not booked"
+```
+
+| Peer | What happens at `request_input` |
+|---|---|
+| Legacy (`2024-11-05` to `2025-11-25`) | The same nested `elicitation/create` request `ctx.elicit()` sends; the call returns when the user answers. Nothing about this path changed. |
+| Modern (`2026-07-28`) | The first run raises `McpInputRequired` and the call returns `input_required` with an `inputRequests` map and a signed `requestState`. No request is sent to the client. |
+
+The first modern response looks like this (the field names follow the draft schema):
+
+```json
+{"resultType": "input_required",
+ "inputRequests": {"confirm": {"method": "elicitation/create",
+   "params": {"mode": "form", "message": "Confirm booking to LIS?",
+              "requestedSchema": {"type": "object", "properties": {"confirm": {"type": "boolean"}},
+                                  "required": ["confirm"]}}}},
+ "requestState": "v1.eJytVAVT...9fQc.Zm9v..."}
+```
+
+The client retries `tools/call` with the same `name` and `arguments` plus `requestState`
+(echoed verbatim) and `inputResponses`, a map keyed like `inputRequests` whose values are
+the client's results, such as `{"action": "accept", "content": {"confirm": true}}`.
+
+Rules to write tools by:
+
+* **The tool is re-entered from the top on every round trip.** Code before `request_input`
+  runs again, so keep it idempotent. Answers already given are returned immediately by
+  the calls that asked for them.
+* **`key` is the identity of a question.** It must be unique within the tool call and stable
+  between runs. Asking twice builds a chain of round trips, one per unanswered key.
+* **`data=` carries small JSON across the round trip** and is read back as `ctx.resume_data`.
+* A declined or cancelled answer raises `McpInputDeclined` (`.key`, `.action`); uncaught, it
+  is a normal tool error (`isError: true`).
+* A modern client must have declared the `elicitation` capability in its per-request
+  `_meta` envelope. If it did not, `request_input` raises `McpElicitationNotAvailable`
+  (the server must not send a request the client did not declare).
+* `McpInputRequired` is a `BaseException` on purpose: a blanket `except Exception` in a tool
+  cannot swallow a resumption point. Do not catch it.
+* `ctx.request_sample(key=..., messages=...)` is the sampling twin and returns a
+  `CreateMessageResult`. `ctx.elicit()`, `ctx.sample()` and `ctx.elicit_url()` are unchanged and
+  stay legacy-only.
+
+### `requestState` is attacker-controlled
+
+The token is `v1.<zlib JSON>.<HMAC-SHA256>`. The server verifies the signature before it
+looks inside, and rejects a token that was issued for a different tool, for different
+`arguments`, or more than 300 seconds ago. Any such failure is JSON-RPC `-32602` with
+`data.field == "requestState"`, never a silent success. The body is limited to 4096 bytes.
+
+The token is **integrity-protected, not encrypted** and not single-use: do not put secrets
+in `data=`, and enforce one-time semantics yourself where you need them. Signing needs a
+secret:
+
+* One process: nothing to do (a random secret is generated).
+* Several processes: set `LAUREN_MCP_MRTR_SECRET` to the same value everywhere, or pass
+  `McpServerModule.for_root(Server, mrtr_codec=MrtrStateCodec(secret=..., max_age=120))`.
+  Without a shared secret a retry that lands on another worker is rejected with
+  "requestState signature mismatch".
+
+### Driving the loop from a client
+
+```python
+from lauren_mcp import call_tool_with_mrtr
+
+async def on_input(key: str, request: dict) -> dict:
+    # request == {"method": "elicitation/create", "params": {...}}
+    return {"action": "accept", "content": {"confirm": True}}
+
+result = await call_tool_with_mrtr(client, "book_flight", {"destination": "LIS"},
+                                   on_input=on_input, max_rounds=4)
+```
+
+`max_rounds` is a hard stop (`McpMrtrRoundLimit`). The bundled clients still perform the
+legacy `initialize` handshake, so this driver is for a client that talks to a modern server
+(`call_tool` accepts `request_state=` and `input_responses=` for the retries).
+
+---
+
 ## Cancellation
 
 `ctx.cancel_requested` is an `asyncio.Event` that is set when the **client** sends a
