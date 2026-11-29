@@ -114,7 +114,7 @@ Google/Sphinx/NumPy docstring `Args:` sections populate per-parameter descriptio
 - `name`: Override tool name (defaults to method name).
 - `description`: Override tool description (defaults to docstring first paragraph).
 - `annotations`: `ToolAnnotations` hints for AI clients (`readOnlyHint`, etc.).
-- `timeout`: Per-call execution deadline in seconds; raises `INTERNAL_ERROR` if exceeded.
+- `timeout`: Per-call execution deadline in seconds; returns an `isError` result if exceeded.
 - `tags`: Categorical tags included in `tools/list` under `"tags"`.
 - `meta`: Opaque metadata forwarded to clients under `"_meta"`.
 - `output_schema`: JSON Schema dict, Pydantic model, dataclass, or TypedDict describing

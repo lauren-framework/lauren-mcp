@@ -194,8 +194,8 @@ async def test_unmatched_exception_becomes_internal_error(ws: WsTestClient):
         await _handshake(conn)
         resp = await _call_tool(conn, "unhandled_tool", {})
 
-    assert "error" in resp, f"Expected protocol error, got: {resp}"
-    assert resp["error"]["code"] == -32603  # INTERNAL_ERROR
+    assert resp["result"]["isError"] is True, resp
+    assert "unhandled crash" in resp["result"]["content"][0]["text"]
 
 
 async def test_multi_handler_value_error_routes_to_correct_handler(ws: WsTestClient):
@@ -228,8 +228,8 @@ async def test_multi_handler_unmatched_exception_is_internal_error(ws: WsTestCli
         await _handshake(conn)
         resp = await _call_tool(conn, "multi_handler_tool", {"error_type": "TypeError"})
 
-    assert "error" in resp
-    assert resp["error"]["code"] == -32603
+    assert resp["result"]["isError"] is True
+    assert "wrong type" in resp["result"]["content"][0]["text"]
 
 
 async def test_tools_list_has_no_handler_metadata(ws: WsTestClient):

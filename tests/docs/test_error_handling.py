@@ -174,19 +174,16 @@ class TestConnectionTimeout:
 
 
 class TestMcpCallError:
-    async def test_divide_by_zero_raises_mcp_call_error(self, error_client):
-        with pytest.raises(McpCallError):
-            await asyncio.wait_for(
-                error_client.call_tool("divide", {"a": 1.0, "b": 0.0}), timeout=5.0
-            )
+    async def test_divide_by_zero_returns_is_error_result(self, error_client):
+        result = await asyncio.wait_for(
+            error_client.call_tool("divide", {"a": 1.0, "b": 0.0}), timeout=5.0
+        )
+        assert result["isError"] is True
+        assert "Division by zero" in result["content"][0]["text"]
 
-    async def test_call_error_has_code(self, error_client):
-        try:
-            await asyncio.wait_for(
-                error_client.call_tool("divide", {"a": 5.0, "b": 0.0}), timeout=5.0
-            )
-        except McpCallError as exc:
-            assert exc.code != 0
+    async def test_unknown_tool_raises_mcp_call_error(self, error_client):
+        with pytest.raises(McpCallError):
+            await asyncio.wait_for(error_client.call_tool("no_such_tool", {}), timeout=5.0)
 
     async def test_successful_divide_does_not_raise(self, error_client):
         result = await asyncio.wait_for(
@@ -268,7 +265,7 @@ class TestSafeSearchPattern:
                 result = await client.call_tool("divide", {"a": 1.0, "b": 0.0})
             except McpCallError:
                 return []
-            return result
+            return [] if result["isError"] else result
 
         ret = await safe_call(error_client, "test")
         assert ret == []

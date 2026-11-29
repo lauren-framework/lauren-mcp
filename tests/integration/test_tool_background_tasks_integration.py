@@ -185,7 +185,7 @@ class TestBgTaskIntegration:
             )
             resp = await asyncio.wait_for(conn.receive_json(), timeout=5.0)
         # Tool raised → error response
-        assert "error" in resp
+        assert resp["result"]["isError"] is True
         # Background task added before the raise should still run
         await asyncio.sleep(0)
         await asyncio.sleep(0.05)

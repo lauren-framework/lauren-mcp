@@ -13,7 +13,12 @@ from typing import Any
 
 from lauren_mcp._server._binding import CURRENT_BINDING
 from lauren_mcp._server._context import LogLevelState, McpToolContext
-from lauren_mcp._server._dispatcher import CURRENT_REQUEST_ID, McpResourceNotFoundError
+from lauren_mcp._server._dispatcher import (
+    CURRENT_REQUEST_ID,
+    McpForbiddenError,
+    McpInvalidParamsError,
+    McpResourceNotFoundError,
+)
 from lauren_mcp._types import (
     BlobResource,
     EmbeddedResource,
@@ -506,6 +511,13 @@ async def _run_tool_exception_handlers(
     return None
 
 
+#: Exceptions that stay JSON-RPC protocol errors rather than tool execution errors.
+_PROTOCOL_ERRORS: tuple[type[BaseException], ...] = (
+    McpForbiddenError,
+    McpInvalidParamsError,
+    McpResourceNotFoundError,
+)
+
 #: Builds an McpToolContext for one tool call.
 # The factory accepts 3 positional args plus an optional tool_metadata keyword arg.
 # We type it as Any to avoid mypy issues with the extended keyword signature.
@@ -988,23 +1000,30 @@ def make_tools_call_handler(
                         tool_ctx=ctx,
                     )
 
-                _validate_output(out.get("structuredContent"), meta)
-                return out
-
+            except _PROTOCOL_ERRORS:
+                raise
             except Exception as exc:
-                if not _exc_handlers:
-                    raise
-
-                handled = await _run_tool_exception_handlers(
-                    exc,
-                    _exc_handlers,
-                    exec_ctx,
-                    container=container,
-                    owning_module=owning_module,
-                )
+                handled = None
+                if _exc_handlers:
+                    handled = await _run_tool_exception_handlers(
+                        exc,
+                        _exc_handlers,
+                        exec_ctx,
+                        container=container,
+                        owning_module=owning_module,
+                    )
                 if handled is not None:
                     return handled
-                raise  # no handler matched or all returned None
+                # MCP spec (tools): a failure inside the tool is a tool execution
+                # error, reported as a normal result with isError, not a JSON-RPC error.
+                _logger.warning("MCP tool %r raised %s", meta.name, type(exc).__name__)
+                return {
+                    "content": [{"type": "text", "text": str(exc) or type(exc).__name__}],
+                    "isError": True,
+                }
+
+            _validate_output(out.get("structuredContent"), meta)
+            return out
 
         finally:
             # 9b. Run background tasks — await them so they complete before
@@ -1084,10 +1103,7 @@ def _coerce_resource_item(item: Any, uri: str, meta: McpResourceMeta) -> dict[st
             "blob": base64.b64encode(item).decode("ascii"),
         }
     if isinstance(item, str):
-        out = {"uri": uri, "text": item}
-        if meta.mime_type:
-            out["mimeType"] = meta.mime_type
-        return out
+        return {"uri": uri, "mimeType": meta.mime_type or "text/plain", "text": item}
     return {"uri": uri, "text": json.dumps(item)}
 
 
@@ -1415,7 +1431,6 @@ def make_completion_handler(
 # ---------------------------------------------------------------------------
 
 # Re-export McpInvalidParamsError from dispatcher for backward compat.
-from lauren_mcp._server._dispatcher import McpInvalidParamsError  # noqa: E402
 
 
 async def _run_bg_tasks(bg: Any) -> None:

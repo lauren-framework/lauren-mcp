@@ -506,7 +506,7 @@ class TestBackgroundTasks:
         assert task1_idx < task2_idx, "task1 must run before task2"
 
     async def test_tool_that_raises_still_propagates_error(self, bg_app):
-        """When the tool raises, the client gets INTERNAL_ERROR (-32603)."""
+        """When the tool raises, the client gets a result with isError."""
         async with WsTestClient(bg_app).connect("/mcp-bg/ws") as conn:
             await _handshake(conn)
             resp = await _rpc(
@@ -516,8 +516,8 @@ class TestBackgroundTasks:
                 {"name": "raise_after_schedule", "arguments": {"name": "eve"}},
             )
         # The tool raised, so we expect an error response.
-        assert "error" in resp, f"Expected error response, got: {resp}"
-        assert resp["error"]["code"] == -32603  # INTERNAL_ERROR
+        assert resp["result"]["isError"] is True, resp
+        assert "deliberate error" in resp["result"]["content"][0]["text"]
 
     async def test_bg_not_in_input_schema(self, bg_app):
         """BackgroundTasks param must be absent from the wire schema."""

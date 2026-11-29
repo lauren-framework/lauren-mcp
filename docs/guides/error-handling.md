@@ -9,9 +9,9 @@ and clients with `lauren-mcp`, and how to handle each one correctly.
 
 | Error | Package | When it occurs |
 |---|---|---|
-| `McpCallError` | `lauren_mcp` | Server returns a JSON-RPC error response |
+| `McpCallError` | `lauren_mcp` | Server returns a JSON-RPC error response (unknown tool, invalid params, guard rejection, output-schema violation) |
 | `asyncio.TimeoutError` | stdlib | `connect()` exceeds `startup_timeout` |
-| `asyncio.TimeoutError` | stdlib | `@mcp_tool(timeout=...)` deadline exceeded (wrapped as internal error) |
+| `asyncio.TimeoutError` | stdlib | `@mcp_tool(timeout=...)` deadline exceeded (reported as an `isError` result) |
 | `ConnectionRefusedError` | stdlib | TCP connection refused (remote transports) |
 | `McpSamplingNotAvailable` | `lauren_mcp` | `ctx.sample()` called when client lacks `sampling` capability |
 | `McpElicitationNotAvailable` | `lauren_mcp` | `ctx.elicit()` called when client lacks `elicitation` capability |
@@ -45,18 +45,18 @@ except asyncio.TimeoutError:
 
 ## 2. Tool-call errors (`McpCallError`)
 
-When a tool raises an unhandled exception on the server side, the dispatcher
-wraps it in a JSON-RPC `INTERNAL_ERROR` response. The client raises `McpCallError`:
+When a tool raises an unhandled exception on the server side, the call still succeeds
+at the protocol level, as the MCP specification requires for tool execution errors: the
+result has `isError: true` and the exception message in `content`.
 
 ```python
-from lauren_mcp import McpCallError
-
-try:
-    result = await client.call_tool("divide", {"a": 1, "b": 0})
-except McpCallError as exc:
-    # exc.code is an McpErrorCode int, e.g. -32603 for INTERNAL_ERROR
-    print(f"Tool failed (code {exc.code}): {exc}")
+result = await client.call_tool("divide", {"a": 1, "b": 0})
+if result["isError"]:
+    print("Tool failed:", result["content"][0]["text"])
 ```
+
+`McpCallError` (a JSON-RPC error response) is reserved for protocol-level problems: an
+unknown tool, invalid parameters, a guard rejection or an output-schema violation.
 
 For expected failure cases — where the tool wants to communicate an error to the
 caller without raising — return a payload with `isError: True`:
@@ -93,8 +93,8 @@ async def divide(self, a: float, b: float) -> float:
 ## 3. Tool timeout
 
 Use `@mcp_tool(timeout=...)` to enforce a per-call deadline in seconds. When the
-deadline is exceeded, `asyncio.TimeoutError` is caught by the dispatcher and
-returned as an `INTERNAL_ERROR` response with a message containing "timed out":
+deadline is exceeded, `asyncio.TimeoutError` is caught and returned as an `isError`
+result with a message containing "timed out":
 
 ```python
 from lauren_mcp import mcp_tool
@@ -105,14 +105,12 @@ async def slow_query(self, q: str) -> list:
     return await db.query(q)
 ```
 
-On the client side this arrives as a regular `McpCallError`:
+On the client side this arrives as an `isError` result:
 
 ```python
-try:
-    result = await client.call_tool("slow_query", {"q": "complex query"})
-except McpCallError as exc:
-    if "timed out" in str(exc):
-        print("Query took too long — try a simpler query")
+result = await client.call_tool("slow_query", {"q": "complex query"})
+if result["isError"] and "timed out" in result["content"][0]["text"]:
+    print("Query took too long — try a simpler query")
 ```
 
 ---
