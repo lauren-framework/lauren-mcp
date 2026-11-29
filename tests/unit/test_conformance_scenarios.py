@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from lauren_mcp._mcp_version import SUPPORTED
+from lauren_mcp._mcp_version import LEGACY_REVISIONS
 from lauren_mcp.conformance.scenarios import (
     ERAS,
     KINDS,
@@ -24,7 +24,7 @@ def test_ids_unique() -> None:
 
 def test_all_versions_pinned() -> None:
     mentioned = set(re.findall(r"20\d\d-\d\d-\d\d", SCENARIOS_FILE.read_text()))
-    assert mentioned >= SUPPORTED
+    assert mentioned >= LEGACY_REVISIONS
 
 
 def test_taxonomy() -> None:
