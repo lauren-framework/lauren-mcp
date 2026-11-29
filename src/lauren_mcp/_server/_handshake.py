@@ -1,4 +1,9 @@
-"""MCP initialize handshake helpers — version negotiation and result building."""
+"""MCP initialize handshake helpers — version negotiation and result building.
+
+Legacy era only.  The ``2026-07-28`` revision removed ``initialize`` (a modern peer
+states its revision, identity and capabilities in each request's ``_meta`` and learns
+the server's through ``server/discover``), so a modern request never calls into here.
+"""
 
 from __future__ import annotations
 

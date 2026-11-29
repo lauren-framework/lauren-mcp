@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any, Literal
 
 from lauren import Scope, injectable, module, post_construct, pre_destruct
@@ -17,7 +18,9 @@ from lauren_mcp._server._discover import (
 )
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._envelope import EnvelopePolicy
+from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import build_initialize_result
+from lauren_mcp._server._mrtr import SECRET_ENV as MRTR_SECRET_ENV
 from lauren_mcp._server._mrtr import MrtrStateCodec
 from lauren_mcp._server._registry import McpConnectionRegistry
 from lauren_mcp._server._session import SseSessionStore
@@ -116,6 +119,8 @@ class McpServerModule:
         protocol_eras: frozenset[str] | None = None,
         instructions: str | None = None,
         mrtr_codec: MrtrStateCodec | None = None,
+        stateless_http: bool = False,
+        event_store: EventStore | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -180,6 +185,22 @@ class McpServerModule:
             multi round-trip (``input_required``) results.  ``None`` (default) uses
             a process-wide codec keyed by ``LAUREN_MCP_MRTR_SECRET`` (a random
             per-process secret when unset: set it when running several workers).
+        stateless_http:
+            Serve *legacy-era* Streamable HTTP clients without sessions too, for
+            deployments that cannot pin a client to one replica (``transport`` must
+            be ``"streamable"`` or ``"all"``).  No ``Mcp-Session-Id`` is minted,
+            read or required, ``GET`` and ``DELETE`` answer ``405``, and
+            server-to-client requests (sampling, elicitation, roots) are
+            unavailable.  Modern (``2026-07-28``) requests are sessionless with or
+            without this flag.  Set ``LAUREN_MCP_MRTR_SECRET`` (or pass
+            ``mrtr_codec``) on every replica so a ``requestState`` minted by one
+            replica verifies on another.  Default ``False``: legacy peers get
+            sessions, exactly as before.
+        event_store:
+            An :class:`~lauren_mcp.EventStore` that replays missed events on the
+            legacy ``GET`` push channel (``Last-Event-ID``).  Legacy sessions only:
+            sessionless traffic never uses it, and it is ignored (with a warning) when
+            ``stateless_http=True``.  The in-memory store is per process.
         instrument_otel:
             ``True``  — always instrument with OpenTelemetry (raises
             ``ImportError`` if ``opentelemetry-api`` is not installed).
@@ -228,6 +249,22 @@ class McpServerModule:
         if effective_transport not in _TRANSPORTS:
             raise ValueError(
                 f"Unknown transport {effective_transport!r}; expected one of {_TRANSPORTS}"
+            )
+        if effective_transport not in ("streamable", "all"):
+            for _opt, _given in (("stateless_http", stateless_http), ("event_store", event_store)):
+                if _given:
+                    raise ValueError(
+                        f"{_opt} applies to Streamable HTTP only; transport "
+                        f"{effective_transport!r} does not mount it "
+                        "(use transport='streamable' or 'all')"
+                    )
+        if stateless_http and mrtr_codec is None and not os.environ.get(MRTR_SECRET_ENV):
+            _logger.warning(
+                "stateless_http=True without %s or mrtr_codec: each process signs "
+                "multi round-trip requestState with its own random secret, so a retry that "
+                "lands on another replica is rejected (-32602). Set the same secret on "
+                "every replica.",
+                MRTR_SECRET_ENV,
             )
 
         # ------------------------------------------------------------------
@@ -372,6 +409,8 @@ class McpServerModule:
                 mcp_streamable_http_controller(
                     path,
                     source=server_cls,
+                    stateless=stateless_http,
+                    event_store=event_store,
                     transport_security=resolved_ts,
                     transport_security_mode=ts_mode,
                 )

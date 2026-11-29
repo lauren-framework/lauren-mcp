@@ -12,6 +12,7 @@ from ._mcp_version import LATEST, STABLE, SUPPORTED
 from ._server._context import LogLevel, McpToolContext
 from ._server._dispatcher import McpForbiddenError
 from ._server._envelope import CachePolicy
+from ._server._event_store import EventStore, InMemoryEventStore
 from ._server._exec_context import McpExecutionContext
 from ._server._mrtr import McpInputDeclined, McpInputRequired, MrtrStateCodec
 from ._server._transport_security import McpTransportSecurityGuard, TransportSecuritySettings
@@ -93,6 +94,8 @@ __all__ = [
     "McpInputRequired",
     "McpInputDeclined",
     "MrtrStateCodec",
+    "EventStore",
+    "InMemoryEventStore",
     "McpMrtrRoundLimit",
     "call_tool_with_mrtr",
     "mcp_server",

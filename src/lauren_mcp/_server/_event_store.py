@@ -5,6 +5,17 @@ Defines the :class:`EventStore` ABC and the built-in
 configured on ``mcp_streamable_http_controller``, each SSE event emitted
 on the GET push channel receives a sequential ``id:`` field so that a
 reconnecting client can send ``Last-Event-ID`` to replay missed events.
+
+**Legacy sessions only.**  Events are keyed by ``session_id`` and the in-memory
+implementation lives in one process, so replay works only for a client that returns
+to the replica that holds its session.  The ``2026-07-28`` revision removed SSE
+resumability and sessions altogether: a modern (sessionless) request never reaches the
+store and its SSE frames carry no ``id:``, and a ``stateless=True`` controller has no
+GET channel to replay on (configuring a store there logs a warning).  Across a
+dropped connection a modern client therefore re-issues the request, so tool calls
+should be idempotent or carry a client-chosen dedupe key.  A multi-replica legacy
+deployment that wants replay must supply an :class:`EventStore` backed by shared
+storage.
 """
 
 from __future__ import annotations

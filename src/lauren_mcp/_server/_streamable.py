@@ -1,4 +1,17 @@
-"""Streamable HTTP transport (MCP 2025-03-26) — single-endpoint controller."""
+"""Streamable HTTP transport — single-endpoint controller, two request shapes.
+
+Legacy-era peers (``2024-11-05`` .. ``2025-11-25``) use sessions: ``initialize`` mints
+``Mcp-Session-Id``, later requests carry it, ``GET`` opens a push channel and
+``DELETE`` tears the session down.  *Sessionless* requests carry no session and
+touch no process-local state, so any replica can answer any request:
+
+* every modern-era (``2026-07-28``) request, and
+* every request to a controller built with ``stateless=True`` (legacy peers on a
+  deployment that cannot pin clients to a replica).
+
+:func:`route_request` decides, as a pure function of the message and the headers,
+which shape a request gets.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +19,7 @@ import asyncio
 import json
 import logging
 import secrets
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -14,10 +27,11 @@ from lauren import Scope, controller, delete, get, injectable, post, use_guards
 from lauren.sse import EventStream, ServerSentEvent
 from lauren.types import ExecutionContext, Headers, Request, Response
 
-from lauren_mcp._era import ProtocolEra
+from lauren_mcp._era import ProtocolEra, resolve_era, revision_from_meta
+from lauren_mcp._mcp_version import SUPPORTED
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
-from lauren_mcp._server._discover import SERVER_DISCOVER
+from lauren_mcp._server._discover import SERVER_DISCOVER, ordered_revisions
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import negotiate_version
@@ -46,6 +60,116 @@ _logger = logging.getLogger(__name__)
 _SESSION_HEADER = "mcp-session-id"
 _PROTOCOL_HEADER = "mcp-protocol-version"
 _CLIENT_RPC_TIMEOUT = 120.0
+
+#: Methods that may arrive before (or instead of) a settled protocol version, so the
+#: ``Mcp-Protocol-Version`` header is not validated for them.
+_HEADER_EXEMPT_METHODS = frozenset({"initialize", SERVER_DISCOVER})
+
+_session_with_modern_warned = False
+
+
+@dataclass(frozen=True, slots=True)
+class RequestRoute:
+    """How the transport serves one request."""
+
+    era: ProtocolEra
+    #: True when no session is read, minted or required for this request.
+    sessionless: bool
+    #: Why: ``"stateless-server"``, ``"modern-era"``, ``"discover"``, ``"modern-envelope"``
+    #: or ``"session"`` (the legacy, session-bound shape).
+    reason: str
+
+
+def route_request(
+    msg: object | None,
+    headers: Mapping[str, str],
+    *,
+    served: Collection[str] = SUPPORTED,
+    stateless: bool = False,
+) -> RequestRoute:
+    """Decide, with no HTTP layer involved, whether a request is served sessionless.
+
+    *msg* is the parsed JSON-RPC message, or ``None`` for ``GET`` / ``DELETE`` (which
+    have no body; only the ``Mcp-Protocol-Version`` header can say they are modern).
+    A request is sessionless when the controller is ``stateless``, when it is
+    modern-era (``_meta`` revision or header, in a revision the server *served*), when
+    it is ``server/discover`` (the bootstrap call, needed in every era), or when it
+    uses the modern ``_meta`` envelope even if malformed (it gets a precise ``-32602``
+    from the dispatcher, not a session ``400``).  Everything else is the legacy,
+    session-bound shape and is left exactly as it always was.
+
+    A modern request that also carries ``Mcp-Session-Id`` is still served sessionless:
+    the session id is ignored (the caller logs it once).
+    """
+    params = (
+        msg.params if isinstance(msg, JsonRpcRequest) and isinstance(msg.params, dict) else None
+    )
+    era = resolve_era(params, headers.get(_PROTOCOL_HEADER), served=served)
+    if stateless:
+        return RequestRoute(era, True, "stateless-server")
+    if era is ProtocolEra.MODERN:
+        return RequestRoute(era, True, "modern-era")
+    if isinstance(msg, JsonRpcRequest) and msg.method == SERVER_DISCOVER:
+        return RequestRoute(era, True, "discover")
+    if declares_modern_envelope(params):
+        return RequestRoute(era, True, "modern-envelope")
+    return RequestRoute(era, False, "session")
+
+
+def check_protocol_header(
+    msg: object,
+    headers: Mapping[str, str],
+    *,
+    served: Collection[str] = SUPPORTED,
+) -> JsonRpcErrorResponse | None:
+    """Validate ``Mcp-Protocol-Version`` on a sessionless request; ``None`` when fine.
+
+    There is no session to remember the negotiated revision, so the header (and the
+    modern ``_meta`` envelope) is the only record of it.  An absent header is fine
+    (the spec's default applies).  A header naming a revision this server does not
+    serve, or one that disagrees with the revision in ``_meta``, is a client error
+    (``400``).  ``initialize`` and ``server/discover`` are exempt: they exist to
+    settle or reveal the revision.
+    """
+    header = headers.get(_PROTOCOL_HEADER)
+    if not header:
+        return None
+    if isinstance(msg, JsonRpcRequest) and msg.method in _HEADER_EXEMPT_METHODS:
+        return None
+    request_id = msg.id if isinstance(msg, JsonRpcRequest) else None
+    supported = {"supported": ordered_revisions(served)}
+    if header not in served:
+        return build_error_response(
+            request_id,
+            McpErrorCode.INVALID_PARAMS,
+            f"Unsupported {_PROTOCOL_HEADER} header",
+            data=supported,
+        )
+    params = (
+        msg.params if isinstance(msg, JsonRpcRequest) and isinstance(msg.params, dict) else None
+    )
+    declared = revision_from_meta(params)
+    if declared is not None and declared != header:
+        return build_error_response(
+            request_id,
+            McpErrorCode.INVALID_PARAMS,
+            f"{_PROTOCOL_HEADER} header does not match the _meta protocolVersion",
+            data=supported,
+        )
+    return None
+
+
+def _note_session_with_modern(request: Request) -> None:
+    """Log, once per process, that a modern request carried a (now ignored) session id."""
+    global _session_with_modern_warned  # noqa: PLW0603
+    if _session_with_modern_warned or not request.headers.get(_SESSION_HEADER):
+        return
+    _session_with_modern_warned = True
+    _logger.warning(
+        "A 2026-07-28 request carried %s; the header is ignored (sessions do not exist in "
+        "that revision) and the request is served sessionless. Logged once per process.",
+        _SESSION_HEADER,
+    )
 
 
 @dataclass
@@ -97,6 +221,24 @@ def _json_response(
     return Response(body=payload.encode(), status=status, headers=Headers(all_headers))
 
 
+def _sessionless_refusal(verb: str, route: RequestRoute) -> Response:
+    """``405`` for ``GET`` / ``DELETE`` on a sessionless request (nothing to open or close)."""
+    if route.era is ProtocolEra.MODERN:
+        what = (
+            "GET push channel was removed in 2026-07-28; its replacement is the "
+            "'subscriptions/listen' request (not implemented by this server yet)"
+            if verb == "GET"
+            else "DELETE is not supported in 2026-07-28: there is no session to tear down"
+        )
+    else:
+        what = f"{verb} is not supported in stateless mode"
+    return Response(
+        body=json.dumps({"error": what}).encode(),
+        status=405,
+        headers=Headers([("content-type", "application/json"), ("allow", "POST")]),
+    )
+
+
 def _accepts_sse(request: Request) -> bool:
     accept = request.headers.get("accept") or ""
     return "text/event-stream" in accept
@@ -125,16 +267,28 @@ def mcp_streamable_http_controller(
         response.  Notifications return ``202``.  JSON-RPC *responses* from
         the client resolve pending server-initiated RPCs.
 
-        When *stateless* is ``True`` no session is created or required.
+        Modern-era (``2026-07-28``) requests are always served *sessionless*,
+        with or without this controller being ``stateless``: no session is read,
+        minted or required, and ``initialize`` is not a modern method.  When
+        *stateless* is ``True`` legacy-era requests are served sessionless too
+        (``initialize`` is answered but mints nothing); a sessionless request
+        whose ``Mcp-Protocol-Version`` header names an unserved revision, or
+        disagrees with its ``_meta`` revision, is a ``400``.
 
     ``GET <base_path>/``
         Optional server-push channel: an SSE stream delivering server
         notifications and server-initiated requests for the session.
-        Returns ``405`` when *stateless* is ``True``.
+        ``405`` for a sessionless request (*stateless* controller, or a modern
+        ``Mcp-Protocol-Version``): the modern replacement for the channel is the
+        ``subscriptions/listen`` request.
 
     ``DELETE <base_path>/``
-        Explicit session teardown.  Returns ``405`` when *stateless* is
-        ``True``.
+        Explicit session teardown.  ``405`` for a sessionless request.
+
+    *event_store* replays missed events on the legacy GET channel (``Last-Event-ID``).
+    It is process-local state keyed by session, so it only ever serves legacy
+    sessions; sessionless traffic never reaches it (``2026-07-28`` removed SSE
+    resumability) and combining it with ``stateless=True`` logs a warning.
 
     ``GET <base_path>/.well-known/oauth-authorization-server``
         OAuth 2.1 authorization server discovery (RFC 8414).  Only
@@ -146,6 +300,11 @@ def mcp_streamable_http_controller(
         available when *oauth_settings* is provided and its
         ``protected_resource_metadata`` field is set.
     """
+    if stateless and event_store is not None:
+        _logger.warning(
+            "event_store is ignored with stateless=True: a stateless endpoint has no "
+            "GET channel, so there is nothing to replay."
+        )
     # Capture OAuth metadata from settings for use in handlers
     _oauth_as_meta = (
         None if oauth_settings is None else oauth_settings.authorization_server_metadata
@@ -188,25 +347,22 @@ def mcp_streamable_http_controller(
                 )
                 return _json_response(err.to_json(), status=400)
 
-            # Modern-era peers (per-request ``_meta`` / ``Mcp-Protocol-Version``
-            # 2026-07-28) have no sessions: serve them on the sessionless path.
-            era = self._dispatcher.resolve_era(
-                msg.params
-                if isinstance(msg, JsonRpcRequest) and isinstance(msg.params, dict)
-                else None,
-                request.headers.get(_PROTOCOL_HEADER),
+            route = route_request(
+                msg,
+                request.headers,
+                served=self._dispatcher.served_revisions,
+                stateless=stateless,
             )
-            # ``server/discover`` needs no session in any era: it is the bootstrap call.
-            is_discover = isinstance(msg, JsonRpcRequest) and msg.method == SERVER_DISCOVER
-            # A peer using the modern ``_meta`` envelope has no session either, even
-            # when its envelope is malformed or names a revision we do not serve: it
-            # gets a precise ``-32602`` from the dispatcher, not a session ``400``.
-            declares_envelope = isinstance(msg, JsonRpcRequest) and declares_modern_envelope(
-                msg.params if isinstance(msg.params, dict) else None
-            )
-            if stateless or era is ProtocolEra.MODERN or is_discover or declares_envelope:
+            if route.sessionless:
+                if route.era is ProtocolEra.MODERN and not stateless:
+                    _note_session_with_modern(request)
+                header_error = check_protocol_header(
+                    msg, request.headers, served=self._dispatcher.served_revisions
+                )
+                if header_error is not None:
+                    return _json_response(header_error.to_json(), status=400)
                 return await self._handle_stateless(
-                    request, msg, execution_context=execution_context, era=era
+                    request, msg, execution_context=execution_context, era=route.era
                 )
 
             # --- Client responses to server-initiated RPCs ---
@@ -499,12 +655,14 @@ def mcp_streamable_http_controller(
 
         @get("/")
         async def handle_get(self, request: Request) -> Response | EventStream:
-            if stateless:
-                return Response(
-                    body=json.dumps({"error": "GET is not supported in stateless mode"}).encode(),
-                    status=405,
-                    headers=Headers([("content-type", "application/json"), ("allow", "POST")]),
-                )
+            route = route_request(
+                None,
+                request.headers,
+                served=self._dispatcher.served_revisions,
+                stateless=stateless,
+            )
+            if route.sessionless:
+                return _sessionless_refusal("GET", route)
 
             if not _accepts_sse(request):
                 return _json_response(
@@ -563,14 +721,14 @@ def mcp_streamable_http_controller(
 
         @delete("/")
         async def handle_delete(self, request: Request) -> Response:
-            if stateless:
-                return Response(
-                    body=json.dumps(
-                        {"error": "DELETE is not supported in stateless mode"}
-                    ).encode(),
-                    status=405,
-                    headers=Headers([("content-type", "application/json"), ("allow", "POST")]),
-                )
+            route = route_request(
+                None,
+                request.headers,
+                served=self._dispatcher.served_revisions,
+                stateless=stateless,
+            )
+            if route.sessionless:
+                return _sessionless_refusal("DELETE", route)
 
             session_id = request.headers.get(_SESSION_HEADER)
             if not session_id:
