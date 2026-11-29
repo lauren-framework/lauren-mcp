@@ -1029,9 +1029,10 @@ def mcp_prompt(
                 continue
             arg_entry: dict[str, Any] = {
                 "name": param_name,
-                "description": param_descs.get(param_name),
                 "required": param.default is inspect.Parameter.empty,
             }
+            if param_descs.get(param_name) is not None:
+                arg_entry["description"] = param_descs[param_name]
             arguments.append(arg_entry)
 
         # Read @use_guards / @use_interceptors / @use_exception_handlers / @set_metadata
