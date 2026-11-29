@@ -57,9 +57,6 @@ existing one.
 Check before merging: `decorator()(target) is target` must hold, and a test must cover
 `@decorator()` and the bare-use error.
 
-**Known deviation:** `@mcp_lifespan` in `server/_decorators.py` is currently usable
-bare (`def mcp_lifespan(fn)`). Treat it as a bug to fix, not a pattern to copy.
-
 ## Project overview
 
 `lauren-mcp` is a Model Context Protocol (MCP) server and client library for the
