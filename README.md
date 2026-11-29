@@ -127,6 +127,10 @@ Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no up
 - `@set_metadata(key, value)` per tool for guard-readable configuration
 - Class-level guards, interceptors, and middleware via Lauren pipeline — `@use_guards`, `@use_interceptors`
 - DNS rebinding protection: `TransportSecuritySettings`
+- Opt-in bearer-token enforcement on Streamable HTTP: `OAuthSettings(verifier=..., resource_policy=ResourcePolicy(...))`
+  rejects tokens whose audience does not name this server (RFC 8707). **By default the server does not
+  authenticate callers**: serving `.well-known/oauth-protected-resource` only describes the resource, so
+  put a gateway in front of it or enable the verifier. See [Authorization](docs/guides/authorization.md)
 - SSE event store: `InMemoryEventStore` for resumable connections
 - OpenTelemetry tracing: `instrument_otel=True` on `for_root()`
 - CLI: `lmcp run`, `lmcp dev`, `lmcp inspect`, `lmcp call`, `lmcp install`
@@ -140,7 +144,11 @@ Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no up
 - `client.subscribe_resource(uri)`, `client.unsubscribe_resource(uri)`
 - `client.set_logging_level(level)` — 8 severity levels
 - `client.complete(ref, argument)`
-- `ClientCredentialsProvider` for OAuth client credentials flow
+- `ClientCredentialsProvider` for OAuth client credentials flow; pass `resource=` (RFC 8707) so the token is
+  bound to one server (`McpServer.streamable_http(url, auth=provider, resource=url)`)
+- `fetch_client_metadata()` fetches and validates a Client ID Metadata Document (CIMD, the registration path
+  recommended by MCP `2026-07-28`). Dynamic client registration is deprecated in `2026-07-28` (at least a
+  12-month removal window) and is not implemented; use CIMD instead
 
 ## `lmcp` CLI
 

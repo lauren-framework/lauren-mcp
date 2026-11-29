@@ -186,7 +186,10 @@ class TestStructuredOutput:
 
         meta = getattr(Server.stats, MCP_TOOL_META)
         entry = (await make_tools_list_handler([meta])(req("tools/list")))["tools"][0]
-        assert entry["outputSchema"] == schema
+        assert entry["outputSchema"] == {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            **schema,
+        }
 
         with pytest.raises(ValueError, match="does not satisfy"):
             await make_tools_call_handler(Server(), [meta])(req("tools/call", name="stats"))

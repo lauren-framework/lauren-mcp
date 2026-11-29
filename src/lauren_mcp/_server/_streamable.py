@@ -29,6 +29,7 @@ from lauren.types import ExecutionContext, Headers, Request, Response
 
 from lauren_mcp._era import ProtocolEra, resolve_era, revision_from_meta
 from lauren_mcp._mcp_version import SUPPORTED
+from lauren_mcp._server._auth import authenticate_bearer, build_challenge, resolve_enforcement
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._discover import SERVER_DISCOVER, ordered_revisions
@@ -239,6 +240,24 @@ def _sessionless_refusal(verb: str, route: RequestRoute) -> Response:
     )
 
 
+_UNAUTHORIZED_BODY = json.dumps({"error": "unauthorized"})
+
+
+def _challenge_response(decision: Any, policy: Any) -> Response:
+    """A ``401``/``403`` carrying the RFC 6750 ``WWW-Authenticate`` challenge.
+
+    The body is a fixed string: nothing from the request or the token is reflected.
+    """
+    return _json_response(
+        _UNAUTHORIZED_BODY,
+        status=decision.status,
+        headers=[
+            ("www-authenticate", build_challenge(decision, policy)),
+            ("cache-control", "no-store"),
+        ],
+    )
+
+
 def _accepts_sse(request: Request) -> bool:
     accept = request.headers.get("accept") or ""
     return "text/event-stream" in accept
@@ -299,6 +318,15 @@ def mcp_streamable_http_controller(
         OAuth 2.1 protected resource discovery (RFC 9728).  Only
         available when *oauth_settings* is provided and its
         ``protected_resource_metadata`` field is set.
+
+    **Token enforcement (opt-in).**  When *oauth_settings* carries both a
+    ``verifier`` and a ``resource_policy`` (see :class:`lauren_mcp.OAuthSettings`),
+    every ``POST``, ``GET`` and ``DELETE`` on the MCP endpoint must present a bearer
+    token that the verifier authenticates and whose ``aud`` / RFC 8707 ``resource``
+    names this server; otherwise the response is ``401`` (``403`` for insufficient
+    scope) with a ``WWW-Authenticate`` challenge, *before* the request body is read.
+    The two ``.well-known`` discovery endpoints stay unauthenticated.  With neither set,
+    nothing is read or checked and behaviour is unchanged.
     """
     if stateless and event_store is not None:
         _logger.warning(
@@ -310,6 +338,19 @@ def mcp_streamable_http_controller(
         None if oauth_settings is None else oauth_settings.authorization_server_metadata
     )
     _oauth_pr_meta = None if oauth_settings is None else oauth_settings.protected_resource_metadata
+    # ``None`` = no enforcement.  Raises ValueError for a half-configured pair here,
+    # at construction, not on the first request.
+    _enforcement = resolve_enforcement(oauth_settings)
+
+    async def _authorize(request: Request) -> Response | None:
+        """Return a challenge response when the request is not authorised, else ``None``."""
+        if _enforcement is None:
+            return None
+        verifier, policy = _enforcement
+        decision = await authenticate_bearer(request.headers.get("authorization"), verifier, policy)
+        if decision.allowed:
+            return None
+        return _challenge_response(decision, policy)
 
     @controller(base_path)
     class McpStreamableController:
@@ -335,6 +376,11 @@ def mcp_streamable_http_controller(
         async def handle_post(
             self, request: Request, execution_context: ExecutionContext
         ) -> Response | EventStream:
+            # Authenticate before the body is read, so an unauthenticated caller
+            # never reaches the JSON-RPC parser.
+            denied = await _authorize(request)
+            if denied is not None:
+                return denied
             try:
                 raw_body = await request.body()
                 msg = parse_message(raw_body)
@@ -655,6 +701,9 @@ def mcp_streamable_http_controller(
 
         @get("/")
         async def handle_get(self, request: Request) -> Response | EventStream:
+            denied = await _authorize(request)
+            if denied is not None:
+                return denied
             route = route_request(
                 None,
                 request.headers,
@@ -721,6 +770,9 @@ def mcp_streamable_http_controller(
 
         @delete("/")
         async def handle_delete(self, request: Request) -> Response:
+            denied = await _authorize(request)
+            if denied is not None:
+                return denied
             route = route_request(
                 None,
                 request.headers,

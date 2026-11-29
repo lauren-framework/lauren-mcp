@@ -754,12 +754,13 @@ registers all MCP handler coroutines.  Pass the result to a Lauren `@module`'s
 | `proxies` | `list[tuple[client, str]] \| None` | `None` | `[(client, "prefix_"), ...]` — forward a remote MCP server's tools through this server |
 | `stateless_http` | `bool` | `False` | Serve legacy-era Streamable HTTP clients without sessions too (see [Sessionless Streamable HTTP](#sessionless-streamable-http)). Needs `transport="streamable"` or `"all"` |
 | `event_store` | `EventStore \| None` | `None` | Replay missed events on the legacy GET push channel (`Last-Event-ID`). Legacy sessions only; needs a Streamable HTTP transport |
+| `oauth_settings` | `OAuthSettings \| None` | `None` | RFC 8414 / RFC 9728 discovery documents and, with a `verifier` and `resource_policy`, bearer-token enforcement with audience binding (RFC 8707) on the Streamable HTTP endpoint. See [Authorization](../guides/authorization.md) |
 
 **Raises**
 
 - `TypeError` — `server_cls` not decorated with `@mcp_server`
-- `ValueError` — unknown `transport` value, or `stateless_http` / `event_store` on a transport
-  with no Streamable HTTP endpoint
+- `ValueError` — unknown `transport` value; `stateless_http` / `event_store` on a transport
+  with no Streamable HTTP endpoint; or token enforcement (`oauth_settings` with a verifier and policy) combined with a transport other than `"streamable"`
 
 **Route mounting**
 

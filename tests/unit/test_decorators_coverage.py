@@ -279,7 +279,9 @@ class TestResolveOutputSchema:
 
     def test_dict_passthrough(self):
         schema = {"type": "object", "properties": {"x": {"type": "integer"}}}
-        assert _resolve_output_schema(schema) is schema
+        resolved = _resolve_output_schema(schema)
+        assert resolved == {"$schema": "https://json-schema.org/draft/2020-12/schema", **schema}
+        assert "$schema" not in schema  # the caller's dict is never mutated
 
     def test_pydantic_model(self):
         pydantic = pytest.importorskip("pydantic")
@@ -572,7 +574,10 @@ class TestMcpToolOutputSchema:
             return "hello"
 
         meta: McpToolMeta = getattr(my_tool, MCP_TOOL_META)
-        assert meta.output_schema == schema
+        assert meta.output_schema == {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            **schema,
+        }
 
     def test_pydantic_model_output_schema(self):
         pydantic = pytest.importorskip("pydantic")

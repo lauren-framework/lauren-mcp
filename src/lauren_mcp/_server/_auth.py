@@ -1,0 +1,409 @@
+"""Server-side bearer-token validation: audience binding, issuer, expiry, scope.
+
+Implements the resource side of RFC 8707 (resource indicators): the client asks for a
+token *for* a resource, and this module checks that a presented token *names* this
+server.  Without that check a token minted for server A is a valid credential at
+server B (the confused-deputy / cross-resource replay class).
+
+The module is opt-in and stdlib-only.  A Streamable HTTP server enforces nothing
+unless its ``oauth_settings`` carries *both* a :class:`TokenVerifier` (signature) and
+a :class:`ResourcePolicy` (claims); see :func:`resolve_enforcement`.
+
+Security properties:
+
+* the audience comparison is exact after canonicalisation (:func:`canonicalize_resource`),
+  with no prefix or substring matching;
+* a token that carries an audience naming *another* resource is rejected even when
+  ``require_audience`` is ``False``; that flag only decides what happens to a token
+  with no audience at all;
+* ``HmacTokenVerifier`` accepts HS256 only, never ``alg: none``, compares signatures
+  in constant time, and checks the signature before it parses the payload;
+* a token, a secret or a claim value is never logged and never echoed in a response.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import hmac
+import inspect
+import json
+import logging
+import math
+import re
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any, Protocol, runtime_checkable
+
+from lauren_mcp._resource import canonicalize_resource
+
+__all__ = [
+    "AuthDecision",
+    "HmacTokenVerifier",
+    "OAuthSettings",
+    "ResourcePolicy",
+    "TokenRejected",
+    "TokenVerifier",
+    "authenticate_bearer",
+    "build_challenge",
+    "canonicalize_resource",
+    "check_claims",
+    "resolve_enforcement",
+]
+
+_logger = logging.getLogger(__name__)
+
+#: Longest bearer token we will even look at (bytes).  Bounds the work an
+#: unauthenticated caller can make the verifier do.
+_MAX_TOKEN_LEN = 16 * 1024
+_TOKEN68 = re.compile(r"[A-Za-z0-9\-._~+/]+=*\Z")
+_B64URL = re.compile(r"[A-Za-z0-9_-]*\Z")
+#: RFC 6750 section 3: the characters allowed in error-description / scope values.
+_UNSAFE_QUOTED = re.compile(r"[^\x20\x21\x23-\x5b\x5d-\x7e]")
+#: HS256 needs a key at least as long as the hash output (RFC 7518 section 3.2).
+_MIN_HMAC_KEY_LEN = 32
+
+
+class TokenRejected(Exception):
+    """Raised by a :class:`TokenVerifier` when a token must not be accepted.
+
+    *detail* becomes the response's ``error_description``: keep it a short fixed
+    phrase and never put the token, a secret or a claim value in it.
+    """
+
+    def __init__(self, detail: str = "token verification failed") -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+@runtime_checkable
+class TokenVerifier(Protocol):
+    """Checks a bearer token's authenticity and returns its claims.
+
+    ``verify`` may be a plain method or a coroutine function.  It must raise
+    :class:`TokenRejected` for any token it does not trust, and must *only* establish
+    authenticity (signature, or an introspection round-trip): audience, issuer,
+    expiry and scope are checked afterwards by :func:`check_claims` against the
+    server's :class:`ResourcePolicy`, so a verifier cannot forget them.
+    """
+
+    def verify(self, token: str) -> Mapping[str, Any] | Any:
+        """Return the token's claims, or raise :class:`TokenRejected`."""
+        ...
+
+
+@dataclass(frozen=True)
+class ResourcePolicy:
+    """What a presented token must say about *this* server.
+
+    Parameters
+    ----------
+    canonical_uri:
+        The canonical URI of this MCP server, e.g. ``"https://tools-a.example.com/mcp"``.
+        A token's ``aud`` (or RFC 8707 ``resource``) must name exactly this URI.
+    issuer:
+        Required ``iss`` value (SEP-2468), compared exactly.  ``None`` means the issuer
+        is not checked.  When set, a token with no ``iss`` is rejected.
+    require_audience:
+        ``True`` (default): a token with no ``aud``/``resource`` claim is rejected.
+        ``False``: such a token is accepted, but a token that *does* carry an audience
+        must still name this server.
+    require_expiry:
+        ``True`` (default): a token with no ``exp`` claim is rejected, so a leaked
+        token cannot live forever (RFC 9068 requires ``exp``).
+    required_scopes:
+        Scopes the token must grant (all of them), read from ``scope`` or ``scp``.
+    clock_skew_s:
+        Tolerance applied to ``exp`` and ``nbf``.
+    metadata_url:
+        Absolute URL of this server's RFC 9728 protected-resource metadata, advertised
+        as ``resource_metadata`` in ``WWW-Authenticate``.  It comes from the operator,
+        never from an inbound request.
+    """
+
+    canonical_uri: str
+    issuer: str | None = None
+    require_audience: bool = True
+    require_expiry: bool = True
+    required_scopes: tuple[str, ...] = ()
+    clock_skew_s: int = 60
+    metadata_url: str | None = None
+
+    def __post_init__(self) -> None:
+        # Fail in the operator's constructor, not on the first request.
+        canonicalize_resource(self.canonical_uri)
+        if self.clock_skew_s < 0:
+            raise ValueError("clock_skew_s must be >= 0")
+
+
+@dataclass(frozen=True)
+class AuthDecision:
+    """Outcome of validating one request's credentials."""
+
+    allowed: bool
+    claims: Mapping[str, Any] | None = field(default=None, repr=False)
+    #: RFC 6750 error code: ``invalid_token`` or ``insufficient_scope``; ``None``
+    #: when no credentials were presented at all (RFC 6750 section 3.1).
+    error: str | None = None
+    detail: str | None = None
+
+    @property
+    def status(self) -> int:
+        """HTTP status for a rejection: ``403`` for insufficient scope, else ``401``."""
+        return 403 if self.error == "insufficient_scope" else 401
+
+
+def _as_list(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
+def _is_number(value: Any) -> bool:
+    # NaN compares False to everything, so it would silently pass an expiry check.
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _granted_scopes(claims: Mapping[str, Any]) -> set[str]:
+    granted: set[str] = set()
+    for key in ("scope", "scp"):
+        for item in _as_list(claims.get(key)):
+            if isinstance(item, str):
+                granted.update(item.split())
+    return granted
+
+
+def check_claims(
+    claims: Mapping[str, Any], policy: ResourcePolicy, now: float | None = None
+) -> AuthDecision:
+    """Check already-authenticated *claims* against *policy*.
+
+    ``aud`` may be a string or a list, and an RFC 8707 ``resource`` echo (RFC 9068) is
+    honoured alongside it.  Entries that are not valid resource URIs (a bare client id,
+    say) never match: they are treated as naming some other audience.
+    """
+
+    def deny(detail: str, error: str = "invalid_token") -> AuthDecision:
+        return AuthDecision(False, error=error, detail=detail)
+
+    current = time.time() if now is None else now
+    skew = policy.clock_skew_s
+
+    audiences: set[str] = set()
+    present = False
+    for key in ("aud", "resource"):
+        for entry in _as_list(claims.get(key)):
+            present = True
+            if isinstance(entry, str):
+                try:
+                    audiences.add(canonicalize_resource(entry))
+                except ValueError:
+                    continue
+    if present:
+        # A token bound to another resource is never ours, whatever the flag says.
+        if canonicalize_resource(policy.canonical_uri) not in audiences:
+            return deny("audience does not name this resource")
+    elif policy.require_audience:
+        return deny("token has no audience")
+
+    if policy.issuer is not None:
+        iss = claims.get("iss")
+        if not isinstance(iss, str) or iss != policy.issuer:
+            return deny("issuer mismatch")
+
+    exp = claims.get("exp")
+    if exp is None:
+        if policy.require_expiry:
+            return deny("token has no expiry")
+    elif not _is_number(exp) or current > exp + skew:
+        return deny("token expired")
+    nbf = claims.get("nbf")
+    if nbf is not None and (not _is_number(nbf) or current + skew < nbf):
+        return deny("token not yet valid")
+
+    if policy.required_scopes:
+        granted = _granted_scopes(claims)
+        if not set(policy.required_scopes) <= granted:
+            return deny("insufficient scope", error="insufficient_scope")
+
+    return AuthDecision(True, claims=claims)
+
+
+def _b64url_decode(segment: str) -> bytes:
+    if not _B64URL.match(segment):
+        raise TokenRejected("malformed token")
+    try:
+        return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
+    except (binascii.Error, ValueError) as exc:
+        raise TokenRejected("malformed token") from exc
+
+
+class HmacTokenVerifier:
+    """Verify HS256 JWTs signed with a shared secret, using only the standard library.
+
+    This is the default, dependency-free verifier.  It accepts the ``HS256`` algorithm
+    and nothing else: ``alg: none`` and every other algorithm (including ``RS256``) are
+    rejected.  For asymmetric (JWKS) tokens either verify at a gateway in front of the
+    server, or supply your own :class:`TokenVerifier`: signature verification of
+    asymmetric tokens is not shipped here, to keep the runtime dependencies unchanged.
+
+    The signature is checked, in constant time, *before* the payload is parsed.
+
+    Parameters
+    ----------
+    secret:
+        The shared HMAC key, at least 32 bytes (RFC 7518 section 3.2).
+    """
+
+    def __init__(self, secret: str | bytes) -> None:
+        key = secret.encode() if isinstance(secret, str) else bytes(secret)
+        if len(key) < _MIN_HMAC_KEY_LEN:
+            raise ValueError(
+                f"HMAC secret must be at least {_MIN_HMAC_KEY_LEN} bytes (RFC 7518 section 3.2)"
+            )
+        self._key = key
+
+    def __repr__(self) -> str:  # never reveal the key
+        return "HmacTokenVerifier(secret=<redacted>)"
+
+    def verify(self, token: str) -> dict[str, Any]:
+        if len(token) > _MAX_TOKEN_LEN:
+            raise TokenRejected("malformed token")
+        parts = token.split(".")
+        if len(parts) != 3:
+            raise TokenRejected("malformed token")
+        header_b64, payload_b64, sig_b64 = parts
+        try:
+            header = json.loads(_b64url_decode(header_b64))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise TokenRejected("malformed token") from exc
+        if not isinstance(header, dict):
+            raise TokenRejected("malformed token")
+        if header.get("alg") != "HS256":
+            raise TokenRejected(
+                "unsupported signing algorithm: only HS256 is accepted by HmacTokenVerifier"
+            )
+        if "crit" in header:
+            raise TokenRejected("unsupported critical header")
+        expected = hmac.new(
+            self._key, f"{header_b64}.{payload_b64}".encode("ascii"), hashlib.sha256
+        ).digest()
+        if not hmac.compare_digest(expected, _b64url_decode(sig_b64)):
+            raise TokenRejected("invalid signature")
+        try:
+            claims = json.loads(_b64url_decode(payload_b64))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise TokenRejected("malformed token") from exc
+        if not isinstance(claims, dict):
+            raise TokenRejected("malformed token")
+        return claims
+
+
+@dataclass(frozen=True)
+class OAuthSettings:
+    """Value for ``mcp_streamable_http_controller(oauth_settings=...)`` and
+    ``McpServerModule.for_root(oauth_settings=...)``.
+
+    ``authorization_server_metadata`` and ``protected_resource_metadata`` are objects
+    with ``to_dict()``, published at the two ``.well-known`` endpoints (RFC 8414 and
+    RFC 9728).  ``verifier`` and ``resource_policy`` turn on token enforcement and
+    must be given together; leave both ``None`` for the metadata-only behaviour.
+    """
+
+    authorization_server_metadata: Any | None = None
+    protected_resource_metadata: Any | None = None
+    verifier: TokenVerifier | None = None
+    resource_policy: ResourcePolicy | None = None
+
+    def __post_init__(self) -> None:
+        resolve_enforcement(self)
+
+
+def resolve_enforcement(oauth_settings: Any | None) -> tuple[TokenVerifier, ResourcePolicy] | None:
+    """Read ``verifier`` / ``resource_policy`` from *oauth_settings*.
+
+    Returns ``None`` when neither is set (no enforcement, exactly the behaviour before
+    this feature).  Setting only one is refused: a verifier without a policy would
+    accept any validly signed token whatever its audience, and a policy without a
+    verifier would trust unsigned claims.
+    """
+    verifier = getattr(oauth_settings, "verifier", None)
+    policy = getattr(oauth_settings, "resource_policy", None)
+    if verifier is None and policy is None:
+        return None
+    if verifier is None or policy is None:
+        raise ValueError(
+            "oauth_settings needs both `verifier` and `resource_policy` to enforce tokens: "
+            "a verifier alone ignores the audience, a policy alone trusts unsigned claims"
+        )
+    if not isinstance(policy, ResourcePolicy):
+        raise TypeError("oauth_settings.resource_policy must be a ResourcePolicy")
+    if not callable(getattr(verifier, "verify", None)):
+        raise TypeError("oauth_settings.verifier must have a verify(token) method")
+    return verifier, policy
+
+
+def _bearer_token(authorization: str | None) -> str | None:
+    """Extract the token from an ``Authorization`` header value, or ``None``."""
+    if not authorization:
+        return None
+    scheme, sep, rest = authorization.partition(" ")
+    if not sep or scheme.lower() != "bearer":
+        return None
+    return rest
+
+
+async def authenticate_bearer(
+    authorization: str | None,
+    verifier: TokenVerifier,
+    policy: ResourcePolicy,
+    now: float | None = None,
+) -> AuthDecision:
+    """Validate an ``Authorization`` header value; never raises, always fails closed."""
+    token = _bearer_token(authorization)
+    if token is None:
+        # RFC 6750 section 3.1: no credentials presented -> no error code.
+        return AuthDecision(False, detail="authentication required")
+    if not token or len(token) > _MAX_TOKEN_LEN or not _TOKEN68.match(token):
+        return AuthDecision(False, error="invalid_token", detail="malformed bearer token")
+    try:
+        result = verifier.verify(token)
+        if inspect.isawaitable(result):
+            result = await result
+    except TokenRejected as exc:
+        return AuthDecision(False, error="invalid_token", detail=exc.detail)
+    except Exception as exc:  # noqa: BLE001 - fail closed on a buggy/unavailable verifier
+        # Log the type only: a custom verifier's message might contain the token.
+        _logger.warning("token verifier raised %s; request rejected", type(exc).__name__)
+        return AuthDecision(False, error="invalid_token", detail="token verification failed")
+    if not isinstance(result, Mapping):
+        _logger.warning("token verifier returned %s, not a mapping", type(result).__name__)
+        return AuthDecision(False, error="invalid_token", detail="token verification failed")
+    return check_claims(result, policy, now=now)
+
+
+def _quote(value: str) -> str:
+    """A safe RFC 6750 ``quoted-string`` body: unsafe characters are dropped."""
+    return _UNSAFE_QUOTED.sub("", value)
+
+
+def build_challenge(decision: AuthDecision, policy: ResourcePolicy) -> str:
+    """The ``WWW-Authenticate`` value for a rejected request (RFC 6750 section 3).
+
+    ``resource_metadata`` comes from *policy* (the operator), never from the request,
+    so an attacker's header cannot steer a client to a hostile metadata document.
+    """
+    params: list[str] = []
+    if decision.error is not None:
+        params.append(f'error="{_quote(decision.error)}"')
+    if decision.detail and decision.error is not None:
+        params.append(f'error_description="{_quote(decision.detail)}"')
+    if decision.error == "insufficient_scope" and policy.required_scopes:
+        params.append(f'scope="{_quote(" ".join(policy.required_scopes))}"')
+    if policy.metadata_url:
+        params.append(f'resource_metadata="{_quote(policy.metadata_url)}"')
+    return "Bearer " + ", ".join(params) if params else "Bearer"

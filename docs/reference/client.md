@@ -120,6 +120,8 @@ def http(
     url: str,
     *,
     headers: dict[str, str] | None = None,
+    auth: Any = None,
+    resource: str | list[str] | None = None,
     max_retries: int = 3,
     startup_timeout: float = 10.0,
     **feature_kwargs,
@@ -140,6 +142,8 @@ For servers speaking the 2025-03-26 Streamable HTTP transport use
 |---|---|---|---|
 | `url` | `str` | required | Base URL of the SSE endpoint (`http://` or `https://`) |
 | `headers` | `dict[str, str] \| None` | `None` | Extra HTTP headers for every request |
+| `auth` | `httpx` auth object \| `None` | `None` | e.g. a `ClientCredentialsProvider`, which attaches the bearer token |
+| `resource` | `str \| list[str] \| None` | `None` | Bind the token to this resource (RFC 8707); `auth` must be an unbound `ClientCredentialsProvider`. See [Authorization](../guides/authorization.md) |
 | `max_retries` | `int` | `3` | Reconnect attempts after SSE stream closes unexpectedly |
 | `startup_timeout` | `float` | `10.0` | Seconds to wait for the `initialize` handshake |
 
@@ -153,6 +157,8 @@ def streamable_http(
     url: str,
     *,
     headers: dict[str, str] | None = None,
+    auth: Any = None,
+    resource: str | list[str] | None = None,
     max_retries: int = 3,
     startup_timeout: float = 10.0,
     **feature_kwargs,
@@ -169,6 +175,8 @@ Requires: `pip install "lauren-mcp[http]"`
 |---|---|---|---|
 | `url` | `str` | required | Base URL of the MCP endpoint (`http://` or `https://`) |
 | `headers` | `dict[str, str] \| None` | `None` | Extra HTTP headers for every request |
+| `auth` | `httpx` auth object \| `None` | `None` | e.g. a `ClientCredentialsProvider`, which attaches the bearer token |
+| `resource` | `str \| list[str] \| None` | `None` | Bind the token to this resource (RFC 8707); `auth` must be an unbound `ClientCredentialsProvider`. See [Authorization](../guides/authorization.md) |
 | `max_retries` | `int` | `3` | Reconnect attempts after the connection drops |
 | `startup_timeout` | `float` | `10.0` | Seconds to wait for the `initialize` handshake |
 
