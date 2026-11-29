@@ -798,6 +798,42 @@ McpServerModule.for_root(
 )
 ```
 
+### Modern-era discovery (`server/discover`)
+
+Peers speaking the `2026-07-28` revision send no `initialize`. They call `server/discover`
+and then put what the handshake used to carry into the `_meta` of every request. Both
+work on every transport (stdio, WebSocket, Streamable HTTP) with no configuration; legacy
+peers are unaffected.
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "server/discover",
+ "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}}
+```
+
+The result carries `protocolVersions` (served revisions, modern first), `capabilities`
+and `serverInfo` (the same values `initialize` returns) and `instructions` when set with
+`McpServerModule.for_root(..., instructions="...")`. `protocolVersions` follows
+`protocol_eras`. `server/discover` needs no session and is answered even when the request
+names a revision the server does not serve, so a peer can always learn what is served.
+
+The per-request envelope is parsed once, before any handler runs:
+
+| `_meta` key | Meaning | Reaches a tool as |
+|---|---|---|
+| `io.modelcontextprotocol/protocolVersion` | revision the peer speaks | `ctx.protocol_version` |
+| `io.modelcontextprotocol/clientInfo` | `{name, version}` | `ctx.client_info` |
+| `io.modelcontextprotocol/clientCapabilities` | peer capabilities | `ctx.client_capabilities` |
+| `io.modelcontextprotocol/logLevel` | parsed, not acted on | none |
+
+`ctx.era` is `"modern"` or `"legacy"`. Errors, all `-32602` with a message that names the
+field and never echoes the value: a malformed `io.modelcontextprotocol/*` field; an
+envelope with other modern keys but no `protocolVersion` (and no
+`Mcp-Protocol-Version` header); a `protocolVersion` this server does not serve
+(`error.data.supported` lists what it does). Requests without any
+`io.modelcontextprotocol/*` key, such as a legacy `progressToken`, are never rejected.
+`logging/setLevel` and `ping` stay unavailable to modern peers, and `initialize` is still
+answered (the dual-era default).
+
 ---
 
 ## `make_mount_binder`

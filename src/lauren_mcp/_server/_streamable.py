@@ -17,9 +17,11 @@ from lauren.types import ExecutionContext, Headers, Request, Response
 from lauren_mcp._era import ProtocolEra
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
+from lauren_mcp._server._discover import SERVER_DISCOVER
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import negotiate_version
+from lauren_mcp._server._meta_envelope import declares_modern_envelope
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
 from lauren_mcp._server._subscriptions import ResourceSubscriptionManager
@@ -194,7 +196,15 @@ def mcp_streamable_http_controller(
                 else None,
                 request.headers.get(_PROTOCOL_HEADER),
             )
-            if stateless or era is ProtocolEra.MODERN:
+            # ``server/discover`` needs no session in any era: it is the bootstrap call.
+            is_discover = isinstance(msg, JsonRpcRequest) and msg.method == SERVER_DISCOVER
+            # A peer using the modern ``_meta`` envelope has no session either, even
+            # when its envelope is malformed or names a revision we do not serve: it
+            # gets a precise ``-32602`` from the dispatcher, not a session ``400``.
+            declares_envelope = isinstance(msg, JsonRpcRequest) and declares_modern_envelope(
+                msg.params if isinstance(msg.params, dict) else None
+            )
+            if stateless or era is ProtocolEra.MODERN or is_discover or declares_envelope:
                 return await self._handle_stateless(
                     request, msg, execution_context=execution_context, era=era
                 )

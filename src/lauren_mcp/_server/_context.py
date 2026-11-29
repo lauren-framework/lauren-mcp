@@ -19,6 +19,7 @@ from lauren_mcp._types import (
     CreateMessageResult,
     ElicitParams,
     ElicitResult,
+    Implementation,
     McpElicitationNotAvailable,
     McpElicitationPolicyError,
     McpRootsNotAvailable,
@@ -310,6 +311,13 @@ class McpToolContext:
     headers: Any = None
     execution_context: Any = None  # lauren.ExecutionContext | None
     session_id: str | None = None
+
+    # ---------- caller identity (modern-era per-request ``_meta`` envelope) ----------
+    # Legacy requests carry no envelope, so these keep their defaults for them.
+    protocol_version: str | None = None
+    client_info: Implementation | None = None
+    client_capabilities: ClientCapabilities | None = None
+    era: str = "legacy"
 
     # ---------- metadata / scratch ----------
     metadata: dict[str, Any] = field(default_factory=dict)

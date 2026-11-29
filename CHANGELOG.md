@@ -20,7 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `LATEST` stays `"2025-11-25"` until the modern era is complete.
 - `McpServerModule.for_root(protocol_eras=...)` narrows the served revisions
   (default: all of `SUPPORTED`; unknown revisions raise `ValueError`).
-- Not yet implemented (separate PRDs): `server/discover`, `resultType`/`ttlMs`/`cacheScope`,
+- `server/discover` (PRD #2, part of #61): modern-era peers learn `protocolVersions`,
+  `capabilities`, `serverInfo` and `instructions` without `initialize`, on stdio, WebSocket
+  and Streamable HTTP (no session needed). `McpServerModule.for_root(instructions=...)`
+  sets the optional instructions text for both `initialize` and `server/discover`.
+- Per-request `_meta` envelope (`io.modelcontextprotocol/protocolVersion`, `clientInfo`,
+  `clientCapabilities`, `logLevel`) parsed once in `McpDispatcher.dispatch` into an
+  immutable `RequestMeta`; `McpToolContext` gains `protocol_version`, `client_info`,
+  `client_capabilities` and `era`. A malformed envelope, an envelope without
+  `protocolVersion`, or a `protocolVersion` the server does not serve now returns
+  `-32602` (the latter lists `data.supported`) instead of being served; requests without
+  `io.modelcontextprotocol/*` keys are untouched. `server/discover` is always answered.
+- Conformance: 7 local `modern/*` scenarios (`lmcp conformance --era all`).
+- Not yet implemented (separate PRDs): `resultType`/`ttlMs`/`cacheScope`,
   multi round-trip requests, `subscriptions/listen`.
 - `otel` extra (`opentelemetry-api>=1.27`) backing `instrument_otel=True`; it is also part
   of `lauren-mcp[all]`.

@@ -13,6 +13,14 @@ from lauren import Scope, injectable, post_construct
 from lauren_mcp._era import MODERN_REMOVED_METHODS, ProtocolEra, resolve_era
 from lauren_mcp._mcp_version import SUPPORTED
 from lauren_mcp._server._cancel import UNCANCELLABLE_METHODS
+from lauren_mcp._server._discover import SERVER_DISCOVER, ordered_revisions
+from lauren_mcp._server._meta_envelope import (
+    META_PROTOCOL_VERSION,
+    RequestMeta,
+    RequestMetaError,
+    _current_meta,
+    parse_request_meta,
+)
 from lauren_mcp._types import (
     JsonRpcErrorResponse,
     JsonRpcRequest,
@@ -141,6 +149,31 @@ class McpDispatcher:
         """Resolve one request's era against the revisions this server serves."""
         return resolve_era(params, header, served=self.served_revisions)
 
+    def _check_envelope_version(
+        self, request: JsonRpcRequest, meta: RequestMeta, era: ProtocolEra
+    ) -> JsonRpcErrorResponse | None:
+        """Reject a request whose modern envelope names no or an unserved revision."""
+        version = meta.protocol_version
+        if version is None:
+            # Modern keys without a version, and no header supplied one either:
+            # the peer used the envelope but never said which revision it speaks.
+            if meta.has_modern_keys and era is not ProtocolEra.MODERN:
+                return build_error_response(
+                    id=request.id,
+                    code=McpErrorCode.INVALID_PARAMS,
+                    message=f"Invalid _meta envelope: {META_PROTOCOL_VERSION} is required",
+                    data={"supported": ordered_revisions(self.served_revisions)},
+                )
+            return None
+        if version not in self.served_revisions:
+            return build_error_response(
+                id=request.id,
+                code=McpErrorCode.INVALID_PARAMS,
+                message="Unsupported protocol version",
+                data={"supported": ordered_revisions(self.served_revisions)},
+            )
+        return None
+
     async def dispatch(
         self, request: JsonRpcRequest, *, era: ProtocolEra | None = None
     ) -> JsonRpcResponse | JsonRpcErrorResponse:
@@ -164,6 +197,20 @@ class McpDispatcher:
         params: dict[str, Any] | None = request.params if isinstance(request.params, dict) else None
         if era is None:
             era = self.resolve_era(params)
+        try:
+            meta = parse_request_meta(params)
+        except RequestMetaError as exc:
+            return build_error_response(
+                id=request.id,
+                code=McpErrorCode.INVALID_PARAMS,
+                message=f"Invalid _meta envelope: {exc}",
+            )
+        if request.method != SERVER_DISCOVER:
+            # ``server/discover`` is how a peer learns the served revisions, so it
+            # is exempt: it must answer even for a revision we do not serve.
+            envelope_error = self._check_envelope_version(request, meta, era)
+            if envelope_error is not None:
+                return envelope_error
         handler = self._handlers.get(request.method)
         if era is ProtocolEra.MODERN and request.method in MODERN_REMOVED_METHODS:
             handler = None  # removed in the modern era (not "helpfully" kept alive)
@@ -176,9 +223,11 @@ class McpDispatcher:
 
         id_token = CURRENT_REQUEST_ID.set(request.id)
         era_token = _ERA.set(era)
+        meta_token = _current_meta.set(meta)
         try:
             task: asyncio.Task[Any] = asyncio.create_task(handler(params))
         finally:
+            _current_meta.reset(meta_token)
             _ERA.reset(era_token)
             CURRENT_REQUEST_ID.reset(id_token)
 

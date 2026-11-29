@@ -11,6 +11,7 @@ import logging
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+from lauren_mcp._era import ProtocolEra
 from lauren_mcp._server._binding import CURRENT_BINDING
 from lauren_mcp._server._context import LogLevelState, McpToolContext
 from lauren_mcp._server._dispatcher import (
@@ -18,7 +19,9 @@ from lauren_mcp._server._dispatcher import (
     McpForbiddenError,
     McpInvalidParamsError,
     McpResourceNotFoundError,
+    current_era,
 )
+from lauren_mcp._server._meta_envelope import current_request_meta
 from lauren_mcp._types import (
     BlobResource,
     EmbeddedResource,
@@ -836,6 +839,16 @@ def make_tools_call_handler(
                 progress_token,
                 tool_metadata=meta.tool_metadata if meta.tool_metadata else None,
             )
+        if ctx is not None:
+            envelope = current_request_meta()
+            if envelope.has_modern_keys or current_era() is ProtocolEra.MODERN:
+                ctx = dataclasses.replace(
+                    ctx,
+                    protocol_version=envelope.protocol_version,
+                    client_info=envelope.client_info,
+                    client_capabilities=envelope.client_capabilities,
+                    era=current_era().value,
+                )
         if meta.reads_context and meta.context_param_name and ctx is not None:
             kwargs[meta.context_param_name] = ctx
             # Register the context so cancel() can signal it cooperatively.
