@@ -28,3 +28,9 @@
 ::: lauren_mcp._server._event_store.InMemoryEventStore
 
 ::: lauren_mcp._server._transport_security.TransportSecuritySettings
+
+::: lauren_mcp._server._auth.OAuthSettings
+
+::: lauren_mcp._server._auth.ResourcePolicy
+
+::: lauren_mcp._server._auth.HmacTokenVerifier

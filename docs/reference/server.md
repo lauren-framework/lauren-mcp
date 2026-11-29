@@ -750,11 +750,12 @@ registers all MCP handler coroutines.  Pass the result to a Lauren `@module`'s
 | `log_level` | `str` | `"debug"` | Minimum severity for `ctx.log()` client notifications |
 | `mounts` | `list[tuple[type, str]] \| None` | `None` | `[(OtherCls, "prefix_"), ...]` — compose another `@mcp_server`'s tools into this server |
 | `proxies` | `list[tuple[client, str]] \| None` | `None` | `[(client, "prefix_"), ...]` — forward a remote MCP server's tools through this server |
+| `oauth_settings` | `OAuthSettings \| None` | `None` | RFC 8414 / RFC 9728 discovery documents and, with a `verifier` and `resource_policy`, bearer-token enforcement with audience binding (RFC 8707) on the Streamable HTTP endpoint. See [Authorization](../guides/authorization.md) |
 
 **Raises**
 
 - `TypeError` — `server_cls` not decorated with `@mcp_server`
-- `ValueError` — unknown `transport` value
+- `ValueError` — unknown `transport` value, or token enforcement (`oauth_settings` with a verifier and policy) combined with a transport other than `"streamable"`
 
 **Route mounting**
 

@@ -5,10 +5,20 @@ from __future__ import annotations
 from importlib.metadata import PackageNotFoundError, version
 
 from ._bridge import McpServerConfig, McpToolBridge
+from ._client._cimd import CimdDocument, CimdError, fetch_client_metadata
 from ._client._factory import McpMrtrRoundLimit, McpServer, call_tool_with_mrtr
+from ._client._oauth import ClientCredentialsProvider
 from ._client._protocol import McpClientProtocol
 from ._client._stdio import McpCallError
 from ._mcp_version import LATEST, STABLE, SUPPORTED
+from ._resource import canonicalize_resource
+from ._server._auth import (
+    HmacTokenVerifier,
+    OAuthSettings,
+    ResourcePolicy,
+    TokenRejected,
+    TokenVerifier,
+)
 from ._server._context import LogLevel, McpToolContext
 from ._server._dispatcher import McpForbiddenError
 from ._server._envelope import CachePolicy
@@ -112,6 +122,16 @@ __all__ = [
     "McpForbiddenError",
     "McpTransportSecurityGuard",
     "TransportSecuritySettings",
+    "OAuthSettings",
+    "ResourcePolicy",
+    "TokenVerifier",
+    "TokenRejected",
+    "HmacTokenVerifier",
+    "canonicalize_resource",
+    "ClientCredentialsProvider",
+    "CimdDocument",
+    "CimdError",
+    "fetch_client_metadata",
     "McpCallHandler",
     "McpToolNameCollision",
     "RouteEntry",

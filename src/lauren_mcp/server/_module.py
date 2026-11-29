@@ -8,6 +8,7 @@ from typing import Any, Literal
 from lauren import Scope, injectable, module, post_construct, pre_destruct
 
 from lauren_mcp._mcp_version import SUPPORTED
+from lauren_mcp._server._auth import resolve_enforcement
 from lauren_mcp._server._catalog import McpCatalogManager
 from lauren_mcp._server._context import VALID_LOG_LEVELS, LogLevelState
 from lauren_mcp._server._discover import (
@@ -116,6 +117,7 @@ class McpServerModule:
         protocol_eras: frozenset[str] | None = None,
         instructions: str | None = None,
         mrtr_codec: MrtrStateCodec | None = None,
+        oauth_settings: Any | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -197,6 +199,15 @@ class McpServerModule:
             for browser apps).
             ``"warn"`` — evaluate and log what would be rejected, never block.
             ``False`` / ``None`` — **opt out** (logs a warning).
+        oauth_settings:
+            An :class:`~lauren_mcp.OAuthSettings` (or any object with the same
+            attributes) for the Streamable HTTP endpoint: publishes the RFC 8414 /
+            RFC 9728 ``.well-known`` documents and, when it carries a ``verifier`` and a
+            ``resource_policy``, rejects requests whose bearer token is not bound to
+            this server (RFC 8707 audience).  ``None`` (default) enforces nothing.
+            Token enforcement covers the Streamable HTTP transport only; combining it
+            with a ``ws``/``sse`` transport raises ``ValueError`` rather than leaving
+            those endpoints silently open.
 
         Returns
         -------
@@ -339,6 +350,12 @@ class McpServerModule:
         path: str = server_meta.path
 
         resolved_ts, ts_mode = _resolve_transport_security(transport_security)
+        if resolve_enforcement(oauth_settings) is not None and effective_transport != "streamable":
+            raise ValueError(
+                "oauth_settings token enforcement covers the Streamable HTTP transport only; "
+                f"transport={effective_transport!r} would leave its WebSocket/SSE endpoints "
+                "unauthenticated. Use transport='streamable', or enforce tokens in a gateway."
+            )
         if resolved_ts is not None:
             _logger.info(
                 "MCP transport security on (%s): allowed_hosts=%s allowed_origins=%s "
@@ -374,6 +391,7 @@ class McpServerModule:
                     source=server_cls,
                     transport_security=resolved_ts,
                     transport_security_mode=ts_mode,
+                    oauth_settings=oauth_settings,
                 )
             )
 
