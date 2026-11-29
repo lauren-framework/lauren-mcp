@@ -331,3 +331,56 @@ class TestEventStoreInterplay:
         for i in range(3):
             assert _rpc(client, _req(i, "tools/list", _META)).status_code == 200
         assert Spy.stored == 0
+
+
+# ------------------------------------------------------------------- with bearer auth
+
+
+class TestSessionlessWithAuthorization:
+    """Authorization runs before routing: a sessionless endpoint is not an open one."""
+
+    _SECRET = "s" * 40
+    _URI = "https://tools.example.com/mcp"
+
+    def _token(self) -> str:
+        import base64  # noqa: PLC0415
+        import hashlib  # noqa: PLC0415
+        import hmac  # noqa: PLC0415
+        import time  # noqa: PLC0415
+
+        def b64(raw: bytes) -> str:
+            return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+        body = {"aud": self._URI, "iss": "https://auth.example.com", "exp": time.time() + 60}
+        h, p = b64(b'{"alg":"HS256"}'), b64(json.dumps(body).encode())
+        sig = hmac.new(self._SECRET.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest()
+        return f"{h}.{p}.{b64(sig)}"
+
+    def _client(self) -> TestClient:
+        from lauren_mcp import HmacTokenVerifier, OAuthSettings, ResourcePolicy  # noqa: PLC0415
+
+        settings = OAuthSettings(
+            verifier=HmacTokenVerifier(self._SECRET),
+            resource_policy=ResourcePolicy(
+                canonical_uri=self._URI,
+                issuer="https://auth.example.com",
+                metadata_url="https://tools.example.com/.well-known/oauth-protected-resource",
+            ),
+        )
+        app = _app(stateless_http=True, oauth_settings=settings)
+        return TestClient(app, base_url="http://localhost")
+
+    def test_unauthenticated_requests_are_challenged_before_any_routing(self) -> None:
+        client = self._client()
+        post = _rpc(client, _req(1, "tools/list", _META))
+        assert post.status_code == 401 and "www-authenticate" in post.headers
+        get = client.get("/mcp/", headers={_PROTO: MODERN})
+        assert get.status_code == 401
+        assert client.delete("/mcp/", headers={_PROTO: MODERN}).status_code == 401
+
+    def test_a_valid_token_reaches_the_sessionless_answers(self) -> None:
+        client = self._client()
+        auth = {"authorization": f"Bearer {self._token()}"}
+        ok = _rpc(client, _req(1, "tools/list", _META), **auth)
+        assert ok.status_code == 200 and _SESSION not in ok.headers
+        assert client.get("/mcp/", headers={_PROTO: MODERN, **auth}).status_code == 405
