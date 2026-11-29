@@ -11,6 +11,7 @@ from lauren_mcp.conformance.scenarios import (
     KINDS,
     PINS,
     SCENARIOS_FILE,
+    TARGETS,
     TRANSPORTS,
     load_scenarios,
 )
@@ -30,6 +31,8 @@ def test_all_versions_pinned() -> None:
 def test_taxonomy() -> None:
     for s in _SCENARIOS:
         assert s.era in ERAS and s.pins in PINS and s.transport in TRANSPORTS and s.kind in KINDS
+        assert s.target in TARGETS
+        assert s.target == "default" or s.transport == "streamable"
         assert s.id.startswith(f"{s.era}/")
 
 

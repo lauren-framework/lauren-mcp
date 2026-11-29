@@ -21,3 +21,11 @@ def http_url() -> Iterator[str]:
     with harness.http_target() as target:
         assert target.url is not None
         yield target.url
+
+
+@pytest.fixture(scope="session")
+def stateless_url() -> Iterator[str]:
+    """A second fixture server built with ``stateless_http=True``."""
+    with harness.http_target(stateless=True) as target:
+        assert target.url is not None
+        yield target.url

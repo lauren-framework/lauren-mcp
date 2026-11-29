@@ -124,8 +124,14 @@ DELETE {base_path}/  — explicit session teardown
 - Notifications — return `202 Accepted`
 - Client responses to server-initiated RPCs — resolve the pending future
 
-**Stateless mode** (`stateless=True`) — no session created or required;
-no GET/DELETE endpoints; server-initiated RPCs unavailable.
+**Sessionless requests** — modern (`2026-07-28`) requests always, and every request when the
+controller is `stateless=True` (`McpServerModule.for_root(..., stateless_http=True)`): no
+session created, read or required (a stale `mcp-session-id` is ignored), `initialize` mints
+nothing (and is `-32601` for a modern peer), `GET`/`DELETE` answer `405` with `Allow: POST`,
+server-initiated RPCs are unavailable, and `Mcp-Protocol-Version` is validated (unserved or
+contradicting `_meta` -> `400`). `route_request()` in `_streamable.py` is the pure function
+that decides it. `event_store` serves legacy sessions only. Cross-replica MRTR needs the same
+`LAUREN_MCP_MRTR_SECRET` on every replica.
 
 **SSE body mode** — when the client sends `Accept: text/event-stream` on a
 POST, the server streams any notifications generated during the call as SSE

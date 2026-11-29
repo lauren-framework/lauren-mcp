@@ -729,6 +729,8 @@ class McpServerModule:
         log_level: str = "debug",
         mounts: list[tuple[type, str]] | None = None,
         proxies: list[tuple[McpClientProtocol, str]] | None = None,
+        stateless_http: bool = False,
+        event_store: EventStore | None = None,
     ) -> type:
 ```
 
@@ -750,12 +752,15 @@ registers all MCP handler coroutines.  Pass the result to a Lauren `@module`'s
 | `log_level` | `str` | `"debug"` | Minimum severity for `ctx.log()` client notifications |
 | `mounts` | `list[tuple[type, str]] \| None` | `None` | `[(OtherCls, "prefix_"), ...]` — compose another `@mcp_server`'s tools into this server |
 | `proxies` | `list[tuple[client, str]] \| None` | `None` | `[(client, "prefix_"), ...]` — forward a remote MCP server's tools through this server |
+| `stateless_http` | `bool` | `False` | Serve legacy-era Streamable HTTP clients without sessions too (see [Sessionless Streamable HTTP](#sessionless-streamable-http)). Needs `transport="streamable"` or `"all"` |
+| `event_store` | `EventStore \| None` | `None` | Replay missed events on the legacy GET push channel (`Last-Event-ID`). Legacy sessions only; needs a Streamable HTTP transport |
 | `oauth_settings` | `OAuthSettings \| None` | `None` | RFC 8414 / RFC 9728 discovery documents and, with a `verifier` and `resource_policy`, bearer-token enforcement with audience binding (RFC 8707) on the Streamable HTTP endpoint. See [Authorization](../guides/authorization.md) |
 
 **Raises**
 
 - `TypeError` — `server_cls` not decorated with `@mcp_server`
-- `ValueError` — unknown `transport` value, or token enforcement (`oauth_settings` with a verifier and policy) combined with a transport other than `"streamable"`
+- `ValueError` — unknown `transport` value; `stateless_http` / `event_store` on a transport
+  with no Streamable HTTP endpoint; or token enforcement (`oauth_settings` with a verifier and policy) combined with a transport other than `"streamable"`
 
 **Route mounting**
 
@@ -838,8 +843,60 @@ envelope with other modern keys but no `protocolVersion` (and no
 `Mcp-Protocol-Version` header); a `protocolVersion` this server does not serve
 (`error.data.supported` lists what it does). Requests without any
 `io.modelcontextprotocol/*` key, such as a legacy `progressToken`, are never rejected.
-`logging/setLevel` and `ping` stay unavailable to modern peers, and `initialize` is still
-answered (the dual-era default).
+`initialize`, `logging/setLevel` and `ping` do not exist for modern peers (`-32601`): the
+handshake is replaced by `_meta` and `server/discover`, so answering `initialize` would
+recreate the session it removed. Legacy peers still get all three.
+
+---
+
+### Sessionless Streamable HTTP
+
+A request is **sessionless** when no `Mcp-Session-Id` is read, minted or required, and no
+process-local state carries it from one request to the next: any replica can answer any
+request, so a deployment needs no sticky routing. Two cases:
+
+| Who | When | Configuration |
+|---|---|---|
+| Modern (`2026-07-28`) peers | always | none |
+| Legacy-era peers (`2024-11-05` .. `2025-11-25`) | only on request | `McpServerModule.for_root(..., transport="streamable", stateless_http=True)` |
+
+Without `stateless_http` a legacy client still gets a session at `initialize`, exactly as
+before. With it, the whole endpoint is sessionless:
+
+| Request | Sessionless answer |
+|---|---|
+| `POST initialize` (legacy, `stateless_http`) | `200`, the negotiated version, no `Mcp-Session-Id` |
+| `POST initialize` (modern) | `-32601`: the method does not exist in `2026-07-28` |
+| any `POST` carrying a stale `Mcp-Session-Id` | served; the id is ignored (a modern request logs this once per process) |
+| `GET` | `405`, `Allow: POST`. For a modern peer the body names `subscriptions/listen`, its replacement (not implemented by this server yet) |
+| `DELETE` | `405`, `Allow: POST`: there is no session to tear down |
+| `Mcp-Protocol-Version` naming an unserved revision | `400`, `-32602`, `error.data.supported` lists the served ones |
+| `Mcp-Protocol-Version` disagreeing with `_meta` | `400`, `-32602` |
+
+`initialize` and `server/discover` are exempt from the header check, because they exist to
+settle or reveal the revision. Requests on the legacy, sessioned path keep their existing
+answers: `400` for a missing `Mcp-Session-Id`, `404` for an unknown one.
+
+What a sessionless request cannot do, and the substitute:
+
+* **Server-to-client requests** (`ctx.elicit()`, `ctx.sample()`, `ctx.list_roots()`) have no
+  channel and raise their `...NotAvailable` error. Use `ctx.request_input()` /
+  `ctx.request_sample()`: a modern peer answers by retrying the call (multi round-trip),
+  with the signed `requestState` carrying the state.
+* **`requestState` across replicas.** The token is signed, not stored, so any replica can
+  resume a call, provided every replica signs with the same secret: set
+  `LAUREN_MCP_MRTR_SECRET` to one value everywhere, or pass `mrtr_codec=`. With
+  `stateless_http=True` and neither set, `for_root` logs a warning. A replica with a
+  different secret rejects the token with `-32602` (`data.field == "requestState"`).
+* **Resumable SSE** (`Last-Event-ID`) is gone from `2026-07-28`, and with it the `id:` field
+  on sessionless SSE frames. After a dropped stream a client re-issues the request, so make
+  tool calls idempotent or carry a client-chosen dedupe key. `event_store=` keeps working
+  for legacy sessions only, in one process (the in-memory store is not shared); it is
+  ignored with a warning when `stateless_http=True`.
+* **Cancellation** (`notifications/cancelled`) reaches a request only when it lands on the
+  replica that is running it. A cancel for a request in flight elsewhere is accepted (`202`)
+  and has no effect. Request ids are not scoped to a client, so two clients that both use
+  `id: 1` can cancel each other's call when they hit the same replica.
 
 ---
 

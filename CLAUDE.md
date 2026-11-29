@@ -279,6 +279,11 @@ Single `POST {path}/` endpoint.  Response is JSON or SSE depending on the client
 subsequent requests.  `StreamableSessionStore` maps session_id to `StreamableSession`.
 `GET {path}/` opens a push channel.  `DELETE {path}/` tears down the session.
 
+Sessionless requests (modern `2026-07-28` always; every request with
+`for_root(stateless_http=True)`) read, mint and require no session, keep no process-local
+state, and get `405` on `GET`/`DELETE`; `route_request()` in `_streamable.py` decides.  Legacy
+sessioned requests are unchanged.  `event_store` serves legacy sessions only.
+
 ### Protocol versions
 
 `LATEST = "2025-11-25"`, `SUPPORTED = {"2024-11-05", "2025-03-26", "2025-06-18",

@@ -52,6 +52,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A `2026-07-28` peer calling `initialize` now gets `-32601` on every transport; the method
+  was removed in that revision and answering it recreated the handshake it replaced. Legacy
+  peers are unaffected. A modern `GET`/`DELETE` to Streamable HTTP is `405` instead of `400`.
+- Conformance: `legacy/http-no-session-rejected` is now a spec-pinned `pass` (was `debt`).
+  The 2025-11-25 transport says a server that requires a session SHOULD answer a request
+  without one with `400`, which is what the default server does; the sessionless shape is the
+  opt-in `stateless_http`.
 - **Breaking:** `mcp_lifespan` is now a decorator factory like every other decorator.
   Bare `@mcp_lifespan` raises `TypeError`; write `@mcp_lifespan()`.
 - Every decorator (`mcp_server`, `mcp_tool`, `mcp_resource`, `mcp_prompt`,
@@ -64,6 +71,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Sessionless Streamable HTTP (PRD #9, first slice, refs #69). `McpServerModule.for_root(...,
+  stateless_http=True)` serves legacy-era clients with no session too: `initialize` mints no
+  `Mcp-Session-Id`, a stale one is ignored, `GET`/`DELETE` answer `405` with `Allow: POST`,
+  and any replica can answer any request. Modern (`2026-07-28`) requests were already
+  sessionless; they now also get `405` (not a session `400`) on `GET` and `DELETE`, and a
+  `Mcp-Protocol-Version` header that names an unserved revision or contradicts `_meta` is a
+  `400` (`-32602`, `error.data.supported`) on every sessionless request. `for_root` now takes
+  `event_store=` (README and `llms.txt` already listed it, but it never existed); `EventStore`
+  and `InMemoryEventStore` are exported. The pure `route_request()` decides sessionless vs
+  sessioned for POST, GET and DELETE. Legacy sessioned requests behave exactly as before.
+  Tests: two-process and in-process multi-replica suites (MRTR `requestState` resumed on a
+  different replica; no sessions, in-flight entries or cancellations left behind).
+- Conformance: 10 more local scenarios (7 modern, 3 legacy on a second `stateless_http`
+  fixture server; new `kind = "http"` and `target = "stateless"`). Baseline 46 scenarios,
+  46 pass, 0 debt.
 - Multi round-trip requests for `tools/call` (PRD #4, part of #61, #64). A tool can ask for
   user input without a session or an open channel: on a `2026-07-28` peer
   `ctx.request_input(key=, message=, schema=, data=)` (and `ctx.request_sample(...)`) makes

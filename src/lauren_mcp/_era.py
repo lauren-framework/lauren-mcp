@@ -17,7 +17,9 @@ from lauren_mcp._mcp_version import MODERN_REVISIONS, SUPPORTED
 META_REVISION_KEY = "io.modelcontextprotocol/protocolVersion"
 
 #: Methods removed from the modern era; a modern peer gets ``-32601`` for them.
-MODERN_REMOVED_METHODS = frozenset({"ping", "logging/setLevel"})
+#: ``initialize`` is among them: the handshake is replaced by per-request ``_meta``
+#: and ``server/discover``, so answering it would recreate the session it removed.
+MODERN_REMOVED_METHODS = frozenset({"ping", "logging/setLevel", "initialize"})
 
 
 class ProtocolEra(StrEnum):

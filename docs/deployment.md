@@ -123,6 +123,36 @@ shared or requests must be routed consistently to the owning replica. Do not ass
 an in-memory session store is cluster-safe. Configure graceful termination so the
 process has time to stop accepting new work and close active sessions.
 
+### Scaling out without sticky sessions
+
+Streamable HTTP can run with no session at all, so any replica answers any request and a
+rollout or autoscale event cannot orphan a client:
+
+```python
+from lauren import LaurenFactory, module
+from lauren_mcp import McpServerModule
+
+@module(imports=[McpServerModule.for_root(MyServer, transport="streamable", stateless_http=True)])
+class AppModule: ...
+
+app = LaurenFactory.create(AppModule)
+```
+
+* **Modern (`2026-07-28`) clients** are sessionless already, with or without
+  `stateless_http`. **Legacy clients** get no session only with `stateless_http=True`
+  (their `initialize` still answers, but mints no `Mcp-Session-Id`). Without it, each legacy
+  client needs a replica that holds its session, and an unknown session id is `404`, which
+  tells the client to re-initialize.
+* Give **every replica the same `LAUREN_MCP_MRTR_SECRET`**. The multi round-trip
+  `requestState` is signed with it, and a retry that lands on a replica with another secret
+  is rejected with `-32602`. Without the variable each process invents its own secret.
+* `GET` and `DELETE` answer `405`; server-to-client sampling and elicitation are
+  unavailable (use `ctx.request_input()`); SSE resume (`Last-Event-ID`) does not exist;
+  a cancellation only reaches a request on the replica that runs it. Details in the
+  [server reference](reference/server.md#sessionless-streamable-http).
+* Keep `transport_security` on (the default): with no session tying a request to an earlier
+  handshake, the `Host`/`Origin` check is the only gate on browser-originated requests.
+
 ## Serverless and edge platforms
 
 Serverless support depends on the platform's Python runtime, ASGI adapter, WebSocket

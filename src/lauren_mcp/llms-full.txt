@@ -245,6 +245,10 @@ transport handlers into the application.
 - `ping_interval` (`float`, default `30.0`): WebSocket keepalive ping interval in
   seconds.
 - `session_timeout` (`float`, default `300.0`): Idle SSE session timeout in seconds.
+- `stateless_http` (`bool`, default `False`): serve legacy-era Streamable HTTP clients
+  with no session either (needs `transport="streamable"` or `"all"`).
+- `event_store` (`EventStore | None`, default `None`): replay missed events on the legacy
+  Streamable HTTP GET channel; legacy sessions only.
 
 **Route mounting**
 
@@ -266,6 +270,42 @@ app.include(McpServerModule.for_root())                          # both transpor
 app.include(McpServerModule.for_root(transports=["ws"]))        # WebSocket only
 app.include(McpServerModule.for_root(transports=["sse"]))       # SSE only
 ```
+
+### Sessionless Streamable HTTP
+
+A request is **sessionless** when no `Mcp-Session-Id` is read, minted or required and no
+process-local state is kept: any replica can answer any request. Two cases:
+
+- every modern-era (`2026-07-28`) request, always, with no configuration;
+- every request, legacy era included, when `for_root(..., stateless_http=True)`.
+
+Sessionless requests: `initialize` mints nothing (legacy, `stateless_http` only) and does not
+exist for a modern peer (`-32601`); a stale `Mcp-Session-Id` is ignored; `GET` and `DELETE` answer
+`405` with `Allow: POST` (a modern `GET` body names `subscriptions/listen`, which this server does
+not implement yet); the `Mcp-Protocol-Version` header, when sent, must name a served revision and
+agree with `_meta` or the request is `400` (exempt: `initialize`, `server/discover`); server-to-client
+requests (sampling, elicitation, roots) are unavailable, ask with `ctx.request_input()` instead.
+Legacy sessioned behaviour is unchanged. Cancellation (`notifications/cancelled`) only reaches a
+request running in the same process. SSE resumability (`Last-Event-ID`) does not exist for
+sessionless traffic (removed in `2026-07-28`): make tool calls idempotent or carry a client
+dedupe key. Set `LAUREN_MCP_MRTR_SECRET` (or pass `mrtr_codec`) to the same value on every
+replica so a `requestState` verifies on any of them.
+
+### EventStore / InMemoryEventStore
+
+```python
+class EventStore(ABC):
+    async def store_event(self, session_id: str, event_id: str, data: str) -> None: ...
+    async def replay_events_after(self, session_id: str, last_event_id: str | None,
+                                  send: Callable[[str, str], Awaitable[None]]) -> None: ...
+class InMemoryEventStore(EventStore):
+    def __init__(self, *, max_events: int = 1000) -> None: ...
+    def evict_session(self, session_id: str) -> None: ...
+```
+
+Replay of missed SSE events on the legacy Streamable HTTP GET channel (`Last-Event-ID`).
+Keyed by session and held in one process: it serves legacy sessions only, never sessionless
+traffic. Pass it as `McpServerModule.for_root(..., event_store=InMemoryEventStore())`.
 
 ---
 

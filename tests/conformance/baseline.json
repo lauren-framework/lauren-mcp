@@ -7,8 +7,8 @@
  },
  "date": "2026-11-29",
  "era": {
-  "legacy": 15,
-  "modern": 21
+  "legacy": 18,
+  "modern": 28
  },
  "gate": {
   "policy": "legacy is frozen; modern may only grow",
@@ -21,7 +21,7 @@
  "scenarios": {
   "legacy/cancel-request": "pass",
   "legacy/http-initialize-2025-06-18": "pass",
-  "legacy/http-no-session-rejected": "debt",
+  "legacy/http-no-session-rejected": "pass",
   "legacy/http-session-header": "pass",
   "legacy/initialize-echo-2024-11-05": "pass",
   "legacy/initialize-echo-2025-03-26": "pass",
@@ -30,12 +30,22 @@
   "legacy/initialize-unknown-version": "pass",
   "legacy/prompts-get": "pass",
   "legacy/resources-read": "pass",
+  "legacy/stateless-http-call-without-session": "pass",
+  "legacy/stateless-http-get-405": "pass",
+  "legacy/stateless-http-initialize-mints-no-session": "pass",
   "legacy/tools-call-echo": "pass",
   "legacy/tools-call-no-input-required": "pass",
   "legacy/tools-list-no-envelope": "pass",
   "legacy/tools-list-shape": "pass",
   "modern/discover-http": "pass",
   "modern/discover-stdio": "pass",
+  "modern/http-delete-405": "pass",
+  "modern/http-get-channel-405": "pass",
+  "modern/http-protocol-header-mismatch-400": "pass",
+  "modern/http-protocol-header-unsupported-400": "pass",
+  "modern/http-tools-list-no-session": "pass",
+  "modern/initialize-removed-http": "pass",
+  "modern/initialize-removed-stdio": "pass",
   "modern/malformed-envelope-invalid-params": "pass",
   "modern/malformed-envelope-invalid-params-http": "pass",
   "modern/mrtr-forged-state-http": "pass",
@@ -59,10 +69,10 @@
  "schema": 1,
  "server_side": {
   "local": {
-   "debt": 1,
+   "debt": 0,
    "fail": 0,
-   "pass": 35,
-   "total": 36
+   "pass": 46,
+   "total": 46
   },
   "official": {
    "pass": 24,
