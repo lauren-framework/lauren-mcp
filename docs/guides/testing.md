@@ -175,7 +175,7 @@ async def test_progress_and_log():
 
 ---
 
-## 5. Testing lifespan (`@mcp_lifespan`)
+## 5. Testing lifespan (`@mcp_lifespan()`)
 
 The lifespan generator runs inside `_McpHandlerRegistrar._register_handlers()`.
 You can test it without the full DI stack using the `build_wired_dispatcher`
@@ -207,7 +207,7 @@ async def build_wired_dispatcher(server_cls, **kwargs):
 
 @mcp_server("/mcp")
 class DbServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         connection = {"url": "sqlite:///:memory:"}
         try:

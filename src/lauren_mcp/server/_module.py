@@ -212,6 +212,10 @@ class McpServerModule:
                 f"{server_cls!r} is not an MCP server class. "
                 "Decorate it with @mcp_server before passing to McpServerModule.for_root()."
             )
+        # ``@mcp_server`` only attaches metadata; DI registration happens here.
+        from ._decorators import ensure_injectable  # noqa: PLC0415
+
+        ensure_injectable(server_cls)
         effective_transport = transport or server_meta.transport
         if effective_transport not in _TRANSPORTS:
             raise ValueError(
@@ -285,7 +289,7 @@ class McpServerModule:
             if ls_meta is not None:
                 if lifespan_meta is not None:
                     raise TypeError(
-                        f"{server_cls.__name__} declares more than one @mcp_lifespan "
+                        f"{server_cls.__name__} declares more than one @mcp_lifespan() "
                         "method; merge them into a single generator."
                     )
                 lifespan_meta = ls_meta
@@ -452,7 +456,7 @@ class McpServerModule:
                         ctx = {}
                     if not isinstance(ctx, dict):
                         raise TypeError(
-                            "@mcp_lifespan generator must yield a dict (or None), "
+                            "@mcp_lifespan() generator must yield a dict (or None), "
                             f"got {type(ctx).__name__}"
                         )
                     self._lifespan_gen = gen

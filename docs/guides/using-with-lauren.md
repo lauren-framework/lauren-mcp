@@ -116,9 +116,9 @@ McpServerModule.for_root(MyServer, transport="all")
 
 ---
 
-## 3. Managing resources with @mcp_lifespan
+## 3. Managing resources with @mcp_lifespan()
 
-`@mcp_lifespan` is the preferred way to set up resources that need to exist
+`@mcp_lifespan()` is the preferred way to set up resources that need to exist
 for the lifetime of the server (database connections, HTTP client sessions,
 caches, etc.).  The async generator runs once at startup; the dict it yields
 becomes `McpToolContext.lifespan_context` for every tool call.  Cleanup code
@@ -137,7 +137,7 @@ DATABASE_URL = "postgresql://user:pass@localhost/shop"
 @mcp_server("/mcp")
 class CatalogueServer:
 
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         # Connect once at startup; the pool is shared across all tool calls.
         pool = await asyncpg.create_pool(DATABASE_URL)
@@ -179,9 +179,9 @@ class AppModule:
 app = LaurenFactory.create(AppModule)
 ```
 
-> **Important**: `@mcp_lifespan` must be an async generator (a coroutine containing
+> **Important**: `@mcp_lifespan()` must be an async generator (a coroutine containing
 > exactly one `yield`).  The framework raises `TypeError` if the method is a plain
-> coroutine.  Each server class may have at most one `@mcp_lifespan` method.
+> coroutine.  Each server class may have at most one `@mcp_lifespan()` method.
 
 ---
 
@@ -209,7 +209,7 @@ async def process(self, payload: str, ctx: McpToolContext) -> str:
     # Metadata set by guards / interceptors via @set_metadata
     tenant_id = ctx.get_metadata("tenant_id")   # or ctx.metadata["tenant_id"]
 
-    # Shared resources from @mcp_lifespan
+    # Shared resources from @mcp_lifespan()
     db = ctx.lifespan_context.get("db")
 
     return payload.upper()
@@ -828,7 +828,7 @@ class ItemMcpServer:
     def __init__(self, store: ItemStore) -> None:
         self._store = store
 
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         # Example: open a read-only analytics connection at startup.
         pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=3)

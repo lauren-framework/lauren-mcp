@@ -399,5 +399,5 @@ Available MCP tools:
 ## Next steps
 
 - **[Multiple servers](multiple-servers.md)** — `mounts=`, `proxies=`, OpenAPI import
-- **[Using with Lauren](using-with-lauren.md)** — `@mcp_lifespan`, `McpToolContext`, progress from the server side
+- **[Using with Lauren](using-with-lauren.md)** — `@mcp_lifespan()`, `McpToolContext`, progress from the server side
 - **[Error handling](error-handling.md)** — `McpCallError`, retry patterns

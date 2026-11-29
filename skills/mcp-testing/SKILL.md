@@ -13,7 +13,7 @@ Use this skill when you need to:
 - Write E2E tests for an MCP server using a real subprocess
 - Write integration tests using Lauren's `WsTestClient` or `TestClient` (Streamable HTTP)
 - Test `McpToolContext` injection, progress notifications, or resource subscriptions
-- Test `@mcp_lifespan` startup/shutdown behavior
+- Test `@mcp_lifespan()` startup/shutdown behavior
 - Write unit tests with mock `McpClientProtocol`
 
 ## Pattern 1: Subprocess E2E (no Lauren app)
@@ -248,7 +248,7 @@ async def test_tool_with_context():
         CURRENT_BINDING.reset(token)
 ```
 
-## Pattern 5: Testing `@mcp_lifespan`
+## Pattern 5: Testing `@mcp_lifespan()`
 
 The lifespan hook fires during `_McpHandlerRegistrar._register_handlers()`
 (the `@post_construct`). To test it, trigger `@post_construct` via
@@ -264,7 +264,7 @@ stopped = []
 
 @mcp_server("/mcp")
 class LifespanServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         started.append(True)
         try:

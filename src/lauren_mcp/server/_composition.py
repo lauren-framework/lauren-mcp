@@ -63,6 +63,9 @@ def make_mount_binder(mounted_cls: type, prefix: str) -> type:
             f"{mounted_cls!r} is not an MCP server class; decorate it with "
             "@mcp_server before mounting."
         )
+    from ._decorators import ensure_injectable  # noqa: PLC0415
+
+    ensure_injectable(mounted_cls)
 
     @injectable(scope=Scope.SINGLETON)
     class _MountBinder:

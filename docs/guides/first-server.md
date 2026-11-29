@@ -174,7 +174,7 @@ class BookServer:
 
 ## 6. Add a lifespan hook
 
-Use `@mcp_lifespan` to run setup and teardown logic around the server's
+Use `@mcp_lifespan()` to run setup and teardown logic around the server's
 lifetime.  The dict yielded by the generator is available to every tool as
 `ctx.lifespan_context`:
 
@@ -183,7 +183,7 @@ from lauren_mcp import mcp_lifespan
 
 @mcp_server("/mcp")
 class BookServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         # Runs once at server startup
         db = await connect_database()
@@ -401,6 +401,6 @@ async def test_via_ws():
 ## Next steps
 
 - **[Your First MCP Client](first-client.md)** — connect to any server
-- **[Decorators in depth](decorators.md)** — all options for `@mcp_tool`, `@mcp_resource`, `@mcp_prompt`, and `@mcp_lifespan`
+- **[Decorators in depth](decorators.md)** — all options for `@mcp_tool`, `@mcp_resource`, `@mcp_prompt`, and `@mcp_lifespan()`
 - **[Testing your server](testing.md)** — unit and integration test patterns
 - **[MCP Server guide](mcp-server.md)** — full API reference for the server decorators

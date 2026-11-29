@@ -13,7 +13,7 @@ from lauren_mcp import ToolAnnotations, McpToolContext
 
 @mcp_server("/mcp")
 class SearchServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = await connect_db()
         try:
@@ -68,7 +68,7 @@ await client.close()
 - `@mcp_tool(...)` — exposes a method as a callable tool with full JSON Schema generation
 - `@mcp_resource(uri_template)` — exposes a method as a readable MCP resource
 - `@mcp_prompt(name)` — exposes a method as an MCP prompt template
-- `@mcp_lifespan` — async generator hook for startup/shutdown lifecycle
+- `@mcp_lifespan()` — async generator hook for startup/shutdown lifecycle
 - `McpServerModule.for_root(cls)` — builds a Lauren `@module` that mounts the transport controllers
 
 #### Transports

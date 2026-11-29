@@ -92,7 +92,7 @@ src/lauren_mcp/
   _mcp_version.py          Protocol version constants (LATEST, STABLE, SUPPORTED)
 
   server/                  Server-side decorator API
-    _decorators.py         @mcp_server, @mcp_tool, @mcp_resource, @mcp_prompt, @mcp_lifespan
+    _decorators.py         @mcp_server, @mcp_tool, @mcp_resource, @mcp_prompt, @mcp_lifespan()
     _meta.py               McpServerMeta, McpToolMeta, McpResourceMeta, McpPromptMeta, McpLifespanMeta
     _handlers.py           Handler factories (make_tools_list_handler etc.)
     _module.py             McpServerModule.for_root() + _McpHandlerRegistrar

@@ -84,8 +84,9 @@ def mcp_server(path: str, *, transport: str = "ws") -> Callable[[type], type]:
 | `path` | `str` | required | URL prefix — WebSocket mounts at `{path}/ws`, HTTP endpoints at `{path}` |
 | `transport` | `str` | `"ws"` | `"ws"`, `"sse"`, `"streamable"`, `"both"`, or `"all"` |
 
-`@mcp_server` also applies `@injectable(scope=Scope.SINGLETON)` so the constructor
-can declare dependencies that Lauren resolves automatically.
+`@mcp_server` only attaches metadata. `McpServerModule.for_root()` (and mounting)
+applies `@injectable(scope=Scope.SINGLETON)`, so the constructor can declare
+dependencies that Lauren resolves automatically.
 
 ### `McpServerModule.for_root()`
 
@@ -380,7 +381,7 @@ ctx.session_id         # str | None — mcp-session-id for SSE/Streamable; None 
 ctx.metadata        # dict[str, Any] — values from @set_metadata on the @mcp_server class
 ctx.state           # dict[str, Any] — mutable scratch space for this call
 ctx.extras          # dict[str, Any] — extension bag; lauren-ai stores AgentContext here
-ctx.lifespan_context  # dict[str, Any] — dict yielded by @mcp_lifespan
+ctx.lifespan_context  # dict[str, Any] — dict yielded by @mcp_lifespan()
 
 ctx.get_metadata(key, default=None)  # convenience wrapper around ctx.metadata.get(...)
 ```
@@ -504,7 +505,7 @@ capability or the transport cannot deliver server-to-client requests.
 
 ---
 
-## `@mcp_lifespan`
+## `@mcp_lifespan()`
 
 Runs once at server startup; the `dict` yielded becomes `ctx.lifespan_context` in every
 tool call.  Code after the `yield` (typically in a `finally` block) runs at server
@@ -516,7 +517,7 @@ from lauren_mcp import McpToolContext
 
 @mcp_server("/mcp")
 class MyServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         """Initialise shared resources."""
         db = await connect_db()
@@ -537,7 +538,7 @@ class MyServer:
 Rules:
 - The decorated method must be an `async def` with a single `yield` (`async def` with
   `yield` makes it an async generator function).
-- Only one `@mcp_lifespan` method is allowed per class; a second raises `TypeError`.
+- Only one `@mcp_lifespan()` method is allowed per class; a second raises `TypeError`.
 - The yielded value must be a `dict` (or `None`, which becomes `{}`).
 
 ---

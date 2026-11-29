@@ -734,6 +734,43 @@ def _auto_output_schema(
 
 
 # ---------------------------------------------------------------------------
+# Decorator convention helpers (see "Decorator convention" in CLAUDE.md)
+# ---------------------------------------------------------------------------
+
+
+def _reject_bare_use(decorator_name: str, first_arg: Any, correct_form: str) -> None:
+    """Raise ``TypeError`` when a decorator factory was used without a call.
+
+    ``@mcp_tool`` (no parentheses) passes the decorated function or class to the
+    factory as its first positional argument.  Every factory in this module
+    calls this with that argument so the mistake fails loudly at decoration
+    time, naming the correct form, instead of being misread as configuration.
+    """
+    if isinstance(first_arg, type) or callable(first_arg):
+        target = getattr(first_arg, "__qualname__", repr(first_arg))
+        raise TypeError(
+            f"@{decorator_name} must be called: write {correct_form}, not "
+            f"@{decorator_name} (it received {target!r} as its first argument). "
+            "Every lauren-mcp decorator is a factory; use @"
+            f"{decorator_name}() even when all arguments are default."
+        )
+
+
+def ensure_injectable(cls: type) -> type:
+    """Mark *cls* as a singleton DI provider unless it already carries injectable metadata.
+
+    Called at ``McpServerModule.for_root()`` / mount time, not by ``@mcp_server``,
+    so the decorator itself only attaches :class:`McpServerMeta`.
+    """
+    from lauren import Scope, injectable
+    from lauren.decorators import INJECTABLE_META  # type: ignore[attr-defined]
+
+    if INJECTABLE_META not in cls.__dict__:
+        injectable(scope=Scope.SINGLETON)(cls)
+    return cls
+
+
+# ---------------------------------------------------------------------------
 # Decorators
 # ---------------------------------------------------------------------------
 
@@ -741,19 +778,18 @@ def _auto_output_schema(
 def mcp_server(path: str, *, transport: str = "ws") -> Callable[[type], type]:
     """Class decorator that marks a class as an MCP server.
 
-    Applies ``@injectable(scope=Scope.SINGLETON)`` from Lauren so the class
-    participates in DI, and attaches :class:`McpServerMeta` as an attribute.
+    Attaches :class:`McpServerMeta` as an attribute and returns the class
+    unchanged.  DI registration (``@injectable``) is applied later, by
+    ``McpServerModule.for_root()``.
 
     Args:
         path: The mount path for the MCP server endpoint (e.g. ``"/mcp"``).
         transport: One of ``"ws"``, ``"sse"``, ``"streamable"``, ``"both"``,
             or ``"all"``.
     """
+    _reject_bare_use("mcp_server", path, '@mcp_server("/mcp")')
 
     def decorator(cls: type) -> type:
-        from lauren import Scope, injectable
-
-        injectable(scope=Scope.SINGLETON)(cls)
         setattr(cls, MCP_SERVER_META, McpServerMeta(path=path, transport=transport))
         return cls
 
@@ -761,7 +797,7 @@ def mcp_server(path: str, *, transport: str = "ws") -> Callable[[type], type]:
 
 
 def mcp_tool(
-    *,
+    *_bare: Any,
     name: str | None = None,
     description: str | None = None,
     title: str | None = None,
@@ -795,6 +831,9 @@ def mcp_tool(
         strict: When ``True`` (default), validates the tool name against the
             MCP specification (SEP-986).  Set ``False`` to allow legacy names.
     """
+    _reject_bare_use("mcp_tool", _bare[0] if _bare else None, "@mcp_tool()")
+    if _bare:
+        raise TypeError("@mcp_tool() takes keyword arguments only, e.g. @mcp_tool(name='x')")
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
         if annotations is not None and not isinstance(annotations, ToolAnnotations):
@@ -911,6 +950,7 @@ def mcp_resource(
         annotations: Audience and priority hints (:class:`ResourceAnnotations`)
             transmitted to clients.
     """
+    _reject_bare_use("mcp_resource", uri_template, '@mcp_resource("res://{id}")')
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
         from ._uri import compile_uri_template
@@ -1016,6 +1056,7 @@ def mcp_prompt(
         description: Human-readable description (defaults to docstring).
         title: Human-readable display name shown in client UIs.
     """
+    _reject_bare_use("mcp_prompt", name, "@mcp_prompt()")
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
         resolved_name = name if name is not None else fn.__name__
@@ -1055,7 +1096,7 @@ def mcp_prompt(
     return decorator
 
 
-def mcp_lifespan(fn: Callable[..., Any]) -> Callable[..., Any]:
+def mcp_lifespan(*_bare: Any) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Method decorator marking an async generator as the server's lifespan hook.
 
     The generator runs once at server startup; the dict it yields becomes
@@ -1064,7 +1105,7 @@ def mcp_lifespan(fn: Callable[..., Any]) -> Callable[..., Any]:
 
         @mcp_server("/api")
         class MyServer:
-            @mcp_lifespan
+            @mcp_lifespan()
             async def lifespan(self):
                 session = make_session()
                 try:
@@ -1072,17 +1113,24 @@ def mcp_lifespan(fn: Callable[..., Any]) -> Callable[..., Any]:
                 finally:
                     await session.close()
     """
-    if not inspect.isasyncgenfunction(fn):
-        raise TypeError(
-            "@mcp_lifespan requires an async generator method (async def with a single yield)"
-        )
-    setattr(fn, MCP_LIFESPAN_META, McpLifespanMeta(method_name=fn.__name__))
-    return fn
+    _reject_bare_use("mcp_lifespan", _bare[0] if _bare else None, "@mcp_lifespan()")
+    if _bare:
+        raise TypeError("@mcp_lifespan() takes no arguments")
+
+    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+        if not inspect.isasyncgenfunction(fn):
+            raise TypeError(
+                "@mcp_lifespan() requires an async generator method (async def with a single yield)"
+            )
+        setattr(fn, MCP_LIFESPAN_META, McpLifespanMeta(method_name=fn.__name__))
+        return fn
+
+    return decorator
 
 
 def mcp_completion(
     target: str,
-    argument: str,
+    argument: str | None = None,
     *,
     ref_type: str = "ref/prompt",
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -1117,12 +1165,18 @@ def mcp_completion(
             async def complete_greet_name(self, partial: str) -> list[str]:
                 return [n for n in self.ALL_NAMES if n.lower().startswith(partial.lower())]
     """
+    _reject_bare_use("mcp_completion", target, '@mcp_completion("prompt", "arg")')
+    if argument is None:
+        raise TypeError(
+            '@mcp_completion requires both target and argument: @mcp_completion("prompt", "arg")'
+        )
+    arg_name: str = argument
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
         meta = McpCompletionMeta(
             ref_type=ref_type,
             target_name=target,
-            argument_name=argument,
+            argument_name=arg_name,
             method_name=fn.__name__,
         )
         setattr(fn, MCP_COMPLETION_META, meta)

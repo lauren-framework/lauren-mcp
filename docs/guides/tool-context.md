@@ -99,7 +99,7 @@ the type annotation alone triggers injection.
 | `metadata` | `dict[str, Any]` | MCP `_meta` dict from the `tools/call` request, if any |
 | `state` | `dict[str, Any]` | MCP request-level state bag (populated by some clients) |
 | `extras` | `dict[str, Any]` | Any additional fields from the `tools/call` params |
-| `lifespan_context` | `dict[str, Any]` | Values yielded by the `@mcp_lifespan` generator |
+| `lifespan_context` | `dict[str, Any]` | Values yielded by the `@mcp_lifespan()` generator |
 
 ```python
 @mcp_tool()
@@ -108,7 +108,7 @@ async def authenticated_action(self, resource: str, ctx: McpToolContext) -> str:
     if not token.startswith("Bearer "):
         raise PermissionError("Missing bearer token")
 
-    db = ctx.lifespan_context["db"]          # set up in @mcp_lifespan
+    db = ctx.lifespan_context["db"]          # set up in @mcp_lifespan()
     return await db.fetch(resource)
 ```
 
@@ -585,7 +585,7 @@ async def process_file(self, path: str, ctx: McpToolContext) -> str:
 
 ## Lifespan context
 
-`ctx.lifespan_context` is the dictionary yielded by the `@mcp_lifespan` async
+`ctx.lifespan_context` is the dictionary yielded by the `@mcp_lifespan()` async
 generator. It is populated once at server startup and shared across all tool calls.
 Use it to share expensive resources like database connections, HTTP sessions, or
 ML models.
@@ -613,7 +613,7 @@ class MlServer:
 ```
 
 !!! note "Availability"
-    `ctx.lifespan_context` is an empty dict `{}` if no `@mcp_lifespan` method is
+    `ctx.lifespan_context` is an empty dict `{}` if no `@mcp_lifespan()` method is
     defined on the server class.
 
 ---

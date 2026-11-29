@@ -40,7 +40,7 @@ be picked up quickly without any existing framework.
 | Server composition / mount | ✅ `mounts=` | ✅ `mount()` |
 | Remote server proxy | ✅ `proxies=` | ✅ `create_proxy()` |
 | OpenAPI import | ✅ `build_openapi_server_class()` | ✅ `from_openapi()` |
-| Lifespan hooks | ✅ `@mcp_lifespan` | ✅ `@lifespan` |
+| Lifespan hooks | ✅ `@mcp_lifespan()` | ✅ `@lifespan` |
 | Dynamic catalog notifications | ✅ `listChanged: True` | ✅ |
 | Client notification handlers | ✅ `on_progress` / `on_log` / `on_list_changed` | ✅ |
 | Client roots support | ✅ `roots=[Root(...)]` | ✅ |
