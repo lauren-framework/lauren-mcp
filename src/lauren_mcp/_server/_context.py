@@ -13,6 +13,15 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from lauren_mcp._server._binding import ClientRpc, SendNotification
+from lauren_mcp._server._dispatcher import McpInvalidParamsError
+from lauren_mcp._server._mrtr import (
+    ELICITATION_METHOD,
+    SAMPLING_METHOD,
+    InputRequest,
+    McpInputDeclined,
+    McpInputRequired,
+    MrtrCall,
+)
 from lauren_mcp._types import (
     ClientCapabilities,
     CreateMessageParams,
@@ -331,6 +340,8 @@ class McpToolContext:
     _client_rpc: ClientRpc | None = None
     _client_capabilities: ClientCapabilities | None = None
     _log_level_state: LogLevelState | None = None
+    # Multi round-trip (``input_required``) plumbing; set by the tools/call handler.
+    _mrtr: MrtrCall | None = field(default=None, repr=False)
 
     # ---------- cancellation ----------
     # Private — set by the dispatcher when notifications/cancelled arrives.
@@ -739,6 +750,166 @@ class McpToolContext:
             if checked is False:
                 raise ValueError("Elicitation response rejected by application validator")
         return result
+
+    # ------------------------------------------------------------------
+    # Multi round-trip requests (``input_required``)
+    # ------------------------------------------------------------------
+
+    @property
+    def resume_data(self) -> dict[str, Any]:
+        """The ``data=`` passed to :meth:`request_input` on an earlier round trip.
+
+        Empty on the first run of a call and for legacy peers.  It travels inside
+        the signed ``requestState``: integrity-protected, not confidential.
+        """
+        return dict(self._mrtr.data) if self._mrtr is not None else {}
+
+    def _mrtr_modern(self, capability: str) -> MrtrCall | None:
+        """The MRTR call state when this call must ask by returning ``input_required``.
+
+        ``None`` means the legacy path.  A modern peer that did not declare
+        *capability* in its ``_meta`` envelope gets the same ``...NotAvailable``
+        error as a legacy peer: a server MUST NOT send an input request the client
+        did not declare support for.
+        """
+        call = self._mrtr
+        if call is None or not call.modern:
+            return None
+        caps = self.client_capabilities
+        if caps is None or getattr(caps, capability, None) is None:
+            error = (
+                McpElicitationNotAvailable
+                if capability == "elicitation"
+                else McpSamplingNotAvailable
+            )
+            raise error(f"The connected client did not advertise the '{capability}' capability")
+        return call
+
+    async def request_input(
+        self,
+        *,
+        key: str,
+        message: str,
+        schema: dict[str, Any],
+        data: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Ask the user for form input; one call site for both protocol eras.
+
+        *key* identifies the question within this tool call (it must be unique and
+        stable: it is how the answer is found again).  *schema* is the flat
+        ``requestedSchema`` of an ``elicitation/create`` form.  Returns the accepted
+        ``content`` dict.  Raises :class:`McpInputDeclined` when the user declines or
+        cancels.
+
+        **Modern peers (``2026-07-28``).**  The first time, this raises
+        :class:`McpInputRequired` and the call returns ``resultType: "input_required"``
+        with a signed ``requestState``; no request is sent to the client.  The client
+        retries the call with the answer and the tool is **re-entered from the top**,
+        so code before this call runs again: keep it idempotent, and use *data* (small,
+        JSON, travels in the signed state, readable as :attr:`resume_data`) for what
+        must survive the round trip.  On the retry this returns the answer.
+
+        **Legacy peers.**  Falls back to the nested ``elicitation/create`` request, as
+        :meth:`elicit` does, and returns when the user answers.
+        """
+        call = self._mrtr_modern("elicitation")
+        if call is not None:
+            answer = call.answers.get(key)
+            if answer is None:
+                raise McpInputRequired(
+                    InputRequest(
+                        key=key,
+                        method=ELICITATION_METHOD,
+                        params={"mode": "form", "message": message, "requestedSchema": schema},
+                    ),
+                    data,
+                )
+            return self._accepted_content(key, answer, schema)
+        if self._client_rpc is None:
+            raise McpElicitationNotAvailable(
+                "This transport cannot deliver server-to-client requests"
+            )
+        caps = self._client_capabilities
+        if caps is None or caps.elicitation is None:
+            raise McpElicitationNotAvailable(
+                "The connected client did not advertise the 'elicitation' capability"
+            )
+        raw = await self._client_rpc(
+            ELICITATION_METHOD,
+            ElicitParams(message=message, requested_schema=schema).to_dict(),
+        )
+        return self._accepted_content(key, raw if isinstance(raw, dict) else {}, schema)
+
+    async def request_sample(
+        self,
+        *,
+        key: str,
+        messages: str | list[Any],
+        max_tokens: int = 1024,
+        system_prompt: str | None = None,
+        temperature: float | None = None,
+        stop_sequences: list[str] | None = None,
+        model_preferences: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+    ) -> CreateMessageResult:
+        """Ask the client's LLM for a completion; one call site for both eras.
+
+        The sampling twin of :meth:`request_input` (same re-entry rules).  Modern
+        peers answer on a retry; legacy peers get a nested ``sampling/createMessage``
+        via :meth:`sample`.  Tool-enabled sampling is not available through this
+        method: use :meth:`sample` on legacy peers.
+        """
+        call = self._mrtr_modern("sampling")
+        if call is None:
+            return await self.sample(  # type: ignore[no-any-return]
+                messages,
+                max_tokens=max_tokens,
+                system_prompt=system_prompt,
+                temperature=temperature,
+                stop_sequences=stop_sequences,
+                model_preferences=model_preferences,
+            )
+        answer = call.answers.get(key)
+        if answer is None:
+            if isinstance(messages, str):
+                messages = [SamplingMessage(role="user", content=TextContent(text=messages))]
+            params = CreateMessageParams(
+                messages=messages,
+                maxTokens=max_tokens,
+                systemPrompt=system_prompt,
+                temperature=temperature,
+                stopSequences=stop_sequences or [],
+                modelPreferences=model_preferences,
+            ).to_dict()
+            raise McpInputRequired(InputRequest(key, SAMPLING_METHOD, params), data)
+        if "role" not in answer or "content" not in answer:
+            raise McpInvalidParamsError(
+                "inputResponses", f"inputResponses[{key!r}] is not a sampling result"
+            )
+        return CreateMessageResult.from_dict(answer)
+
+    @staticmethod
+    def _accepted_content(
+        key: str, answer: dict[str, Any], schema: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Content of an accepted elicitation answer, checked against *schema*."""
+        action = answer.get("action")
+        if action != "accept":
+            raise McpInputDeclined(key, str(action))
+        content = answer.get("content")
+        if not isinstance(content, dict):
+            raise McpInvalidParamsError(
+                "inputResponses", f"inputResponses[{key!r}] is missing its content"
+            )
+        from jsonschema import ValidationError, validate  # noqa: PLC0415
+
+        try:
+            validate(instance=content, schema=schema)
+        except ValidationError:
+            raise McpInvalidParamsError(
+                "inputResponses", f"inputResponses[{key!r}] does not satisfy the requested schema"
+            ) from None
+        return dict(content)
 
     async def elicit_url(
         self,

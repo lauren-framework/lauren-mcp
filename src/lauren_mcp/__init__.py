@@ -5,7 +5,7 @@ from __future__ import annotations
 from importlib.metadata import PackageNotFoundError, version
 
 from ._bridge import McpServerConfig, McpToolBridge
-from ._client._factory import McpServer
+from ._client._factory import McpMrtrRoundLimit, McpServer, call_tool_with_mrtr
 from ._client._protocol import McpClientProtocol
 from ._client._stdio import McpCallError
 from ._mcp_version import LATEST, STABLE, SUPPORTED
@@ -13,6 +13,7 @@ from ._server._context import LogLevel, McpToolContext
 from ._server._dispatcher import McpForbiddenError
 from ._server._envelope import CachePolicy
 from ._server._exec_context import McpExecutionContext
+from ._server._mrtr import McpInputDeclined, McpInputRequired, MrtrStateCodec
 from ._server._transport_security import McpTransportSecurityGuard, TransportSecuritySettings
 from ._types import (
     AnyContent,
@@ -89,6 +90,11 @@ from .server._handlers import McpCallHandler
 
 __all__ = [
     "CachePolicy",
+    "McpInputRequired",
+    "McpInputDeclined",
+    "MrtrStateCodec",
+    "McpMrtrRoundLimit",
+    "call_tool_with_mrtr",
     "mcp_server",
     "mcp_tool",
     "mcp_resource",
