@@ -38,11 +38,21 @@ def cancel_request_id(params: Any) -> str | int | None:
     return request_id
 
 
-def handle_cancel(dispatcher: McpDispatcher, method: str, params: Any) -> bool:
+def handle_cancel(
+    dispatcher: McpDispatcher,
+    method: str,
+    params: Any,
+    *,
+    connection: str | None = None,
+) -> bool:
     """Apply a cancellation notification.
 
     Never writes to the wire: a notification has no response, and the
     cancelled request's own response is suppressed by the transport.
+    *connection* is the connection the notification arrived on
+    (``TransportBinding.subscription_key``); only a request in flight on that same
+    connection is eligible, because request ids are chosen by the peer.
+
     Returns ``True`` if an in-flight request was cancelled.
     """
     if method == LEGACY_CANCEL_METHOD:
@@ -55,7 +65,11 @@ def handle_cancel(dispatcher: McpDispatcher, method: str, params: Any) -> bool:
     if request_id is None:
         return False
     reason = params.get("reason") if isinstance(params, dict) else None
-    cancelled = dispatcher.cancel(request_id, reason=reason if isinstance(reason, str) else None)
+    cancelled = dispatcher.cancel(
+        request_id,
+        reason=reason if isinstance(reason, str) else None,
+        connection=connection,
+    )
     if not cancelled:
         logger.debug("%s: no cancellable in-flight request for id=%r", method, request_id)
     return cancelled

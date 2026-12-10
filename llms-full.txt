@@ -585,8 +585,9 @@ exist for a modern peer (`-32601`); a stale `Mcp-Session-Id` is ignored; `GET` a
 not implement yet); the `Mcp-Protocol-Version` header, when sent, must name a served revision and
 agree with `_meta` or the request is `400` (exempt: `initialize`, `server/discover`); server-to-client
 requests (sampling, elicitation, roots) are unavailable, ask with `ctx.request_input()` instead.
-Legacy sessioned behaviour is unchanged. Cancellation (`notifications/cancelled`) only reaches a
-request running in the same process. SSE resumability (`Last-Event-ID`) does not exist for
+Legacy sessioned behaviour is unchanged. Cancellation (`notifications/cancelled`) is scoped to the
+connection that sent the request, and only reaches one running in the same process. Sessionless
+requests share one synthetic connection key: enough, because there is no session to scope to. SSE resumability (`Last-Event-ID`) does not exist for
 sessionless traffic (removed in `2026-07-28`): make tool calls idempotent or carry a client
 dedupe key. Set `LAUREN_MCP_MRTR_SECRET` (or pass `mrtr_codec`) to the same value on every
 replica so a `requestState` verifies on any of them.

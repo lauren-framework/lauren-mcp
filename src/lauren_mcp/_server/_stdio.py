@@ -13,6 +13,7 @@ import json
 import sys
 from typing import Any
 
+from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._types import (
@@ -22,6 +23,9 @@ from lauren_mcp._types import (
     build_error_response,
     parse_message,
 )
+
+#: stdin/stdout is exactly one connection, so every request shares this key.
+_STDIO_CONNECTION = "stdio"
 
 
 async def run_stdio_server(app: Any) -> None:
@@ -82,8 +86,14 @@ async def run_stdio_server(app: Any) -> None:
 async def _dispatch_and_write(dispatcher: McpDispatcher, message: JsonRpcRequest) -> None:
     """Dispatch one request and write its response unless the peer cancelled it."""
 
-    response = await dispatcher.dispatch(message)
-    if dispatcher.was_peer_cancelled(message.id):
+    # stdio has exactly one connection: give dispatch a binding so a cancel is
+    # scoped to the same key the notification handler uses.
+    token = CURRENT_BINDING.set(TransportBinding(subscription_key=_STDIO_CONNECTION))
+    try:
+        response = await dispatcher.dispatch(message)
+    finally:
+        CURRENT_BINDING.reset(token)
+    if dispatcher.was_peer_cancelled(message.id, _STDIO_CONNECTION):
         return
     _write_message(response.to_json())
 
@@ -92,7 +102,7 @@ async def _handle_notification(dispatcher: McpDispatcher, message: JsonRpcNotifi
     """Handle the stdio notifications that affect dispatcher state."""
 
     if is_cancel_notification(message.method):
-        handle_cancel(dispatcher, message.method, message.params)
+        handle_cancel(dispatcher, message.method, message.params, connection=_STDIO_CONNECTION)
 
 
 def _write_message(raw: str) -> None:

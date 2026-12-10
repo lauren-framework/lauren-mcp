@@ -893,10 +893,13 @@ What a sessionless request cannot do, and the substitute:
   tool calls idempotent or carry a client-chosen dedupe key. `event_store=` keeps working
   for legacy sessions only, in one process (the in-memory store is not shared); it is
   ignored with a warning when `stateless_http=True`.
-* **Cancellation** (`notifications/cancelled`) reaches a request only when it lands on the
-  replica that is running it. A cancel for a request in flight elsewhere is accepted (`202`)
-  and has no effect. Request ids are not scoped to a client, so two clients that both use
-  `id: 1` can cancel each other's call when they hit the same replica.
+* **Cancellation** (`notifications/cancelled`) is scoped to the connection that sent the
+  request: a cancel reaches only a request in flight on the same connection, so two clients
+  that both use `id: 1` cannot cancel each other. Over WebSocket and Streamable HTTP the key
+  is the session (or connection); over stdio and sessionless HTTP requests share one
+  synthetic key, which is enough because those carry no session to scope to. A cancel still
+  only reaches the replica that is running the request: one that lands elsewhere is accepted
+  (`202`) and has no effect.
 
 ---
 

@@ -50,6 +50,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ClientCredentialsProvider` logs one `WARNING` at construction when `client_id` is not a
   URL (the dynamically-registered shape; DCR is deprecated in `2026-07-28`).
 
+### Fixed (cancellation scoping)
+
+- `notifications/cancelled` is now scoped to the connection that sent the request.
+  Request ids are chosen by the peer, so two clients using `id: 1` could previously
+  cancel each other's in-flight call on the same replica. The dispatcher keys in-flight
+  state by `(request id, connection)`; the connection is the WS/Streamable session, or a
+  synthetic shared key for stdio and sessionless HTTP (no session to scope to). A cancel
+  that names an id in flight on another connection is now a no-op and returns `False`.
+  `McpDispatcher.cancel()` / `was_peer_cancelled()` and `register_context()` take the
+  connection key; existing two-argument calls keep their old behaviour only for the
+  unscoped `None` key.
+
 ### Changed
 
 - A `2026-07-28` peer calling `initialize` now gets `-32601` on every transport; the method

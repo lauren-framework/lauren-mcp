@@ -134,7 +134,7 @@ async def test_cancel_sets_context_event() -> None:
     dispatcher.register_context(5, ctx)
 
     # Put a dummy task so cancel() finds something to cancel
-    dispatcher._in_flight[5] = asyncio.create_task(asyncio.sleep(100))
+    dispatcher._in_flight[(5, None)] = asyncio.create_task(asyncio.sleep(100))
     result = dispatcher.cancel(5)
 
     assert result is True
