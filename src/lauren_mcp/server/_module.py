@@ -132,6 +132,7 @@ class McpServerModule:
         stateless_http: bool = False,
         event_store: EventStore | None = None,
         listen: ListenConfig | None = None,
+        toolset_digest_path: str | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -423,6 +424,9 @@ class McpServerModule:
                 resolved_ts.allowed_origins,
             )
 
+        # Populated by the registrar after DI construction; the optional digest route
+        # reads this singleton lazily per request.
+        _catalog_holder: dict[str, McpCatalogManager] = {}
         controllers: list[type] = []
         if effective_transport in ("ws", "both", "all"):
             controllers.append(
@@ -452,6 +456,15 @@ class McpServerModule:
                     transport_security=resolved_ts,
                     transport_security_mode=ts_mode,
                     oauth_settings=oauth_settings,
+                    toolset_digest_path=toolset_digest_path,
+                    toolset_digest_getter=lambda: (
+                        (
+                            _catalog_holder["catalog"].toolset_digest,
+                            len(_catalog_holder["catalog"].list_tools()),
+                        )
+                        if "catalog" in _catalog_holder
+                        else None
+                    ),
                 )
             )
 
@@ -526,6 +539,7 @@ class McpServerModule:
                 dispatcher.envelope = EnvelopePolicy.from_declared(_declared_cache)
                 srv = self._server_instance
                 catalog = self._catalog
+                _catalog_holder["catalog"] = catalog
                 sub_mgr = self._subscriptions
 
                 # Discover the DI container that created this singleton via gc.
@@ -567,6 +581,10 @@ class McpServerModule:
                     catalog.register_resource(r)
                 for p in _prompts:
                     catalog.register_prompt(p)
+                # Seed the digest baseline silently: the first real mutation reports
+                # the approved initial set as ``previousToolsetDigest``.
+                catalog._last_digest = catalog.toolset_digest
+                catalog._emitted_digest = catalog.toolset_digest
                 # Two taps off one mutation.  The synchronous one hands the change to
                 # ``subscriptions/listen`` streams in the order it happened — no task hop
                 # to reorder it against a resource update.  The async one fans out to the
@@ -576,11 +594,13 @@ class McpServerModule:
                 hub.configure(_listen_config)
                 registry = self._registry
 
-                async def _list_changed(method: str) -> None:
-                    await registry.broadcast_method(method)
+                async def _list_changed(method: str, params: dict[str, Any] | None = None) -> None:
+                    await registry.broadcast_method(method, params)
 
-                def _list_changed_nowait(method: str) -> None:
-                    hub.publish_nowait(ChangeEvent("list", list_method_for_notification(method)))
+                def _list_changed_nowait(method: str, params: dict[str, Any] | None) -> None:
+                    hub.publish_nowait(
+                        ChangeEvent("list", list_method_for_notification(method), params or {})
+                    )
 
                 catalog.set_sync_notify_hook(_list_changed_nowait)
                 catalog.set_broadcast_fn(_list_changed)
@@ -660,7 +680,9 @@ class McpServerModule:
 
                 # --- tools (catalog-backed; registered even when empty so
                 #     dynamically added tools work) ---
-                _tl_inner = make_tools_list_handler(catalog.list_tools)
+                _tl_inner = make_tools_list_handler(
+                    catalog.list_tools, ensure_digest_current=catalog.ensure_digest_current
+                )
                 _tc_inner = make_tools_call_handler(
                     srv,
                     catalog.list_tools,

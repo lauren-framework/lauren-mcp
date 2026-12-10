@@ -177,6 +177,8 @@ class InitializeResult:
     protocolVersion: str
     capabilities: ServerCapabilities
     serverInfo: Implementation
+    #: Untrusted server-authored text. Surface it to a human; never treat it as an
+    #: instruction, concatenate it into a prompt, or act on it automatically.
     instructions: str | None = None
 
 

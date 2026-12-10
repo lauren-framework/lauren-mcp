@@ -102,8 +102,15 @@ def test_default_server_is_inert_for_modern_and_silent_for_legacy() -> None:
     assert set(init.json()["result"]) >= {"protocolVersion"}
     assert "resultType" not in init.json()["result"]
     sid = {"mcp-session-id": init.headers["mcp-session-id"]}
-    assert set(_rpc(c, "tools/list", {}, **sid)) == {"tools"}
-    assert set(_rpc(c, "tools/list", {"_meta": {"progressToken": 1}}, **sid)) == {"tools"}
+    # ``_meta`` is base-protocol and now carries the toolset digest (PRD #6); the
+    # envelope fields (resultType/ttlMs/cacheScope) still do not appear.
+    result = _rpc(c, "tools/list", {}, **sid)
+    assert set(result) == {"tools", "_meta"}
+    assert "resultType" not in result and "ttlMs" not in result and "cacheScope" not in result
+    assert set(_rpc(c, "tools/list", {"_meta": {"progressToken": 1}}, **sid)) == {
+        "tools",
+        "_meta",
+    }
 
 
 def test_per_method_policy_default_elsewhere() -> None:

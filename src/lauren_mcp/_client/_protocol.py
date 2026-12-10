@@ -30,6 +30,19 @@ _METHOD_CANCELLED = "notifications/cancelled"
 _METHOD_DISCOVER = "server/discover"
 
 
+class McpUntrustedRedirectError(McpCallError):
+    """The server tried to redirect an authenticated request to another origin."""
+
+
+class McpToolsetDigestMismatch(McpCallError):
+    """The server's advertised tools differ from the client's approved digest."""
+
+    def __init__(self, expected: str, actual: str | None) -> None:
+        super().__init__(f"toolset digest mismatch: expected {expected}, got {actual}")
+        self.expected = expected
+        self.actual = actual
+
+
 class McpRequestCancelled(McpCallError):
     """A request was cancelled locally or by the peer.
 

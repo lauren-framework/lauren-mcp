@@ -20,7 +20,7 @@ import contextlib
 import json
 import logging
 import secrets
-from collections.abc import AsyncGenerator, Collection, Mapping
+from collections.abc import AsyncGenerator, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -321,6 +321,8 @@ def mcp_streamable_http_controller(
     transport_security: TransportSecuritySettings | None = None,
     transport_security_mode: Literal["enforce", "warn"] = "enforce",
     oauth_settings: Any | None = None,
+    toolset_digest_path: str | None = None,
+    toolset_digest_getter: Callable[[], tuple[str, int] | None] | None = None,
 ) -> type:
     """Return a ``@controller(base_path)`` implementing Streamable HTTP.
 
@@ -886,6 +888,23 @@ def mcp_streamable_http_controller(
         # --------------------------------------------------------------
         # DELETE — explicit session teardown
         # --------------------------------------------------------------
+
+        if toolset_digest_path is not None:
+            digest_route = toolset_digest_path.removeprefix(base_path).lstrip("/")
+
+            @get("/" + digest_route)
+            async def handle_toolset_digest(self, request: Request) -> Response:
+                denied = await _authorize(request)
+                if denied is not None:
+                    return denied
+                current = toolset_digest_getter() if toolset_digest_getter is not None else None
+                if current is None:
+                    return Response(body=b"", status=404)
+                digest, tool_count = current
+                return _json_response(
+                    json.dumps({"digest": digest, "toolCount": tool_count}),
+                    headers=[("cache-control", "no-store")],
+                )
 
         @delete("/")
         async def handle_delete(self, request: Request) -> Response:

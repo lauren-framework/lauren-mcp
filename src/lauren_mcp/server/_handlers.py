@@ -34,6 +34,7 @@ from lauren_mcp._server._mrtr import (
     merge_answers,
     read_input_responses,
 )
+from lauren_mcp._toolset_digest import DIGEST_META_KEY, compute_toolset_digest
 from lauren_mcp._types import (
     BlobResource,
     EmbeddedResource,
@@ -616,6 +617,8 @@ def _tool_list_entry(t: McpToolMeta) -> dict[str, Any]:
 
 def make_tools_list_handler(
     tools: list[McpToolMeta] | Callable[[], list[McpToolMeta]],
+    *,
+    ensure_digest_current: Callable[[], Any] | None = None,
 ) -> _Handler:
     """Return an async handler for tools/list.
 
@@ -625,7 +628,15 @@ def make_tools_list_handler(
     get_tools = tools if callable(tools) else (lambda: tools)
 
     async def handler(req: JsonRpcRequest) -> dict[str, Any]:
-        return {"tools": [_tool_list_entry(t) for t in get_tools()]}
+        if ensure_digest_current is not None:
+            ensure_digest_current()
+        entries = [_tool_list_entry(t) for t in get_tools()]
+        # The digest a host stores with its approval: the same canonicaliser the client
+        # re-runs, so an unreviewed change to any covered field is detectable.
+        return {
+            "tools": entries,
+            "_meta": {DIGEST_META_KEY: compute_toolset_digest(entries)},
+        }
 
     return handler
 

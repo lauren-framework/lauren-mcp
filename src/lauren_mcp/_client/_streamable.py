@@ -11,6 +11,7 @@ from typing import Any
 from lauren_mcp._types import Implementation
 
 from ._base_remote import _McpBaseRemoteClient
+from ._protocol import McpUntrustedRedirectError
 from ._stdio import McpCallError
 
 _logger = logging.getLogger(__name__)
@@ -55,6 +56,8 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
         max_retries: int = 3,
         startup_timeout: float = 10.0,
         client_info: Implementation | None = None,
+        request_timeout: float = 30.0,
+        max_response_bytes: int = 8 * 1024 * 1024,
         **feature_kwargs: Any,
     ) -> None:
         if not _HTTPX_AVAILABLE:
@@ -71,6 +74,10 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
         )
         self._url = url.rstrip("/")
         self._auth = auth
+        if request_timeout <= 0 or max_response_bytes <= 0:
+            raise ValueError("request_timeout and max_response_bytes must be positive")
+        self._request_timeout = request_timeout
+        self._max_response_bytes = max_response_bytes
         self._session_id: str | None = None
         self._http_client: httpx.AsyncClient | None = None
         self._push_task: asyncio.Task[None] | None = None
@@ -100,19 +107,12 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
     # ------------------------------------------------------------------
 
     async def _start_connection(self) -> None:
-        # ``follow_redirects=True`` so the client transparently handles
-        # server-side redirects such as the trailing-slash ``307`` that
-        # Next.js (and other frameworks) emit when the configured endpoint
-        # ends in ``/`` but the handler is registered without one.  Without
-        # this, the initial ``POST`` returns a 3xx, the client never reads
-        # the response body, and the server's 2xx reply is lost — making
-        # every ``initialize``/``tools/list``/``tools/call`` fail.
-        # The default ``max_redirects=20`` cap (httpx >= 0.28) is kept.
         self._http_client = httpx.AsyncClient(
             headers={**self._headers},
             auth=self._auth,
-            timeout=None,
-            follow_redirects=True,
+            timeout=httpx.Timeout(self._request_timeout, connect=min(10.0, self._request_timeout)),
+            follow_redirects=False,
+            limits=httpx.Limits(max_connections=8),
         )
         self._session_id = None
 
@@ -159,9 +159,9 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
         is_initialize = obj.get("method") == "initialize"
 
         try:
-            resp = await self._http_client.post(
-                f"{self._url}/", content=json.dumps(obj).encode(), headers=headers
-            )
+            resp = await self._post_bounded(f"{self._url}/", json.dumps(obj).encode(), headers)
+        except McpCallError:
+            raise  # our own diagnosis (e.g. an untrusted redirect) stands as-is
         except Exception as exc:
             raise McpCallError(f"HTTP send failed: {exc}", code=-32000) from exc
 
@@ -173,15 +173,60 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
         if resp.status_code in (202, 204):
             return
         if resp.status_code >= 400:
-            raise McpCallError(f"HTTP {resp.status_code}: {resp.text[:200]}", code=-32000)
+            text = await self._bounded_text(resp)
+            raise McpCallError(f"HTTP {resp.status_code}: {text[:200]}", code=-32000)
 
         content_type = resp.headers.get("content-type", "")
         if "text/event-stream" in content_type:
-            for data in _iter_sse_data(resp.text):
+            for data in _iter_sse_data(await self._bounded_text(resp)):
                 if data.strip():
                     self._dispatch_message(data)
-        elif resp.text.strip():
-            self._dispatch_message(resp.text)
+        else:
+            text = await self._bounded_text(resp)
+            if text.strip():
+                self._dispatch_message(text)
+
+    async def _bounded_text(self, response: Any) -> str:
+        """Read a response body up to the configured cap; never trust a peer's size."""
+        # Real ``httpx.Response`` supports streaming; the unit tests use a mock with
+        # only ``.text``, and a ``MagicMock`` fabricates any attribute name, so check
+        # the type rather than ``hasattr``.
+        streaming = _HTTPX_AVAILABLE and isinstance(response, httpx.Response)
+        if not streaming:
+            text = getattr(response, "text", "")
+            if len(text.encode()) > self._max_response_bytes:
+                raise McpCallError(
+                    f"MCP response exceeded {self._max_response_bytes} bytes", code=-32603
+                )
+            return str(text)
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in response.aiter_bytes():
+            size += len(chunk)
+            if size > self._max_response_bytes:
+                raise McpCallError(
+                    f"MCP response exceeded {self._max_response_bytes} bytes", code=-32603
+                )
+            chunks.append(chunk)
+        return b"".join(chunks).decode("utf-8", errors="replace")
+
+    async def _post_bounded(self, url: str, content: bytes, headers: dict[str, str]) -> Any:
+        """POST with one same-origin 307/308 hop; never forward auth cross-origin."""
+        client = self._http_client
+        if client is None:
+            raise McpCallError("HTTP client not connected", code=-32000)
+        response = await client.post(url, content=content, headers=headers)
+        if response.status_code not in (307, 308):
+            return response
+        location = response.headers.get("location")
+        if not location:
+            return response
+        target = str(response.url.join(location))
+        if not _same_origin(url, target):
+            raise McpUntrustedRedirectError(
+                f"refused cross-origin redirect from {url!r} to {target!r}"
+            )
+        return await client.post(target, content=content, headers=headers)
 
     # ------------------------------------------------------------------
     # Server-push channel
@@ -312,6 +357,22 @@ def _sse_field(block: str, name: str) -> str | None:
         if sep and field == name:
             return value.strip()
     return None
+
+
+def _same_origin(source: str, target: str) -> bool:
+    """Compare scheme, host and port; relative same-origin redirects are permitted."""
+    from urllib.parse import urlsplit
+
+    a, b = urlsplit(source), urlsplit(target)
+
+    def port(u: Any) -> int | None:
+        return u.port or (443 if u.scheme == "https" else 80 if u.scheme == "http" else None)
+
+    return (a.scheme.lower(), (a.hostname or "").lower(), port(a)) == (
+        b.scheme.lower(),
+        (b.hostname or "").lower(),
+        port(b),
+    )
 
 
 class _SseEvent:
