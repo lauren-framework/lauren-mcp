@@ -2040,3 +2040,81 @@ class TestStreamableLastEventId:
 
         assert "last-event-id" not in {k.lower() for k in calls[0]}
         assert calls[1].get("last-event-id") == "s1:1"
+
+
+class TestStreamableClientListen:
+    """``McpStreamableHttpClient.listen()``: one POST, an SSE stream, framed notifications."""
+
+    @staticmethod
+    def _sse(*blocks: str) -> bytes:
+        return "".join(b + "\n\n" for b in blocks).encode()
+
+    async def test_listen_yields_the_result_frame_then_notifications(self):
+        from lauren_mcp._client._streamable import McpStreamableHttpClient
+
+        real_async_client = httpx.AsyncClient
+        body = self._sse(
+            'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":'
+            '{"resultType":"complete","_meta":{"io.modelcontextprotocol/subscriptionId":1}}}',
+            'event: message\ndata: {"jsonrpc":"2.0","method":'
+            '"notifications/resources/updated","params":{"uri":"mem://a"}}',
+            'event: message\ndata: {"jsonrpc":"2.0","method":'
+            '"notifications/tools/list_changed","params":{}}',
+            'event: end\ndata: {"reason":"client_disconnected"}',
+        )
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            assert json.loads(request.content)["method"] == "subscriptions/listen"
+            return httpx.Response(
+                200, headers={"content-type": "text/event-stream"}, content=body
+            )
+
+        transport = httpx.MockTransport(_handler)
+        with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
+            MockClient.side_effect = lambda *a, **kw: real_async_client(
+                transport=transport, *a, **kw
+            )
+            client = McpStreamableHttpClient("http://testserver/mcp", max_retries=0)
+            try:
+                await client._start_connection()
+                frames = [
+                    f
+                    async for f in client.listen(
+                        notifications={"toolsListChanged": True, "resourceSubscriptions": ["mem://a"]},
+                        snapshot=False,
+                    )
+                ]
+            finally:
+                await client._close_connection()
+
+        assert frames[0]["result"]["resultType"] == "complete"
+        assert [f["method"] for f in frames[1:]] == [
+            "notifications/resources/updated",
+            "notifications/tools/list_changed",
+        ]
+
+    async def test_listen_raises_mcp_call_error_on_a_json_refusal(self):
+        from lauren_mcp._client._streamable import McpStreamableHttpClient
+        from lauren_mcp._client._stdio import McpCallError
+
+        real_async_client = httpx.AsyncClient
+        refusal = json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "bad filter"}}
+        )
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, headers={"content-type": "application/json"}, content=refusal)
+
+        transport = httpx.MockTransport(_handler)
+        with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
+            MockClient.side_effect = lambda *a, **kw: real_async_client(
+                transport=transport, *a, **kw
+            )
+            client = McpStreamableHttpClient("http://testserver/mcp", max_retries=0)
+            try:
+                await client._start_connection()
+                with pytest.raises(McpCallError, match="bad filter"):
+                    async for _ in client.listen(notifications={}):
+                        pass
+            finally:
+                await client._close_connection()

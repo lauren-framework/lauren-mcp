@@ -61,6 +61,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/unit/test_client_parity_matrix.py` re-derives the PRD's parity matrix from the tree,
   so the table cannot rot; `test_client_transport_surface.py` pins the four-transport surface.
 
+### Added (subscriptions/listen, PRD #11, refs #71)
+
+- Multiplexed change notifications via `subscriptions/listen` (PRD #11). A modern peer POSTs
+  the method with `Accept: text/event-stream` and receives one long-lived stream: the ack
+  first, then the legacy notification methods (`notifications/resources/updated`,
+  `notifications/{tools,resources,prompts}/list_changed`, `notifications/message`), each
+  tagged with `params._meta` (`io.modelcontextprotocol/subscriptionId` and `lauren/listen`
+  `{seq, dropped}`), then `event: end` or EOF.
+  - `ListenConfig` (public) bounds each stream: `queue_frames` (256), `queue_bytes` (1 MiB),
+    `drop_policy` (`drop_oldest` | `close`), `max_subscriptions` (64), `coalesce_ms`,
+    `idle_timeout_s`, `max_streams`. Pass it as `McpServerModule.for_root(..., listen=)`.
+  - `SubscriptionHub` now owns every subscription in the process and feeds both sinks: the
+    legacy `ResourceSubscriptionManager` is a thin adapter over it, so a change raised in a
+    tool reaches legacy subscribers and listen streams through one path. Legacy bytes are
+    unchanged.
+  - `McpStreamableHttpClient.listen(notifications=..., snapshot=, coalesce_ms=)` iterates the
+    stream's frames, stops at `event: end`/EOF, and raises `McpCallError` on a JSON refusal.
+  - A `2026-07-28` `GET` still answers `405` and now names this method as the replacement.
+  - Legacy `resources/subscribe`, the GET push channel and `InMemoryEventStore` keep working
+    for the deprecation window. No new runtime dependency.
+
 ### Security
 
 - Documented that the server does not authenticate callers unless a verifier and resource

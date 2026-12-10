@@ -581,8 +581,8 @@ process-local state is kept: any replica can answer any request. Two cases:
 
 Sessionless requests: `initialize` mints nothing (legacy, `stateless_http` only) and does not
 exist for a modern peer (`-32601`); a stale `Mcp-Session-Id` is ignored; `GET` and `DELETE` answer
-`405` with `Allow: POST` (a modern `GET` body names `subscriptions/listen`, which this server does
-not implement yet); the `Mcp-Protocol-Version` header, when sent, must name a served revision and
+`405` with `Allow: POST` (a modern `GET` body names its replacement, `subscriptions/listen`;
+see below); the `Mcp-Protocol-Version` header, when sent, must name a served revision and
 agree with `_meta` or the request is `400` (exempt: `initialize`, `server/discover`); server-to-client
 requests (sampling, elicitation, roots) are unavailable, ask with `ctx.request_input()` instead.
 Legacy sessioned behaviour is unchanged. Cancellation (`notifications/cancelled`) only reaches a
@@ -590,6 +590,37 @@ request running in the same process. SSE resumability (`Last-Event-ID`) does not
 sessionless traffic (removed in `2026-07-28`): make tool calls idempotent or carry a client
 dedupe key. Set `LAUREN_MCP_MRTR_SECRET` (or pass `mrtr_codec`) to the same value on every
 replica so a `requestState` verifies on any of them.
+
+### Change notifications (`subscriptions/listen`)
+
+`2026-07-28` replaces the Streamable HTTP GET channel and per-resource
+`resources/subscribe` with one long-lived stream opened by a normal request. POST
+`subscriptions/listen` with `Accept: text/event-stream`: the first frame is the
+acknowledgment (the notifications the server honours), then one notification frame per
+change, then `event: end` or EOF. Methods are the legacy names —
+`notifications/resources/updated`, `notifications/{tools,resources,prompts}/list_changed`,
+`notifications/message` — and stream identity rides in `params._meta` as
+`io.modelcontextprotocol/subscriptionId` plus a per-stream `lauren/listen` `{seq, dropped}`.
+There is no SSE `id:` and no resumption: the stream is level-triggered, so `snapshot=True`
+(default) emits one synthetic change per subscribed key and a client converges by
+re-reading whatever it subscribes to.
+
+```python
+from lauren_mcp import ListenConfig, McpServerModule
+
+McpServerModule.for_root(
+    Server,
+    transport="streamable",
+    listen=ListenConfig(),  # queue_frames=256, queue_bytes=1 MiB, drop_policy="drop_oldest"
+)
+```
+
+Each stream owns a bounded queue; `drop_policy="drop_oldest"` (safe for hints) or `"close"`
+(ends the stream rather than losing content) bounds memory for a slow consumer. The hub is
+per-process: with several workers a change raised in one never reaches a listener in another,
+so fan out with a shared store if that matters. Legacy `resources/subscribe`, the GET channel
+and the event store keep working unchanged; only a `2026-07-28` peer is steered to this
+stream.
 
 ### EventStore / InMemoryEventStore
 

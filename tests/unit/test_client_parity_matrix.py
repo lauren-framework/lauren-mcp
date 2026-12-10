@@ -41,8 +41,8 @@ MATRIX: list[tuple[str, bool, bool]] = [
     ("elicitation/create", True, True),
     ("notifications/cancelled", True, True),
     ("server/discover", True, True),
-    # Server-side lives on its own PR (#103); until it merges, neither side has it.
-    ("subscriptions/listen", False, False),
+    # Server side landed in #103; the client reaches it through ``listen()``.
+    ("subscriptions/listen", True, True),
 ]
 
 

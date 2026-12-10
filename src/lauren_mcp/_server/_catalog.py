@@ -29,12 +29,25 @@ class McpCatalogManager:
         self._resources: dict[str, Any] = {}
         self._prompts: dict[str, Any] = {}
         self._broadcast_fn: BroadcastFn | None = None
+        self._sync_hook: Callable[[str], None] | None = None
 
     def set_broadcast_fn(self, fn: BroadcastFn | None) -> None:
         """Attach the broadcast hook; mutations before this stay silent."""
         self._broadcast_fn = fn
 
+    def set_sync_notify_hook(self, fn: Callable[[str], None] | None) -> None:
+        """Attach a synchronous, non-awaiting tap for ordered listeners.
+
+        Called inline by :meth:`_notify`, before the async broadcast is scheduled,
+        so a ``subscriptions/listen`` stream sees a mutation in the same order the
+        mutation happened, with no task hop to reorder it against other publishes.
+        """
+        self._sync_hook = fn
+
     def _notify(self, method: str) -> None:
+        hook = self._sync_hook
+        if hook is not None:
+            hook(method)
         broadcast_fn = self._broadcast_fn
         if broadcast_fn is None:
             return
