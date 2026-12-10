@@ -73,6 +73,9 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
         self._session_id: str | None = None
         self._http_client: httpx.AsyncClient | None = None
         self._push_task: asyncio.Task[None] | None = None
+        #: Newest SSE ``id:`` the GET push channel delivered, for ``Last-Event-ID``
+        #: resumption after a dropped stream (legacy sessions only).
+        self._last_event_id: str | None = None
 
     # ------------------------------------------------------------------
     # Public lifecycle
@@ -81,7 +84,7 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
     async def connect(self) -> None:
         """Open the transport and complete the MCP handshake."""
         await self._start_connection()
-        await self._handshake()
+        await self._handshake_or_discover()
         # Open the optional server-push channel once a session exists.
         if self._session_id is not None:
             self._push_task = asyncio.create_task(self._push_loop())
@@ -148,7 +151,9 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
         }
         if self._session_id is not None:
             headers[_SESSION_HEADER] = self._session_id
-        headers[_PROTOCOL_HEADER] = self._requested_protocol_version
+        headers[_PROTOCOL_HEADER] = (
+            self._negotiated_protocol_version or self._requested_protocol_version
+        )
 
         is_initialize = obj.get("method") == "initialize"
 
@@ -187,14 +192,15 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
         if client is None or self._session_id is None:
             return
         try:
-            async with client.stream(
-                "GET",
-                f"{self._url}/",
-                headers={
-                    "accept": "text/event-stream",
-                    _SESSION_HEADER: self._session_id,
-                },
-            ) as resp:
+            push_headers = {
+                "accept": "text/event-stream",
+                _SESSION_HEADER: self._session_id,
+            }
+            if self._last_event_id is not None:
+                # Resume where the previous stream broke, if the server kept the
+                # events (an ``event_store``); a server without one ignores it.
+                push_headers["last-event-id"] = self._last_event_id
+            async with client.stream("GET", f"{self._url}/", headers=push_headers) as resp:
                 if resp.status_code != 200:
                     _logger.debug(
                         "MCP streamable client: push channel unavailable (%d)",
@@ -206,6 +212,9 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
                     buffer += chunk
                     while "\n\n" in buffer:
                         event, buffer = buffer.split("\n\n", 1)
+                        event_id = _sse_field(event, "id")
+                        if event_id is not None:
+                            self._last_event_id = event_id
                         for data in _iter_sse_data(event + "\n\n"):
                             if data.strip():
                                 self._dispatch_message(data)
@@ -213,6 +222,15 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
             raise
         except Exception:
             _logger.exception("MCP streamable client: push channel error")
+
+
+def _sse_field(block: str, name: str) -> str | None:
+    """The value of SSE field *name* in *block*, if present."""
+    for line in block.splitlines():
+        field, sep, value = line.partition(":")
+        if sep and field == name:
+            return value.strip()
+    return None
 
 
 def _iter_sse_data(text: str) -> list[str]:

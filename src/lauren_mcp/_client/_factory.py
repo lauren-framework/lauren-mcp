@@ -79,6 +79,17 @@ class McpServer:
         When ``True`` and a ``sampling_handler`` is provided, advertises
         ``{"tools": True}`` in the ``sampling`` capability during the
         handshake, indicating the client can handle tool-use sampling loops.
+    ``era``
+        ``"legacy"`` (the default: never probe, today's frames unchanged),
+        ``"modern"`` (probe with ``server/discover`` and raise
+        :class:`~lauren_mcp.McpEraMismatch` if the server is not modern) or
+        ``"auto"`` (probe, then fall back to the legacy handshake).
+    ``cancel_on_cancel``
+        When ``True`` (the default), cancelling the task awaiting a request also
+        sends ``notifications/cancelled`` to the server.
+    ``discover_timeout``
+        Seconds to wait for the ``server/discover`` probe before assuming a
+        legacy server (default ``2.0``).
 
     After ``connect()``, all clients expose:
 

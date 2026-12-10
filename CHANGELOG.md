@@ -38,6 +38,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `fetch_client_metadata`, `CimdDocument`, `CimdError`. No new runtime dependency. See
     `docs/guides/authorization.md` for the threat model.
 
+### Added (client parity, PRD #7, refs #67)
+
+- Client-side cancellation (PRD #7). `client.cancel(request_id, reason=)` sends one
+  `notifications/cancelled` and returns `False` for an unknown or already-cancelled id.
+  Cancelling the task awaiting a request sends the same notification (unless
+  `cancel_on_cancel=False`) and re-raises `asyncio.CancelledError` unchanged. `_request`
+  now empties `_pending` on every path, so a cancelled request leaks no future and a late
+  response is dropped silently. `McpRequestCancelled(McpCallError)` is exported.
+- Era selection (PRD #7). `era=` on every factory: `"legacy"` (the default, byte-identical
+  traffic), `"modern"` (`server/discover` probe, then `McpEraMismatch` if the server is not
+  modern) or `"auto"` (probe, then fall back to the `initialize` handshake). `era` and
+  `negotiated_era` are readable on every client. `protocol_version=` is validated against
+  `SUPPORTED` and rejects an unknown revision.
+- `server/discover` probe and `discover()` on all four transports. `McpEraMismatch(McpCallError)`
+  is exported.
+- The list cache honours `resultType` (only `"complete"` is cached) and a
+  `notifications/resources/updated` frame now invalidates that URI's entry.
+- `McpStreamableHttpClient` captures the SSE `id:` of push frames and sends
+  `Last-Event-ID` when the GET channel reconnects, and sends the negotiated
+  `mcp-protocol-version` once one is known.
+- `tests/unit/test_client_parity_matrix.py` re-derives the PRD's parity matrix from the tree,
+  so the table cannot rot; `test_client_transport_surface.py` pins the four-transport surface.
+
 ### Security
 
 - Documented that the server does not authenticate callers unless a verifier and resource

@@ -78,7 +78,7 @@ class McpWebSocketClient(_McpBaseRemoteClient):
     async def connect(self) -> None:
         """Open the WebSocket connection and complete the MCP handshake."""
         await self._start_connection()
-        await self._handshake()
+        await self._handshake_or_discover()
 
     async def close(self) -> None:
         """Close the WebSocket connection and cancel the reader task."""

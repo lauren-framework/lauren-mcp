@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -24,17 +25,11 @@ from lauren_mcp._types import (
 )
 
 from ._features import _VALID_LOG_LEVELS, _ClientFeaturesMixin
-from ._protocol import McpClientProtocol
+from ._protocol import _METHOD_CANCELLED, _METHOD_DISCOVER, McpCallError, McpClientProtocol
+
+__all__ = ["McpCallError", "McpStdioClient"]
 
 _logger = logging.getLogger(__name__)
-
-
-class McpCallError(Exception):
-    """Raised when the MCP server returns a JSON-RPC error response."""
-
-    def __init__(self, message: str, code: int = -32000) -> None:
-        super().__init__(message)
-        self.code = code
 
 
 class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
@@ -84,6 +79,9 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         sampling_handler: Any = None,
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
+        era: Any = "legacy",
+        cancel_on_cancel: bool = True,
+        discover_timeout: float = 2.0,
     ) -> None:
         self._command = command
         self._client_info = client_info or Implementation(
@@ -91,6 +89,8 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         )
         self._max_retries = max_retries
         self._startup_timeout = startup_timeout
+        self._cancel_on_cancel = cancel_on_cancel
+        self._discover_timeout = discover_timeout
         self._cwd = cwd
         self._env = dict(env) if env is not None else None
         self._init_features(
@@ -103,6 +103,7 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
             sampling_handler=sampling_handler,
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
+            era=era,
         )
 
         # Internal state (reset by _start_process)
@@ -111,6 +112,8 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         self._stderr_task: asyncio.Task[None] | None = None
         self._stderr_tail: list[str] = []
         self._pending: dict[int, asyncio.Future[Any]] = {}
+        #: Ids an explicit cancel() has already asked the server to stop.
+        self._cancelled_ids: set[str | int] = set()
         self._notification_listeners: list[Callable[[JsonRpcNotification], None]] = []
         self._next_id: int = 0
         self._initialized: bool = False
@@ -121,9 +124,11 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
     # ------------------------------------------------------------------
 
     async def connect(self) -> None:
-        """Start the subprocess and complete the MCP initialize handshake."""
+        """Start the subprocess and settle the era (probe or handshake)."""
         await self._start_process()
-        await self._handshake()
+        self._list_cache.invalidate()
+        if await self._settle_era(self.discover) == "legacy":
+            await self._handshake()
 
     async def close(self) -> None:
         """Terminate the subprocess and cancel the reader task."""
@@ -267,21 +272,40 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
     # ------------------------------------------------------------------
 
     async def _request(self, method: str, params: Any = None) -> Any:
-        """Send a JSON-RPC request and await its response future."""
+        """Send a JSON-RPC request and await its response future.
+
+        Same two guarantees as the remote transports: task cancellation sends
+        ``notifications/cancelled`` and re-raises ``CancelledError`` unchanged, and
+        ``_pending`` is emptied on every path so nothing leaks.
+        """
         loop = asyncio.get_running_loop()
         req_id = self._next_id
         self._next_id += 1
         fut: asyncio.Future[Any] = loop.create_future()
         self._pending[req_id] = fut
-        await self._send_raw(
-            {
-                "jsonrpc": "2.0",
-                "method": method,
-                "id": req_id,
-                **({"params": params} if params is not None else {}),
-            }
-        )
-        return await fut
+        try:
+            await self._send_raw(
+                {
+                    "jsonrpc": "2.0",
+                    "method": method,
+                    "id": req_id,
+                    **({"params": params} if params is not None else {}),
+                }
+            )
+            return await fut
+        except asyncio.CancelledError:
+            if self._cancel_on_cancel:
+                with contextlib.suppress(Exception):
+                    await self._send_raw(
+                        {
+                            "jsonrpc": "2.0",
+                            "method": _METHOD_CANCELLED,
+                            "params": {"requestId": req_id, "reason": "caller cancelled"},
+                        }
+                    )
+            raise
+        finally:
+            self._pending.pop(req_id, None)
 
     async def _send_raw(self, obj: dict[str, Any]) -> None:
         """Encode *obj* as JSON + newline and write it to the process stdin."""
@@ -462,6 +486,22 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
 
     async def ping(self) -> None:
         await self._request("ping")
+
+    async def discover(self, *, timeout: float | None = None) -> dict[str, Any] | None:
+        """Call ``server/discover``; ``None`` when the server is legacy or too slow.
+
+        Starts the subprocess if it is not running, so the probe can be issued before
+        the handshake or by a caller that has not called :meth:`connect` yet.
+        """
+        if self._proc is None:
+            await self._start_process()
+        try:
+            result = await asyncio.wait_for(
+                self._request(_METHOD_DISCOVER), timeout or self._discover_timeout
+            )
+        except (TimeoutError, McpCallError):
+            return None
+        return result if isinstance(result, dict) else None
 
     async def set_logging_level(self, level: str) -> None:
         """Ask the server to change its minimum log-notification threshold.

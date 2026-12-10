@@ -8,7 +8,7 @@ from ._bridge import McpServerConfig, McpToolBridge
 from ._client._cimd import CimdDocument, CimdError, fetch_client_metadata
 from ._client._factory import McpMrtrRoundLimit, McpServer, call_tool_with_mrtr
 from ._client._oauth import ClientCredentialsProvider
-from ._client._protocol import McpClientProtocol
+from ._client._protocol import McpClientProtocol, McpEraMismatch, McpRequestCancelled
 from ._client._stdio import McpCallError
 from ._mcp_version import LATEST, STABLE, SUPPORTED
 from ._resource import canonicalize_resource
@@ -117,6 +117,8 @@ __all__ = [
     "McpServer",
     "McpClientProtocol",
     "McpCallError",
+    "McpEraMismatch",
+    "McpRequestCancelled",
     "McpServerConfig",
     "McpToolBridge",
     "McpToolContext",

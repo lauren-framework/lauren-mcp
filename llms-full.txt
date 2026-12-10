@@ -813,6 +813,31 @@ asyncio.run(main())
 
 ---
 
+### McpRequestCancelled / McpEraMismatch
+
+Both subclass `McpCallError`, so an existing `except McpCallError` keeps working.
+
+```python
+class McpRequestCancelled(McpCallError):
+    request_id: str | int
+    reason: str | None
+
+class McpEraMismatch(McpCallError):
+    requested: str        # "modern"
+    observed: str | None  # what the server actually spoke, if anything
+```
+
+`McpRequestCancelled` is raised by your own code when it wants to signal a cancellation;
+the client never converts `asyncio.CancelledError` into it. `McpEraMismatch` comes from
+`connect()` when `era="modern"` and the server answers no `server/discover`.
+
+```python
+from lauren_mcp import McpEraMismatch, McpRequestCancelled, McpServer
+
+client = McpServer.streamable_http(url, era="modern")  # fails fast on a 2025 server
+```
+
+---
 ### McpCallError
 
 ```python
