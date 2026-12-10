@@ -12,6 +12,50 @@ from lauren_mcp._types import (
 )
 
 
+class McpCallError(Exception):
+    """Raised when the MCP server returns a JSON-RPC error response.
+
+    Defined here, not in ``_stdio``, so both the transport and the protocol's own
+    exceptions can use it without a circular import; ``_stdio`` re-exports it.
+    """
+
+    def __init__(self, message: str, code: int = -32000) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+#: JSON-RPC notification asking the server to stop work on a request id.
+_METHOD_CANCELLED = "notifications/cancelled"
+#: The modern-era discovery method; its absence means "assume a legacy server".
+_METHOD_DISCOVER = "server/discover"
+
+
+class McpRequestCancelled(McpCallError):
+    """A request was cancelled locally or by the peer.
+
+    Subclasses :class:`McpCallError` on purpose, so an existing handler that
+    catches ``McpCallError`` keeps working.  ``asyncio.CancelledError`` is never
+    converted into this: task cancellation is the caller's, not a protocol event.
+    """
+
+    def __init__(self, request_id: str | int, reason: str | None = None) -> None:
+        super().__init__(f"request {request_id!r} cancelled: {reason or 'no reason'}")
+        self.request_id = request_id
+        self.reason = reason
+
+
+class McpEraMismatch(McpCallError):
+    """``era="modern"`` was requested but the server does not serve the modern era."""
+
+    def __init__(self, requested: str, observed: str | None) -> None:
+        super().__init__(
+            f"requested era {requested!r} but the server negotiated "
+            f"{observed or 'no era'}; pass era='auto' to fall back to the legacy handshake"
+        )
+        self.requested = requested
+        self.observed = observed
+
+
 class McpClientProtocol(ABC):
     """Abstract interface for all MCP transport clients.
 
@@ -233,3 +277,45 @@ class McpClientProtocol(ABC):
         Any
             The raw completion result from the server.
         """
+
+    # ------------------------------------------------------------------
+    # Era and cancellation (concrete: out-of-tree transports keep working)
+    # ------------------------------------------------------------------
+
+    @property
+    def era(self) -> str:
+        """The era this client was asked to speak: ``"legacy"``, ``"modern"`` or ``"auto"``."""
+        return getattr(self, "_era", "legacy")
+
+    @property
+    def negotiated_era(self) -> str | None:
+        """The era the server agreed to; ``None`` before :meth:`connect` settles it."""
+        return getattr(self, "_negotiated_era", None)
+
+    async def cancel(self, request_id: str | int, *, reason: str | None = None) -> bool:
+        """Ask the server to stop work on *request_id* (``notifications/cancelled``).
+
+        Returns ``True`` when the notification was sent, ``False`` for an id this
+        client is not tracking.  It does not unblock the original caller: a client
+        cannot fabricate a response.
+        """
+        pending = getattr(self, "_pending", None)
+        already = getattr(self, "_cancelled_ids", None)
+        if not pending or request_id not in pending:
+            return False
+        if already is not None:
+            if request_id in already:
+                return False  # already asked once; do not repeat the frame
+            already.add(request_id)
+        params: dict[str, Any] = {"requestId": request_id}
+        if reason is not None:
+            params["reason"] = reason
+        send = getattr(self, "_send_raw", None)
+        if send is None:  # pragma: no cover - every in-tree transport defines it
+            return False
+        await send({"jsonrpc": "2.0", "method": _METHOD_CANCELLED, "params": params})
+        return True
+
+    async def discover(self, *, timeout: float | None = None) -> dict[str, Any] | None:
+        """Call ``server/discover``; ``None`` means the server is legacy (or too slow)."""
+        return None

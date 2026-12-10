@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from abc import abstractmethod
 from collections.abc import Callable
@@ -30,7 +31,7 @@ from ._features import (
     ServerRequestHandler,
     _ClientFeaturesMixin,
 )
-from ._protocol import McpClientProtocol
+from ._protocol import _METHOD_CANCELLED, _METHOD_DISCOVER, McpClientProtocol
 from ._stdio import McpCallError  # reuse the same error class
 
 _logger = logging.getLogger(__name__)
@@ -66,6 +67,9 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
         sampling_handler: ServerRequestHandler | None = None,
         elicitation_handler: ServerRequestHandler | None = None,
         sampling_tools: bool = False,
+        era: Any = "legacy",
+        cancel_on_cancel: bool = True,
+        discover_timeout: float = 2.0,
     ) -> None:
         self._client_info = client_info or Implementation(
             name="lauren-mcp-remote-client", version="1.0.0"
@@ -73,6 +77,9 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
         self._headers = headers or {}
         self._max_retries = max_retries
         self._startup_timeout = startup_timeout
+        #: Emit ``notifications/cancelled`` when a caller stops awaiting a request.
+        self._cancel_on_cancel = cancel_on_cancel
+        self._discover_timeout = discover_timeout
         self._init_features(
             protocol_version=protocol_version,
             roots=roots,
@@ -83,10 +90,13 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
             sampling_handler=sampling_handler,
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
+            era=era,
         )
 
         # Shared state
         self._pending: dict[int, asyncio.Future[Any]] = {}
+        #: Ids an explicit cancel() has already asked the server to stop.
+        self._cancelled_ids: set[str | int] = set()
         self._notification_listeners: list[Callable[[JsonRpcNotification], None]] = []
         self._reader_task: asyncio.Task[None] | None = None
         self._next_id: int = 0
@@ -110,8 +120,19 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
         """Close the underlying transport."""
 
     # ------------------------------------------------------------------
-    # Shared: handshake
+    # Shared: era probe + handshake
     # ------------------------------------------------------------------
+
+    async def _handshake_or_discover(self) -> None:
+        """Probe with ``server/discover`` when the era is not pinned, else handshake.
+
+        The probe settles the era on the first frame: a modern server needs no
+        ``initialize``, a legacy one costs one ``-32601` (or a bounded timeout) and
+        then runs today's handshake unchanged.
+        """
+        self._list_cache.invalidate()
+        if await self._settle_era(self.discover) == "legacy":
+            await self._handshake()
 
     async def _handshake(self) -> None:
         self._list_cache.invalidate()  # never serve a list from a previous connection
@@ -153,21 +174,44 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
     # ------------------------------------------------------------------
 
     async def _request(self, method: str, params: Any = None) -> Any:
-        """Send a JSON-RPC request and await its response future."""
+        """Send a JSON-RPC request and await its response future.
+
+        Two guarantees the plain ``await fut`` did not give: a caller that stops
+        waiting tells the server (``notifications/cancelled``) and re-raises
+        ``CancelledError`` unchanged, and ``_pending`` is emptied on every path, so a
+        cancelled request cannot leak a future or have a late response misdelivered.
+        """
         loop = asyncio.get_running_loop()
         req_id = self._next_id
         self._next_id += 1
         fut: asyncio.Future[Any] = loop.create_future()
         self._pending[req_id] = fut
-        await self._send_raw(
-            {
-                "jsonrpc": "2.0",
-                "method": method,
-                "id": req_id,
-                **({"params": params} if params is not None else {}),
-            }
-        )
-        return await fut
+        try:
+            await self._send_raw(
+                {
+                    "jsonrpc": "2.0",
+                    "method": method,
+                    "id": req_id,
+                    **({"params": params} if params is not None else {}),
+                }
+            )
+            return await fut
+        except asyncio.CancelledError:
+            # Caller stopped waiting: tell the server, then let the cancellation
+            # continue.  Never converted into an McpCallError.
+            if self._cancel_on_cancel:
+                with contextlib.suppress(Exception):
+                    await self._send_raw(
+                        {
+                            "jsonrpc": "2.0",
+                            "method": _METHOD_CANCELLED,
+                            "params": {"requestId": req_id, "reason": "caller cancelled"},
+                        }
+                    )
+            raise
+        finally:
+            # A late response finds no future and is dropped by _dispatch_message.
+            self._pending.pop(req_id, None)
 
     def _dispatch_message(self, raw: str) -> None:
         """Parse *raw* JSON-RPC text and route to pending futures or listeners."""
@@ -319,6 +363,21 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
 
     async def ping(self) -> None:
         await self._request("ping")
+
+    async def discover(self, *, timeout: float | None = None) -> dict[str, Any] | None:
+        """Call ``server/discover``; ``None`` when the server is legacy or too slow.
+
+        Both a ``-32601`` (the method does not exist) and a timeout mean "treat this
+        server as legacy": the caller falls back to the ``initialize`` handshake, and
+        the connection stays usable.
+        """
+        try:
+            result = await asyncio.wait_for(
+                self._request(_METHOD_DISCOVER), timeout or self._discover_timeout
+            )
+        except (TimeoutError, McpCallError):
+            return None
+        return result if isinstance(result, dict) else None
 
     async def set_logging_level(self, level: str) -> None:
         """Ask the server to change its minimum log-notification threshold.
