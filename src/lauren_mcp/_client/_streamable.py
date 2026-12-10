@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import AsyncIterator
 from typing import Any
 
 from lauren_mcp._types import Implementation
@@ -181,8 +182,88 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
     # Server-push channel
     # ------------------------------------------------------------------
 
+    # ------------------------------------------------------------------
+    # subscriptions/listen
+    # ------------------------------------------------------------------
+
+    async def listen(
+        self,
+        *,
+        notifications: dict[str, Any],
+        snapshot: bool = True,
+        coalesce_ms: int = 0,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Open a ``subscriptions/listen`` stream and yield its notifications.
+
+        The first frame is the acknowledgment, which is returned by this method's
+        checks and then yielded as the first item.  Frames are the server's legacy
+        notification methods (``notifications/resources/updated``,
+        ``notifications/<kind>/list_changed``, ``notifications/message``) with stream
+        identity under ``params._meta``.  The iterator ends at ``event: end`` or EOF; a
+        dropped-connection gap is reported by the ``seq``/``dropped`` fields, not
+        repaired.
+        """
+        if self._http_client is None:
+            raise McpCallError("HTTP client not connected", code=-32000)
+
+        self._next_id += 1
+        request_id = self._next_id
+        body = {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "subscriptions/listen",
+            "params": {
+                "notifications": notifications,
+                "snapshot": snapshot,
+                "coalesceMs": coalesce_ms,
+            },
+        }
+        headers: dict[str, str] = {
+            "content-type": "application/json",
+            "accept": "text/event-stream",
+            _PROTOCOL_HEADER: self._requested_protocol_version,
+        }
+        if self._session_id is not None:
+            headers[_SESSION_HEADER] = self._session_id
+
+        first = True
+        buffer = ""
+        async with self._http_client.stream(
+            "POST", f"{self._url}/", content=json.dumps(body).encode(), headers=headers
+        ) as resp:
+            if resp.status_code >= 400:
+                raise McpCallError(
+                    f"HTTP {resp.status_code}: {(await resp.aread())[:200]!r}", code=-32000
+                )
+            content_type = resp.headers.get("content-type", "")
+            if "text/event-stream" not in content_type:
+                # The server answered with a JSON-RPC error instead of a stream.
+                text = (await resp.aread()).decode()
+                payload = json.loads(text) if text.strip() else {}
+                error = payload.get("error") or {}
+                raise McpCallError(
+                    error.get("message", "subscriptions/listen was refused"),
+                    code=error.get("code", -32000),
+                )
+            async for chunk in resp.aiter_text():
+                buffer += chunk
+                while "\n\n" in buffer:
+                    block, buffer = buffer.split("\n\n", 1)
+                    event = _parse_sse_event(block)
+                    if event.name == "end":
+                        return
+                    data = event.data.strip()
+                    if not data:
+                        continue
+                    frame = json.loads(data)
+                    if first:
+                        first = False
+                        if frame.get("id") is not None and "result" in frame:
+                            yield frame
+                            continue
+                    yield frame
+
     async def _push_loop(self) -> None:
-        """Long-lived GET stream delivering server-push messages."""
         client = self._http_client
         if client is None or self._session_id is None:
             return
@@ -215,8 +296,30 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
             _logger.exception("MCP streamable client: push channel error")
 
 
+class _SseEvent:
+    """One parsed SSE block: its ``event:`` name and joined ``data:`` lines."""
+
+    __slots__ = ("data", "name")
+
+    def __init__(self, name: str, data: str) -> None:
+        self.name = name
+        self.data = data
+
+
+def _parse_sse_event(block: str) -> _SseEvent:
+    """Parse one SSE block (fields separated by ``\\n``)."""
+    name = "message"
+    data: list[str] = []
+    for line in block.split("\n"):
+        field, _, value = line.partition(":")
+        if field == "event":
+            name = value.lstrip()
+        elif field == "data":
+            data.append(value.removeprefix(" "))
+    return _SseEvent(name, "\n".join(data))
+
+
 def _iter_sse_data(text: str) -> list[str]:
-    """Extract the ``data:`` payloads from a raw SSE body."""
     payloads: list[str] = []
     current: list[str] = []
     for line in text.splitlines():
