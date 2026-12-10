@@ -6,7 +6,7 @@ import asyncio
 import contextvars
 import logging
 from collections.abc import Callable, Coroutine
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from lauren import Scope, injectable, post_construct
 
@@ -29,6 +29,9 @@ from lauren_mcp._types import (
     McpErrorCode,
     build_error_response,
 )
+
+if TYPE_CHECKING:
+    from lauren_mcp._server._listen import ListenStream
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +58,12 @@ def current_era() -> ProtocolEra:
 # Type alias for an async handler: receives the request params dict (or None)
 # and returns a plain Python value that will be placed in `result`.
 AsyncHandler = Callable[[dict[str, Any] | None], Coroutine[Any, Any, Any]]
+
+
+#: Opens a stream: receives the request params and the JSON-RPC id, returns the stream.
+#: Unlike an :data:`AsyncHandler` (one request, one response) it hands the transport a
+#: frame iterator that outlives the call.
+StreamHandler = Callable[[dict[str, Any] | None, "str | int"], Coroutine[Any, Any, "ListenStream"]]
 
 
 class McpInvalidParamsError(Exception):
@@ -108,6 +117,7 @@ class McpDispatcher:
 
     def __init__(self) -> None:
         self._handlers: dict[str, AsyncHandler] = {}
+        self._stream_handlers: dict[str, StreamHandler] = {}
         self._in_flight: dict[str | int, asyncio.Task[Any]] = {}
         # Per-request context registry: request_id → McpToolContext
         # Used by cancel() to set the cooperative cancel_requested event.
@@ -147,6 +157,21 @@ class McpDispatcher:
         """
         self._handlers[method] = handler
 
+    def register_stream(self, method: str, handler: StreamHandler) -> None:
+        """Register *handler* for *method*: opens a stream instead of returning a result.
+
+        Stream methods are kept apart from :meth:`register`: ``dispatch`` returns one
+        JSON-RPC response, a stream method answers with a frame iterator the transport
+        writes for as long as the client stays.  Only :meth:`open_stream` serves them;
+        ``dispatch`` answers ``-32601`` for them, which is what a transport with no
+        streaming response (stdio, WebSocket, legacy HTTP+SSE) gives its peer.
+        """
+        self._stream_handlers[method] = handler
+
+    def has_stream(self, method: str) -> bool:
+        """True when *method* is registered with :meth:`register_stream`."""
+        return method in self._stream_handlers
+
     def resolve_era(
         self, params: dict[str, Any] | None = None, header: str | None = None
     ) -> ProtocolEra:
@@ -178,6 +203,67 @@ class McpDispatcher:
             )
         return None
 
+    def _prepare(
+        self, request: JsonRpcRequest, era: ProtocolEra | None
+    ) -> tuple[dict[str, Any] | None, ProtocolEra, RequestMeta] | JsonRpcErrorResponse:
+        """Resolve the era and validate the ``_meta`` envelope, before any handler runs."""
+        params: dict[str, Any] | None = request.params if isinstance(request.params, dict) else None
+        if era is None:
+            era = self.resolve_era(params)
+        try:
+            meta = parse_request_meta(params)
+        except RequestMetaError as exc:
+            return build_error_response(
+                id=request.id,
+                code=McpErrorCode.INVALID_PARAMS,
+                message=f"Invalid _meta envelope: {exc}",
+            )
+        if request.method != SERVER_DISCOVER:
+            # ``server/discover`` is how a peer learns the served revisions, so it
+            # is exempt: it must answer even for a revision we do not serve.
+            envelope_error = self._check_envelope_version(request, meta, era)
+            if envelope_error is not None:
+                return envelope_error
+        return params, era, meta
+
+    async def open_stream(
+        self, request: JsonRpcRequest, *, era: ProtocolEra | None = None
+    ) -> ListenStream | JsonRpcErrorResponse:
+        """Open the stream a stream-method *request* asks for, or say why not.
+
+        Runs the same era and ``_meta`` envelope checks as :meth:`dispatch`.  A stream
+        method exists only in the modern era: a legacy peer gets ``-32601``, exactly as
+        for any unknown method.  The handler's errors map the way ``dispatch`` maps
+        them (``McpInvalidParamsError`` -> ``-32602``, anything else -> ``-32603``).
+        """
+        prepared = self._prepare(request, era)
+        if isinstance(prepared, JsonRpcErrorResponse):
+            return prepared
+        params, era, _meta = prepared
+        handler = self._stream_handlers.get(request.method)
+        if handler is None or era is not ProtocolEra.MODERN or request.id is None:
+            return build_error_response(
+                id=request.id,
+                code=McpErrorCode.METHOD_NOT_FOUND,
+                message=f"Method not found: {request.method!r}",
+            )
+        try:
+            return await handler(params, request.id)
+        except McpInvalidParamsError as exc:
+            return build_error_response(
+                id=request.id,
+                code=McpErrorCode.INVALID_PARAMS,
+                message=f"Invalid parameter: {exc.field}",
+                data={"field": exc.field, "message": exc.message},
+            )
+        except Exception as exc:  # noqa: BLE001
+            return build_error_response(
+                id=request.id,
+                code=McpErrorCode.INTERNAL_ERROR,
+                message=f"Internal error: {exc}",
+                data={"type": type(exc).__name__},
+            )
+
     async def dispatch(
         self, request: JsonRpcRequest, *, era: ProtocolEra | None = None
     ) -> JsonRpcResponse | JsonRpcErrorResponse:
@@ -198,23 +284,10 @@ class McpDispatcher:
         omitted it is resolved from the request's ``_meta`` envelope.  It is
         exposed to handlers through :func:`current_era`.
         """
-        params: dict[str, Any] | None = request.params if isinstance(request.params, dict) else None
-        if era is None:
-            era = self.resolve_era(params)
-        try:
-            meta = parse_request_meta(params)
-        except RequestMetaError as exc:
-            return build_error_response(
-                id=request.id,
-                code=McpErrorCode.INVALID_PARAMS,
-                message=f"Invalid _meta envelope: {exc}",
-            )
-        if request.method != SERVER_DISCOVER:
-            # ``server/discover`` is how a peer learns the served revisions, so it
-            # is exempt: it must answer even for a revision we do not serve.
-            envelope_error = self._check_envelope_version(request, meta, era)
-            if envelope_error is not None:
-                return envelope_error
+        prepared = self._prepare(request, era)
+        if isinstance(prepared, JsonRpcErrorResponse):
+            return prepared
+        params, era, meta = prepared
         handler = self._handlers.get(request.method)
         if era is ProtocolEra.MODERN and request.method in MODERN_REMOVED_METHODS:
             handler = None  # removed in the modern era (not "helpfully" kept alive)

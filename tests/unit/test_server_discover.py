@@ -73,6 +73,9 @@ def test_discover_capabilities_match_initialize() -> None:
             "clientInfo": {"name": "t", "version": "0"},
         },
     )["result"]
+    # ``subscriptions`` is the one discover-only capability: ``subscriptions/listen`` is a
+    # modern-era method, so the legacy ``initialize`` result must not advertise it.
+    assert disc["capabilities"].pop("subscriptions") == {"listen": True}
     assert disc["capabilities"] == init["capabilities"]
     assert disc["serverInfo"] == init["serverInfo"]
     assert disc["instructions"] == init["instructions"] == "hello"

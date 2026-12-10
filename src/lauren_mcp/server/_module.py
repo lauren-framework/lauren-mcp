@@ -21,6 +21,14 @@ from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._envelope import EnvelopePolicy
 from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import build_initialize_result
+from lauren_mcp._server._listen import (
+    LISTEN_METHOD,
+    ChangeEvent,
+    ListenConfig,
+    SubscriptionHub,
+    list_method_for_notification,
+    parse_listen_params,
+)
 from lauren_mcp._server._mrtr import SECRET_ENV as MRTR_SECRET_ENV
 from lauren_mcp._server._mrtr import MrtrStateCodec
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -123,6 +131,7 @@ class McpServerModule:
         oauth_settings: Any | None = None,
         stateless_http: bool = False,
         event_store: EventStore | None = None,
+        listen: ListenConfig | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -203,6 +212,12 @@ class McpServerModule:
             legacy ``GET`` push channel (``Last-Event-ID``).  Legacy sessions only:
             sessionless traffic never uses it, and it is ignored (with a warning) when
             ``stateless_http=True``.  The in-memory store is per process.
+        listen:
+            :class:`~lauren_mcp.ListenConfig` bounding the modern-era
+            ``subscriptions/listen`` stream (queue size in frames and bytes, drop
+            policy, stream cap, idle timeout, keep-alive).  ``None`` (default) is
+            ``ListenConfig()``.  The stream is served on Streamable HTTP only; legacy
+            peers keep the ``GET`` channel and ``resources/subscribe``.
         instrument_otel:
             ``True``  — always instrument with OpenTelemetry (raises
             ``ImportError`` if ``opentelemetry-api`` is not installed).
@@ -464,6 +479,11 @@ class McpServerModule:
                     f"{sorted(SUPPORTED)}; got unsupported {sorted(_unknown)!r}"
                 )
         _declared_cache = server_meta.cache
+        _listen_config = listen if listen is not None else ListenConfig()
+        if not isinstance(_listen_config, ListenConfig):
+            raise TypeError(f"listen must be a ListenConfig, got {type(listen).__name__}")
+        # ``subscriptions/listen`` rides a POST-response stream: only Streamable HTTP has one.
+        _listen_served = effective_transport in ("streamable", "all")
         _server_metadata: dict[str, Any] = dict(
             getattr(server_cls, "__lauren_metadata__", None) or {}
         )
@@ -481,12 +501,17 @@ class McpServerModule:
                 registry: McpConnectionRegistry,
                 catalog: McpCatalogManager,
                 subscriptions: ResourceSubscriptionManager,
+                hub: SubscriptionHub,
                 server_instance: server_cls,  # type: ignore[valid-type]
             ) -> None:
                 self._dispatcher = dispatcher
                 self._registry = registry
                 self._catalog = catalog
                 self._subscriptions = subscriptions
+                # One registry: the manager a server class holds and the hub the
+                # transports read must be the same object.
+                subscriptions.use_hub(hub)
+                self._hub = hub
                 self._server_instance = server_instance
                 self._lifespan_gen: Any = None
                 self._lifespan_ctx: dict[str, Any] = {}
@@ -542,7 +567,23 @@ class McpServerModule:
                     catalog.register_resource(r)
                 for p in _prompts:
                     catalog.register_prompt(p)
-                catalog.set_broadcast_fn(self._registry.broadcast_method)
+                # Two taps off one mutation.  The synchronous one hands the change to
+                # ``subscriptions/listen`` streams in the order it happened — no task hop
+                # to reorder it against a resource update.  The async one fans out to the
+                # legacy transports' connections.  A stream is not in the connection
+                # registry, so nothing is delivered twice.
+                hub = self._hub
+                hub.configure(_listen_config)
+                registry = self._registry
+
+                async def _list_changed(method: str) -> None:
+                    await registry.broadcast_method(method)
+
+                def _list_changed_nowait(method: str) -> None:
+                    hub.publish_nowait(ChangeEvent("list", list_method_for_notification(method)))
+
+                catalog.set_sync_notify_hook(_list_changed_nowait)
+                catalog.set_broadcast_fn(_list_changed)
 
                 # --- initialize ---
                 _si = _resolved_server_info
@@ -591,6 +632,7 @@ class McpServerModule:
                         instructions=_instructions,
                         served_revisions=dispatcher.served_revisions,
                         completions=_has_completions,
+                        listen=_listen_served,
                     )
 
                 dispatcher.register(SERVER_DISCOVER, _discover_handler)
@@ -709,6 +751,32 @@ class McpServerModule:
                 dispatcher.register("resources/subscribe", _resources_subscribe)
                 dispatcher.register("resources/unsubscribe", _resources_unsubscribe)
 
+                # --- subscriptions/listen (modern era; a stream, not a result) ---
+                # What this server can honour follows what it advertises: a list is
+                # offered only when its ``listChanged`` capability is, per-URI
+                # subscriptions only when ``resources.subscribe`` is.
+                _listen_supports: set[str] = set()
+                for _cap, _list_method in (
+                    (_sc.tools, "tools/list"),
+                    (_sc.prompts, "prompts/list"),
+                    (_sc.resources, "resources/list"),
+                ):
+                    if _cap and _cap.get("listChanged"):
+                        _listen_supports.add(_list_method)
+                if _sc.resources and _sc.resources.get("subscribe"):
+                    _listen_supports.add("resources/subscribe")
+                _listen_supported = frozenset(_listen_supports)
+
+                async def _subscriptions_listen(
+                    params: dict[str, Any] | None, ident: str | int
+                ) -> Any:
+                    filt, snapshot, coalesce = parse_listen_params(
+                        params, hub.config, _listen_supported
+                    )
+                    return hub.open(ident, filt, snapshot=snapshot, coalesce_ms=coalesce)
+
+                dispatcher.register_stream(LISTEN_METHOD, _subscriptions_listen)
+
                 # --- prompts ---
                 _pl_inner = make_prompts_list_handler(catalog.list_prompts)
                 _pg_inner = make_prompts_get_handler(srv, catalog.list_prompts)
@@ -753,7 +821,10 @@ class McpServerModule:
 
             @pre_destruct
             async def _shutdown(self) -> None:
-                """Close the lifespan generator at server shutdown."""
+                """End open listen streams and close the lifespan generator at shutdown."""
+                # Streams first: an open stream keeps its HTTP response (and so the
+                # server's graceful shutdown) waiting until it is told to end.
+                self._hub.close_all("server_shutdown")
                 gen = self._lifespan_gen
                 self._lifespan_gen = None
                 if gen is not None:
@@ -829,6 +900,7 @@ class McpServerModule:
             StreamableSessionStore,
             McpConnectionRegistry,
             McpCatalogManager,
+            SubscriptionHub,
             ResourceSubscriptionManager,
             _McpHandlerRegistrar,
             *_composition_providers,
