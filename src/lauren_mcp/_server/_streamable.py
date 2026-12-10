@@ -16,6 +16,7 @@ which shape a request gets.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import secrets
@@ -36,6 +37,7 @@ from lauren_mcp._server._discover import SERVER_DISCOVER, ordered_revisions
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import negotiate_version
+from lauren_mcp._server._listen import ListenStream
 from lauren_mcp._server._meta_envelope import declares_modern_envelope
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -227,7 +229,7 @@ def _sessionless_refusal(verb: str, route: RequestRoute) -> Response:
     if route.era is ProtocolEra.MODERN:
         what = (
             "GET push channel was removed in 2026-07-28; its replacement is the "
-            "'subscriptions/listen' request (not implemented by this server yet)"
+            "'subscriptions/listen' request (POST it with Accept: text/event-stream)"
             if verb == "GET"
             else "DELETE is not supported in 2026-07-28: there is no session to tear down"
         )
@@ -258,9 +260,52 @@ def _challenge_response(decision: Any, policy: Any) -> Response:
     )
 
 
+async def _watch_disconnect(request: Request, stream: ListenStream) -> None:
+    """Close *stream* when the client goes away.
+
+    The generator that writes the stream is parked on an empty queue, so it would not
+    notice a closed connection until the next frame (ASGI servers drop writes to a dead
+    peer silently).  The request body is already consumed, so ``receive()`` now blocks
+    until the server reports ``http.disconnect``.
+    """
+    receive = getattr(request, "_receive", None)
+    if receive is None:
+        return
+    try:
+        while True:
+            message = await receive()
+            if message.get("type") == "http.disconnect":
+                stream.close("disconnected")
+                return
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001
+        _logger.debug("subscriptions/listen: disconnect watcher stopped", exc_info=True)
+
+
 def _accepts_sse(request: Request) -> bool:
     accept = request.headers.get("accept") or ""
     return "text/event-stream" in accept
+
+
+async def _listen_events(
+    request: Request, stream: ListenStream
+) -> AsyncGenerator[ServerSentEvent, None]:
+    """SSE events of one ``subscriptions/listen`` stream.
+
+    No ``id:`` is ever set: the revision that introduced this stream removed SSE
+    resumability, so there is nothing a client could resume from.  Whatever ends the
+    iteration (the stream ending, the client leaving, a cancelled response task) runs
+    the ``finally``: the disconnect watcher is cancelled and the stream's own
+    generator is closed, which unregisters it from the hub.
+    """
+    watcher = asyncio.create_task(_watch_disconnect(request, stream))
+    try:
+        async with contextlib.aclosing(stream.frames()) as frames:
+            async for frame in frames:
+                yield ServerSentEvent(event=frame.event, data=frame.data)
+    finally:
+        watcher.cancel()
 
 
 def mcp_streamable_http_controller(
@@ -342,15 +387,25 @@ def mcp_streamable_http_controller(
     # at construction, not on the first request.
     _enforcement = resolve_enforcement(oauth_settings)
 
-    async def _authorize(request: Request) -> Response | None:
-        """Return a challenge response when the request is not authorised, else ``None``."""
+    async def _authorize_with_expiry(request: Request) -> tuple[Response | None, float | None]:
+        """Authorise *request*: ``(challenge, None)`` when refused, else ``(None, exp)``.
+
+        *exp* is the token's expiry (epoch seconds) when it has one, so a long-lived
+        stream can end when the token that opened it expires.
+        """
         if _enforcement is None:
-            return None
+            return None, None
         verifier, policy = _enforcement
         decision = await authenticate_bearer(request.headers.get("authorization"), verifier, policy)
-        if decision.allowed:
-            return None
-        return _challenge_response(decision, policy)
+        if not decision.allowed:
+            return _challenge_response(decision, policy), None
+        exp = decision.claims.get("exp") if decision.claims is not None else None
+        valid = isinstance(exp, (int, float)) and not isinstance(exp, bool)
+        return None, float(exp) if valid else None  # type: ignore[arg-type]
+
+    async def _authorize(request: Request) -> Response | None:
+        """Return a challenge response when the request is not authorised, else ``None``."""
+        return (await _authorize_with_expiry(request))[0]
 
     @controller(base_path)
     class McpStreamableController:
@@ -378,7 +433,7 @@ def mcp_streamable_http_controller(
         ) -> Response | EventStream:
             # Authenticate before the body is read, so an unauthenticated caller
             # never reaches the JSON-RPC parser.
-            denied = await _authorize(request)
+            denied, token_expires_at = await _authorize_with_expiry(request)
             if denied is not None:
                 return denied
             try:
@@ -408,7 +463,11 @@ def mcp_streamable_http_controller(
                 if header_error is not None:
                     return _json_response(header_error.to_json(), status=400)
                 return await self._handle_stateless(
-                    request, msg, execution_context=execution_context, era=route.era
+                    request,
+                    msg,
+                    execution_context=execution_context,
+                    era=route.era,
+                    token_expires_at=token_expires_at,
                 )
 
             # --- Client responses to server-initiated RPCs ---
@@ -460,6 +519,7 @@ def mcp_streamable_http_controller(
             *,
             execution_context: ExecutionContext | None = None,
             era: ProtocolEra | None = None,
+            token_expires_at: float | None = None,
         ) -> Response | EventStream:
             """Process a single JSON-RPC message with no session state.
 
@@ -482,6 +542,12 @@ def mcp_streamable_http_controller(
                     None, McpErrorCode.INVALID_REQUEST, "Unsupported message"
                 )
                 return _json_response(err.to_json(), status=400)
+
+            # ``subscriptions/listen`` (modern only) answers with a stream that outlives
+            # the request.  A legacy peer never reaches this branch: its call falls
+            # through to ``dispatch``, which has no such method (``-32601``).
+            if era is ProtocolEra.MODERN and self._dispatcher.has_stream(msg.method):
+                return await self._handle_listen(request, msg, token_expires_at)
 
             # Build a per-request binding with a local queue for notifications.
             local_queue: asyncio.Queue[str] = asyncio.Queue()
@@ -549,6 +615,37 @@ def mcp_streamable_http_controller(
                     raise
 
             return EventStream(_stateless_generator())
+
+        async def _handle_listen(
+            self, request: Request, msg: JsonRpcRequest, token_expires_at: float | None
+        ) -> Response | EventStream:
+            """Open a ``subscriptions/listen`` stream.
+
+            Authorization and the transport-security guard have already run (the guard
+            wraps the controller; ``handle_post`` authorises before reading the body), so
+            nothing here is reachable by an unauthenticated caller.  The stream is only
+            built after the request validated, and it registers with the hub when the
+            response starts being written, so a response that never starts holds nothing.
+            """
+            if not _accepts_sse(request):
+                return _json_response(
+                    json.dumps(
+                        {"error": "subscriptions/listen requires 'Accept: text/event-stream'"}
+                    ),
+                    status=406,
+                )
+            hub = self._subscriptions.hub
+            if hub.at_capacity():
+                return _json_response(
+                    json.dumps({"error": "too many open subscriptions/listen streams"}),
+                    status=503,
+                    headers=[("retry-after", "5")],
+                )
+            opened = await self._dispatcher.open_stream(msg, era=ProtocolEra.MODERN)
+            if isinstance(opened, JsonRpcErrorResponse):
+                return _json_response(opened.to_json())
+            opened.expires_at = token_expires_at
+            return EventStream(_listen_events(request, opened), keep_alive=hub.config.keep_alive_s)
 
         async def _handle_initialize(self, request: Request, msg: JsonRpcRequest) -> Response:
             params = msg.params if isinstance(msg.params, dict) else {}

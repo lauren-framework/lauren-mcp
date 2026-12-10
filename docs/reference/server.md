@@ -868,7 +868,7 @@ before. With it, the whole endpoint is sessionless:
 | `POST initialize` (legacy, `stateless_http`) | `200`, the negotiated version, no `Mcp-Session-Id` |
 | `POST initialize` (modern) | `-32601`: the method does not exist in `2026-07-28` |
 | any `POST` carrying a stale `Mcp-Session-Id` | served; the id is ignored (a modern request logs this once per process) |
-| `GET` | `405`, `Allow: POST`. For a modern peer the body names `subscriptions/listen`, its replacement (not implemented by this server yet) |
+| `GET` | `405`, `Allow: POST`. For a modern peer the body names `subscriptions/listen`, its replacement |
 | `DELETE` | `405`, `Allow: POST`: there is no session to tear down |
 | `Mcp-Protocol-Version` naming an unserved revision | `400`, `-32602`, `error.data.supported` lists the served ones |
 | `Mcp-Protocol-Version` disagreeing with `_meta` | `400`, `-32602` |
