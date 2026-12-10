@@ -759,7 +759,9 @@ async def test_streamable_cancel_request_notification(monkeypatch: Any) -> None:
     cancelled_ids: list[Any] = []
     original_cancel = ctrl._dispatcher.cancel
 
-    def _fake_cancel(req_id: Any, *, reason: str | None = None) -> bool:
+    def _fake_cancel(
+        req_id: Any, *, reason: str | None = None, connection: str | None = None
+    ) -> bool:
         cancelled_ids.append(req_id)
         return False
 
