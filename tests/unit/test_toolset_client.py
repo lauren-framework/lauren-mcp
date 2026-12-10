@@ -20,10 +20,18 @@ class _Client(_McpBaseRemoteClient):
     async def _send_raw(self, obj: dict[str, Any]) -> None:
         self.sent.append(obj)
 
-    async def _start_connection(self) -> None: pass
-    async def _close_connection(self) -> None: pass
-    async def connect(self) -> None: pass
-    async def close(self) -> None: pass
+    async def _start_connection(self) -> None:
+        pass
+
+    async def _close_connection(self) -> None:
+        pass
+
+    async def connect(self) -> None:
+        pass
+
+    async def close(self) -> None:
+        pass
+
     async def _request(self, method: str, params: Any = None) -> Any:
         return self.result
 
@@ -33,15 +41,18 @@ DIGEST = compute_toolset_digest(TOOLS)
 
 
 async def test_fixed_pin_accepts_matching_tools_list() -> None:
-    client = _Client({"tools": TOOLS, "_meta": {"lauren-mcp/toolsetDigest": DIGEST}},
-                     pin_toolset_digest=DIGEST)
+    client = _Client(
+        {"tools": TOOLS, "_meta": {"lauren-mcp/toolsetDigest": DIGEST}}, pin_toolset_digest=DIGEST
+    )
     got = await client.list_tools()
     assert [t.name for t in got] == ["read"]
 
 
 async def test_fixed_pin_rejects_mismatch() -> None:
-    client = _Client({"tools": TOOLS, "_meta": {"lauren-mcp/toolsetDigest": "sha256:wrong"}},
-                     pin_toolset_digest=DIGEST)
+    client = _Client(
+        {"tools": TOOLS, "_meta": {"lauren-mcp/toolsetDigest": "sha256:wrong"}},
+        pin_toolset_digest=DIGEST,
+    )
     with pytest.raises(McpToolsetDigestMismatch):
         await client.list_tools()
 
@@ -61,8 +72,10 @@ async def test_tofu_records_then_calls_change_handler_without_repinning() -> Non
         on_toolset_change=lambda old, new: changed.append((old, new)),
     )
     await client.list_tools()
-    client.result = {"tools": [{"name": "write"}],
-                     "_meta": {"lauren-mcp/toolsetDigest": "sha256:new"}}
+    client.result = {
+        "tools": [{"name": "write"}],
+        "_meta": {"lauren-mcp/toolsetDigest": "sha256:new"},
+    }
     await client.list_tools(force_refresh=True)
     assert client._observed_toolset_digest == "sha256:new"
     assert changed == [(DIGEST, "sha256:new")]
