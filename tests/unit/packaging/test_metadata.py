@@ -32,7 +32,9 @@ def test_every_extra_named_in_src_and_docs_exists() -> None:
     roots = [ROOT / "src", ROOT / "docs", ROOT / "skills", ROOT / "README.md"]
     files: list[pathlib.Path] = []
     for r in roots:
-        files += [r] if r.is_file() else [f for f in r.rglob("*") if f.suffix in {".py", ".md", ".txt"}]
+        files += (
+            [r] if r.is_file() else [f for f in r.rglob("*") if f.suffix in {".py", ".md", ".txt"}]
+        )
     seen: set[str] = set()
     for f in files:
         for m in pattern.finditer(f.read_text(errors="ignore")):
@@ -69,7 +71,7 @@ def test_python_floor_matches_classifiers_and_ci() -> None:
     assert nox_versions is not None
     assert sorted(eval(nox_versions.group(1))) == classifiers  # noqa: S307
     ci = (ROOT / ".github/workflows/tests.yml").read_text()
-    assert re.search(r'python-version: \[%s\]' % ", ".join(f'"{v}"' for v in classifiers), ci)
+    assert re.search(r"python-version: \[%s\]" % ", ".join(f'"{v}"' for v in classifiers), ci)
 
 
 def test_typed_marker() -> None:
@@ -79,9 +81,14 @@ def test_typed_marker() -> None:
 
 def test_readme_and_installation_list_same_extras_in_same_order() -> None:
     pat = re.compile(r'pip install "lauren-mcp\[([a-z]+)\]"')
-    readme = pat.findall((ROOT / "README.md").read_text().split("\n## Installation")[1].split("\n## ")[0])
+    readme = pat.findall(
+        (ROOT / "README.md").read_text().split("\n## Installation")[1].split("\n## ")[0]
+    )
     inst = pat.findall(
-        (ROOT / "docs/getting-started/installation.md").read_text().split("## Extras overview")[1].split("\n## ")[0]
+        (ROOT / "docs/getting-started/installation.md")
+        .read_text()
+        .split("## Extras overview")[1]
+        .split("\n## ")[0]
     )
     assert readme == inst == ["ws", "http", "pydantic", "msgspec", "cli", "otel", "all"]
 

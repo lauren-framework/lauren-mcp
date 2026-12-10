@@ -127,7 +127,6 @@ async def test_unsubscribe_cleans_up_empty_uri(manager: ResourceSubscriptionMana
     assert manager.get_subscribers("file:///sole.txt") == {}
 
 
-
 async def test_notifications_are_scoped_to_the_subscribed_uri(
     manager: ResourceSubscriptionManager,
 ) -> None:

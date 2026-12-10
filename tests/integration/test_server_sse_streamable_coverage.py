@@ -1604,3 +1604,46 @@ async def test_streamable_delete_cleans_resource_subscriptions() -> None:
     assert response.status == 204
     assert ctrl._subscriptions.subscription_count == 0
     assert ctrl._sessions.get(session.session_id) is None
+
+
+async def test_sse_cancel_notification_reaches_the_dispatcher(monkeypatch: Any) -> None:
+    """The SSE POST path accepts ``notifications/cancelled`` and forwards it.
+
+    Regression test: the SSE controller used to log-and-ignore every notification,
+    so a cancel on this transport never reached the dispatcher.
+    """
+    from lauren_mcp._server._dispatcher import McpDispatcher
+    from lauren_mcp._server._session import SseSessionStore
+
+    app = _make_sse_app(_SseCovServer)
+    client = TestClient(app)
+    sessions: SseSessionStore = await app.container.resolve(SseSessionStore)
+    session_id = "cancel-session"
+    sessions.create(session_id)
+
+    called: list[tuple[Any, Any]] = []
+    original = McpDispatcher.cancel
+
+    def _spy(self: Any, request_id: Any, *, reason: Any = None, connection: Any = None) -> bool:
+        called.append((request_id, connection))
+        return False
+
+    monkeypatch.setattr(McpDispatcher, "cancel", _spy)
+    try:
+        resp = client.post(
+            "/sse-cov/",
+            content=json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/cancelled",
+                    "params": {"requestId": "x-1"},
+                }
+            ).encode(),
+            headers={"content-type": "application/json", _SESSION_HEADER: session_id},
+        )
+    finally:
+        monkeypatch.setattr(McpDispatcher, "cancel", original)
+
+    assert resp.status_code == 202
+    assert called and called[0][0] == "x-1"
+    assert called[0][1] == session_id  # scoped to the SSE session

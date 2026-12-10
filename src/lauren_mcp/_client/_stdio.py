@@ -184,6 +184,9 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         )
         self._pending = {}
         self._next_id = 0
+        # Ids are reused after a restart, so a cancel recorded against the old
+        # process must not block one for the new process's request with the same id.
+        self._cancelled_ids = set()
         self._initialized = False
         self._reader_task = asyncio.create_task(self._read_loop())
         self._stderr_tail = []
@@ -294,7 +297,7 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
             )
             return await fut
         except asyncio.CancelledError:
-            if self._cancel_on_cancel:
+            if getattr(self, "_cancel_on_cancel", True):
                 with contextlib.suppress(Exception):
                     await self._send_raw(
                         {

@@ -347,9 +347,7 @@ async def test_expired_token_ends_stream() -> None:
     import time
 
     hub = SubscriptionHub()
-    stream = _open(
-        hub, _filter(uris=("mem://a",)), snapshot=False, expires_at=time.time() + 0.05
-    )
+    stream = _open(hub, _filter(uris=("mem://a",)), snapshot=False, expires_at=time.time() + 0.05)
     frames = stream.frames()
     await _take(frames, 1)
     out = [f async for f in frames]

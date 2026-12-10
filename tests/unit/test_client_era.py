@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
+import inspect
 from typing import Any
 
 import pytest
@@ -94,4 +94,14 @@ def test_protocol_exposes_era_surface() -> None:
 
     assert isinstance(McpClientProtocol.era, property)
     assert isinstance(McpClientProtocol.negotiated_era, property)
-    assert asyncio.iscoroutinefunction(McpClientProtocol.discover)
+    assert inspect.iscoroutinefunction(McpClientProtocol.discover)
+
+
+async def test_auto_does_not_settle_modern_on_a_legacy_only_discovery() -> None:
+    """``server/discover`` can be registered by a server that serves only legacy revisions."""
+    client = _Features(
+        {"protocolVersions": ["2025-11-25"], "capabilities": {}, "serverInfo": {"name": "s"}},
+        era="auto",
+    )
+    assert await _settle(client) == "legacy"
+    assert client.negotiated_era == "legacy"

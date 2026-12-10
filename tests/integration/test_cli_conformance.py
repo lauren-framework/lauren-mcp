@@ -69,7 +69,8 @@ def test_gate_fails_on_pass_to_fail(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        "lauren_mcp.conformance.runner.run_scenario", lambda sc, http_url, stateless_url=None: ("fail", "forced")
+        "lauren_mcp.conformance.runner.run_scenario",
+        lambda sc, http_url, stateless_url=None: ("fail", "forced"),
     )
     ok = {"scenarios": {"legacy/initialize-echo-2025-11-25": "pass"}}
     assert _stdio_run(tmp_path, ok) == 1

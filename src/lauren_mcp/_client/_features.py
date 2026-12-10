@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 from lauren_mcp._client._cache import ListCache
-from lauren_mcp._mcp_version import LATEST, MODERN, SUPPORTED
+from lauren_mcp._mcp_version import LATEST, MODERN, MODERN_REVISIONS, SUPPORTED
 from lauren_mcp._types import (
     JsonRpcNotification,
     JsonRpcRequest,
@@ -163,20 +163,26 @@ class _ClientFeaturesMixin:
             self._negotiated_era = "legacy"
             return "legacy"
         found = await discover()
-        # Only a real discovery answer settles the era: a legacy server that answers
-        # some other dict (or echoes ``initialize``) must still get the handshake.
-        if found is not None and isinstance(found.get("protocolVersions"), list):
+        # A modern era is settled only by a discovery answer that names a modern
+        # revision.  We register ``server/discover`` even when ``protocol_eras``
+        # narrows the served revisions to legacy, so the method's presence alone
+        # says nothing about the era; the version list does.
+        versions = found.get("protocolVersions") if found is not None else None
+        modern = isinstance(versions, list) and any(
+            isinstance(v, str) and v in MODERN_REVISIONS for v in versions
+        )
+        if found is not None and modern:
             capabilities = found.get("capabilities")
             server_info = found.get("serverInfo")
             if isinstance(capabilities, dict):
                 self._server_capabilities = dict(capabilities)
             if isinstance(server_info, dict):
                 self._server_info = dict(server_info)
-            versions = found.get("protocolVersions")
-            if isinstance(versions, list) and versions and isinstance(versions[0], str):
-                self._negotiated_protocol_version = versions[0]
-            else:
-                self._negotiated_protocol_version = self._requested_protocol_version
+            # Prefer a modern revision when several are served.
+            assert isinstance(versions, list)
+            served: list[str] = [v for v in versions if isinstance(v, str)]
+            modern_versions = [v for v in served if v in MODERN_REVISIONS]
+            self._negotiated_protocol_version = modern_versions[0] if modern_versions else served[0]
             self._negotiated_era = "modern"
             self._initialized = True
             return "modern"
@@ -289,9 +295,6 @@ class _ClientFeaturesMixin:
             self._invoke_all(self._list_changed_handlers, _LIST_CHANGED_METHODS[msg.method])
         elif msg.method == "notifications/resources/updated":
             uri = params.get("uri", "")
-            # A changed resource invalidates cached reads of that URI, and only that
-            # URI: the list of resources did not change.
-            self._list_cache.invalidate(f"resource:{uri}")
             self._invoke_all(self._resource_updated_handlers, uri)
         elif msg.method == "notifications/roots/list_changed":
             self._invoke_all_no_args(self._roots_changed_handlers)
