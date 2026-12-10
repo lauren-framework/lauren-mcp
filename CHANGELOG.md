@@ -124,6 +124,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   connection key; existing two-argument calls keep their old behaviour only for the
   unscoped `None` key.
 
+### Added
+
+- Python 3.15 is a supported runtime and a CI target. The classifiers, the nox
+  `SUPPORTED_PYTHONS` list, the unit/integration and extras matrices, and the install
+  docs all include it. `requires-python` stays `>=3.11`.
+
 ### Changed
 
 - A `2026-07-28` peer calling `initialize` now gets `-32601` on every transport; the method
