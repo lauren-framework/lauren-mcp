@@ -2004,6 +2004,44 @@ class TestClientCredentialsProviderAdditional:
                 pass
 
 
+class TestStreamableLastEventId:
+    """The GET push channel resumes with ``last-event-id`` after a drop."""
+
+    async def test_last_event_id_is_captured_and_replayed(self):
+        from lauren_mcp._client._streamable import McpStreamableHttpClient
+
+        real = httpx.AsyncClient
+        calls: list[dict[str, str]] = []
+        bodies = [
+            b'id: s1:1\nevent: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n',
+            b"",
+        ]
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            if request.method == "GET":
+                calls.append(dict(request.headers))
+                body = bodies.pop(0) if bodies else b""
+                return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                                      content=body)
+            return httpx.Response(202)
+
+        transport = httpx.MockTransport(_handler)
+        with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
+            MockClient.side_effect = lambda *a, **kw: real(transport=transport, *a, **kw)
+            client = McpStreamableHttpClient("http://testserver/mcp", max_retries=0)
+            try:
+                await client._start_connection()
+                client._session_id = "sid"
+                await client._push_loop()
+                assert client._last_event_id == "s1:1"
+                await client._push_loop()  # resumes
+            finally:
+                client._http_client = None
+
+        assert "last-event-id" not in {k.lower() for k in calls[0]}
+        assert calls[1].get("last-event-id") == "s1:1"
+
+
 class TestStreamableClientListen:
     """``McpStreamableHttpClient.listen()``: one POST, an SSE stream, framed notifications."""
 
