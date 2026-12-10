@@ -94,6 +94,7 @@ async def build_wired_dispatcher(
 ) -> tuple[McpDispatcher, object]:
     """Create a module, instantiate dispatcher + server directly, call _register_handlers."""
     from lauren_mcp._server._catalog import McpCatalogManager
+    from lauren_mcp._server._listen import SubscriptionHub
     from lauren_mcp._server._registry import McpConnectionRegistry
     from lauren_mcp._server._subscriptions import ResourceSubscriptionManager
 
@@ -109,6 +110,7 @@ async def build_wired_dispatcher(
         McpConnectionRegistry(),
         McpCatalogManager(),
         ResourceSubscriptionManager(),
+        SubscriptionHub(),
         server_instance,
     )
     await registrar._register_handlers()
