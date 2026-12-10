@@ -47,8 +47,15 @@ def _codec(**kw: Any) -> MrtrStateCodec:
     return MrtrStateCodec(secret=SECRET, **kw)
 
 
-def _token(codec: MrtrStateCodec, tool: str = "book_flight", digest: str = "d") -> str:
-    return codec.encode(tool=tool, digest=digest, pending=["k"], answers={}, data={})
+def _token(
+    codec: MrtrStateCodec,
+    tool: str = "book_flight",
+    digest: str = "d",
+    method: str = "tools/call",
+) -> str:
+    return codec.encode(
+        tool=tool, digest=digest, pending=["k"], answers={}, data={}, method=method
+    )
 
 
 def _field(exc: pytest.ExceptionInfo[McpInvalidParamsError]) -> str:
@@ -430,3 +437,22 @@ def test_state_json_is_what_we_expect() -> None:
     body = json.loads(zlib.decompress(raw))
     assert version == "v1" and mac
     assert set(body) == {"t", "m", "a", "p", "r", "d", "iat"}
+
+
+def test_codec_round_trips_a_non_tools_call_method() -> None:
+    codec = _codec()
+    token = _token(codec, method="prompts/get")
+    state = codec.decode(token, tool="book_flight", digest="d", method="prompts/get")
+    assert state.pending == ("k",)
+
+
+def test_codec_rejects_a_token_from_another_method() -> None:
+    """A tools/call token must not resume a prompts/get, or a token could cross methods."""
+    codec = _codec()
+    with pytest.raises(McpInvalidParamsError, match="not issued for this tool") as exc:
+        codec.decode(_token(codec), tool="book_flight", digest="d", method="prompts/get")
+    assert _field(exc) == "requestState"
+
+    token = _token(codec, method="resources/read")
+    with pytest.raises(McpInvalidParamsError):
+        codec.decode(token, tool="book_flight", digest="d", method="tools/call")

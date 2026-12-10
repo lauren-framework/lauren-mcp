@@ -7,11 +7,21 @@ import json
 from typing import Any
 
 import pytest
-from lauren import LaurenFactory, module
+from lauren import LaurenFactory, interceptor, module, use_interceptors
 from lauren.testing import TestClient, WsTestClient
 
-from lauren_mcp import McpServerModule, McpToolContext, MrtrStateCodec, mcp_server, mcp_tool
+from lauren_mcp import (
+    McpServerModule,
+    McpToolContext,
+    MrtrStateCodec,
+    mcp_prompt,
+    mcp_resource,
+    mcp_server,
+    mcp_tool,
+)
 from lauren_mcp._era import META_REVISION_KEY
+from lauren_mcp._server._exec_context import McpExecutionContext
+from lauren_mcp.server._handlers import McpCallHandler
 from lauren_mcp._mcp_version import MODERN
 
 _CLOCK = [1_000_000.0]
@@ -347,3 +357,172 @@ async def test_legacy_peer_still_gets_elicitation_create() -> None:
     assert seen == ["Your name?", "Confirm LIS for Ada?"]
     assert "resultType" not in result
     assert result["content"][0]["text"] == "booked LIS for Ada"
+
+
+# ---------------------------------------------------------------------------
+# MRTR on prompts/get and resources/read
+# ---------------------------------------------------------------------------
+
+
+@mcp_server("/mcp")
+class _Docs:
+    @mcp_prompt()
+    async def summarise(self, topic: str, ctx: McpToolContext) -> str:
+        """Ask for a tone, then build the prompt."""
+        answer = await ctx.request_input(key="tone", message="Tone?", schema=_NAME_SCHEMA)
+        return f"Summarise {topic} in a {answer['name']} tone."
+
+    @mcp_resource("mem://doc/{name}")
+    async def read_doc(self, name: str, ctx: McpToolContext) -> str:
+        """A document; asks for a key first."""
+        answer = await ctx.request_input(key="key", message="Key?", schema=_NAME_SCHEMA)
+        return f"{name}:{answer['name']}"
+
+
+def _docs_client() -> TestClient:
+    @module(imports=[McpServerModule.for_root(_Docs, transport="streamable", mrtr_codec=_CODEC)])
+    class _App:
+        pass
+
+    return TestClient(LaurenFactory.create(_App))
+
+
+def test_prompts_get_returns_input_required_then_resumes() -> None:
+    c = _docs_client()
+    first = _rpc(
+        c, {**_meta(), "name": "summarise", "arguments": {"topic": "cats"}}, method="prompts/get"
+    )
+    res = first["result"]
+    assert res["resultType"] == "input_required"
+    assert list(res["inputRequests"]) == ["tone"]
+
+    second = _rpc(
+        c,
+        {
+            **_meta(),
+            "name": "summarise",
+            "arguments": {"topic": "cats"},
+            "requestState": res["requestState"],
+            "inputResponses": {"tone": {"action": "accept", "content": {"name": "wry"}}},
+        },
+        method="prompts/get",
+    )["result"]
+    assert second["messages"][0]["content"]["text"] == "Summarise cats in a wry tone."
+
+
+def test_resources_read_returns_input_required_then_resumes() -> None:
+    c = _docs_client()
+    first = _rpc(c, {**_meta(), "uri": "mem://doc/a"}, method="resources/read")["result"]
+    assert first["resultType"] == "input_required"
+    assert list(first["inputRequests"]) == ["key"]
+
+    second = _rpc(
+        c,
+        {
+            **_meta(),
+            "uri": "mem://doc/a",
+            "requestState": first["requestState"],
+            "inputResponses": {"key": {"action": "accept", "content": {"name": "xyz"}}},
+        },
+        method="resources/read",
+    )["result"]
+    assert second["contents"][0]["text"] == "a:xyz"
+
+
+def test_a_tools_call_token_is_refused_by_prompts_get() -> None:
+    """The token is method-bound: a ``tools/call`` state cannot resume a ``prompts/get``."""
+    token = _call(_client())["result"]["requestState"]
+    out = _rpc(
+        _docs_client(),
+        {**_meta(), "name": "summarise", "arguments": {"topic": "cats"}, "requestState": token},
+        method="prompts/get",
+    )
+    assert out["error"]["code"] == -32602
+
+
+def test_a_prompts_get_token_is_refused_by_resources_read() -> None:
+    token = _rpc(
+        _docs_client(),
+        {**_meta(), "name": "summarise", "arguments": {"topic": "cats"}},
+        method="prompts/get",
+    )["result"]["requestState"]
+    out = _rpc(
+        _docs_client(),
+        {**_meta(), "uri": "mem://doc/a", "requestState": token},
+        method="resources/read",
+    )
+    assert out["error"]["code"] == -32602
+
+
+def test_a_token_cannot_be_replayed_against_another_uri() -> None:
+    c = _docs_client()
+    token = _rpc(c, {**_meta(), "uri": "mem://doc/a"}, method="resources/read")["result"][
+        "requestState"
+    ]
+    out = _rpc(
+        c,
+        {
+            **_meta(),
+            "uri": "mem://doc/b",
+            "requestState": token,
+            "inputResponses": {"key": {"action": "accept", "content": {"name": "x"}}},
+        },
+        method="resources/read",
+    )
+    assert out["error"]["code"] == -32602
+
+
+@interceptor()
+class _PassthroughInterceptor:
+    """Passes through; exists only to exercise the resource interceptor path."""
+
+    async def intercept(self, ctx: McpExecutionContext, call_handler: McpCallHandler) -> dict:
+        return await call_handler.handle()
+
+
+@mcp_server("/mcp")
+class _GuardedDocs:
+    @use_interceptors(_PassthroughInterceptor)
+    @mcp_resource("mem://guarded/{name}")
+    async def read_guarded(self, name: str, ctx: McpToolContext) -> str:
+        """A resource with an interceptor that still needs input."""
+        answer = await ctx.request_input(key="key", message="Key?", schema=_NAME_SCHEMA)
+        return f"guarded:{name}:{answer['name']}"
+
+
+def test_resource_with_an_interceptor_still_returns_input_required() -> None:
+    """The interceptor branch must not bypass MRTR."""
+    @module(
+        imports=[McpServerModule.for_root(_GuardedDocs, transport="streamable", mrtr_codec=_CODEC)]
+    )
+    class _App:
+        pass
+
+    c = TestClient(LaurenFactory.create(_App))
+    first = _rpc(c, {**_meta(), "uri": "mem://guarded/a"}, method="resources/read")["result"]
+    assert first["resultType"] == "input_required"
+    assert list(first["inputRequests"]) == ["key"]
+
+
+def test_a_legacy_peer_gets_a_context_not_a_crash() -> None:
+    """No ``_meta`` means a legacy peer: the prompt runs, and input falls back."""
+    @module(
+        imports=[
+            McpServerModule.for_root(
+                _Docs, transport="streamable", stateless_http=True, mrtr_codec=_CODEC
+            )
+        ]
+    )
+    class _App:
+        pass
+
+    c = TestClient(LaurenFactory.create(_App))
+    # A legacy peer sends no ``_meta`` envelope at all.
+    out = _rpc(
+        c, {"name": "summarise", "arguments": {"topic": "cats"}}, method="prompts/get"
+    )
+    # The nested elicitation has no client RPC over this transport, so the prompt
+    # raises the documented "not available" error rather than a TypeError.
+    message = out["error"]["message"]
+    assert "elicitation" in message.lower() or "server-to-client" in message.lower()
+    assert "TypeError" not in message

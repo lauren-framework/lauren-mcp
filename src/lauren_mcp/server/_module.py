@@ -689,6 +689,8 @@ class McpServerModule:
                     container=self._container,
                     owning_module=_McpModule,
                     server_metadata=_server_metadata,
+                    context_factory=context_factory,
+                    mrtr_codec=mrtr_codec,
                 )
 
                 async def _resources_list(params: dict[str, Any] | None) -> dict[str, Any]:
@@ -779,7 +781,12 @@ class McpServerModule:
 
                 # --- prompts ---
                 _pl_inner = make_prompts_list_handler(catalog.list_prompts)
-                _pg_inner = make_prompts_get_handler(srv, catalog.list_prompts)
+                _pg_inner = make_prompts_get_handler(
+                    srv,
+                    catalog.list_prompts,
+                    context_factory=context_factory,
+                    mrtr_codec=mrtr_codec,
+                )
 
                 async def _prompts_list(params: dict[str, Any] | None) -> dict[str, Any]:
                     return await _pl_inner(_Req(method="prompts/list", params=params))

@@ -774,12 +774,19 @@ def _resume_mrtr(
     arguments: dict[str, Any],
     tool: str,
     codec: MrtrStateCodec | None,
+    *,
+    method: str = "tools/call",
 ) -> MrtrCall:
-    """Build the MRTR state of one modern ``tools/call``, resuming from ``requestState``.
+    """Build the MRTR state of one modern request, resuming from ``requestState``.
 
     A first call has neither ``requestState`` nor usable ``inputResponses``.  A retry
-    carries the signed state (verified here: signature, tool, arguments, expiry) and
-    the answers to the keys that state says were pending.  ``-32602`` on any defect.
+    carries the signed state (verified here: signature, method, tool, arguments,
+    expiry) and the answers to the keys that state says were pending.  ``-32602`` on
+    any defect.
+
+    *arguments* is whatever identifies the request for the token digest: the call's
+    arguments for ``tools/call``, the prompt arguments for ``prompts/get``, or
+    ``{"uri": ...}`` for ``resources/read``.
     """
     responses = read_input_responses(params.get("inputResponses"))
     digest = arguments_digest(arguments)
@@ -787,10 +794,14 @@ def _resume_mrtr(
     answers: dict[str, Any] = {}
     data: dict[str, Any] = {}
     if token is not None:
-        state: MrtrState = (codec or default_codec()).decode(token, tool=tool, digest=digest)
+        state: MrtrState = (codec or default_codec()).decode(
+            token, tool=tool, digest=digest, method=method
+        )
         answers = merge_answers(state, responses)
         data = state.data
-    return MrtrCall(modern=True, answers=answers, data=data, digest=digest, codec=codec)
+    return MrtrCall(
+        modern=True, method=method, answers=answers, data=data, digest=digest, codec=codec
+    )
 
 
 def make_tools_call_handler(
@@ -1194,6 +1205,8 @@ def make_resources_read_handler(
     container: Any | None = None,
     owning_module: type | None = None,
     server_metadata: dict[str, Any] | None = None,
+    context_factory: ContextFactory | None = None,
+    mrtr_codec: MrtrStateCodec | None = None,
 ) -> _Handler:
     """Return an async handler for resources/read.
 
@@ -1302,6 +1315,36 @@ def make_resources_read_handler(
             target = getattr(meta, "_bound_instance", None) or server_instance
             method = getattr(target, meta.method_name)
 
+            # --- MRTR (modern era): a resource that needs input returns
+            # ``resultType: "input_required"`` instead of a nested request.  A token
+            # is bound to this URI, so it cannot be replayed against another one.
+            mrtr_state = None
+            if context_factory is not None and current_era() is ProtocolEra.MODERN:
+                ctx = context_factory(
+                    meta.name or uri,
+                    None,
+                    params.get("progressToken"),
+                    tool_metadata=getattr(meta, "tool_metadata", None),
+                )
+                envelope = current_request_meta()
+                ctx = dataclasses.replace(
+                    ctx,
+                    protocol_version=envelope.protocol_version,
+                    client_info=envelope.client_info,
+                    client_capabilities=envelope.client_capabilities,
+                    era=ProtocolEra.MODERN.value,
+                    _mrtr=_resume_mrtr(
+                        params,
+                        {"uri": uri},
+                        meta.name or uri,
+                        mrtr_codec,
+                        method="resources/read",
+                    ),
+                )
+                mrtr_state = ctx._mrtr
+                if meta.reads_context and meta.context_param_name:
+                    kwargs[meta.context_param_name] = ctx
+
             try:
                 for param_name, provider in meta.depends_params.items():
                     kwargs[param_name] = await _resolve_depends(provider, resolved, cleanup)
@@ -1347,9 +1390,25 @@ def make_resources_read_handler(
                             return result
 
                         current_fn = _make_next
-                    return await current_fn()  # type: ignore[no-any-return]
+                    try:
+                        return await current_fn()  # type: ignore[no-any-return]
+                    except McpInputRequired as pending:
+                        if mrtr_state is None:
+                            raise
+                        return build_input_required_result(
+                            pending, call=mrtr_state, tool=meta.name or uri
+                        )
 
-                result = await method(**kwargs)
+                try:
+                    result = await method(**kwargs)
+                except McpInputRequired as pending:
+                    if mrtr_state is None:
+                        raise
+                    return build_input_required_result(
+                        pending,
+                        call=mrtr_state,
+                        tool=meta.name or uri,
+                    )
                 return {"contents": _coerce_resource_result(result, uri, meta)}
             finally:
                 # Run background tasks synchronously before response is sent.
@@ -1399,6 +1458,9 @@ def make_prompts_list_handler(
 def make_prompts_get_handler(
     server_instance: Any,
     prompts: list[McpPromptMeta] | Callable[[], list[McpPromptMeta]],
+    *,
+    context_factory: ContextFactory | None = None,
+    mrtr_codec: MrtrStateCodec | None = None,
 ) -> _Handler:
     """Return an async handler for prompts/get.
 
@@ -1418,7 +1480,48 @@ def make_prompts_get_handler(
         meta = prompt_map[name]
         target = getattr(meta, "_bound_instance", None) or server_instance
         method = getattr(target, meta.method_name)
-        result = await method(**arguments)
+
+        # --- McpToolContext injection, and MRTR on the modern era ---
+        # A prompt may need input: on ``2026-07-28`` that returns
+        # ``resultType: "input_required"`` (the token is bound to this prompt and its
+        # arguments), on a legacy peer it falls back to nested elicitation.
+        mrtr_state: MrtrCall | None = None
+        if context_factory is not None:
+            ctx = context_factory(
+                str(name),
+                None,
+                params.get("progressToken"),
+                tool_metadata=getattr(meta, "tool_metadata", None),
+            )
+            envelope = current_request_meta()
+            ctx = dataclasses.replace(
+                ctx,
+                protocol_version=envelope.protocol_version,
+                client_info=envelope.client_info,
+                client_capabilities=envelope.client_capabilities,
+                era=current_era().value,
+            )
+            if current_era() is ProtocolEra.MODERN:
+                ctx = dataclasses.replace(
+                    ctx,
+                    _mrtr=_resume_mrtr(
+                        params,
+                        dict(arguments),
+                        str(name),
+                        mrtr_codec,
+                        method="prompts/get",
+                    ),
+                )
+                mrtr_state = ctx._mrtr
+            if meta.reads_context and meta.context_param_name:
+                arguments = {**arguments, meta.context_param_name: ctx}
+
+        try:
+            result = await method(**arguments)
+        except McpInputRequired as pending:
+            if mrtr_state is None:
+                raise
+            return build_input_required_result(pending, call=mrtr_state, tool=str(name))
         # Normalise to GetPromptResult shape
         if isinstance(result, str):
             return {

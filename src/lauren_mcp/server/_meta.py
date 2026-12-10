@@ -147,6 +147,11 @@ class McpResourceMeta:
     exception_handlers: tuple[Any, ...] = field(default_factory=tuple)
     #: Per-resource metadata from @set_metadata on this method.
     tool_metadata: dict[str, Any] = field(default_factory=dict)
+    # --- Feature: McpToolContext injection (also enables MRTR) ---
+    #: True when the method takes a ``McpToolContext`` parameter.
+    reads_context: bool = False
+    #: The ``McpToolContext`` parameter's name, when :attr:`reads_context`.
+    context_param_name: str | None = None
 
 
 @dataclass
@@ -167,6 +172,11 @@ class McpPromptMeta:
     exception_handlers: tuple[Any, ...] = field(default_factory=tuple)
     #: Per-prompt metadata from @set_metadata on this method.
     tool_metadata: dict[str, Any] = field(default_factory=dict)
+    # --- Feature: McpToolContext injection (also enables MRTR) ---
+    #: True when the method takes a ``McpToolContext`` parameter.
+    reads_context: bool = False
+    #: The ``McpToolContext`` parameter's name, when :attr:`reads_context`.
+    context_param_name: str | None = None
 
 
 @dataclass

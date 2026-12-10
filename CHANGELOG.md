@@ -94,6 +94,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ClientCredentialsProvider` logs one `WARNING` at construction when `client_id` is not a
   URL (the dynamically-registered shape; DCR is deprecated in `2026-07-28`).
 
+### Added (MRTR on prompts and resources, PRD #4, refs #64)
+
+- `prompts/get` and `resources/read` now support multi round-trip requests, like
+  `tools/call`. A prompt or resource method that takes a `McpToolContext` parameter can
+  call `ctx.request_input(...)` / `ctx.request_sample(...)`; on a `2026-07-28` peer the
+  result is `resultType: "input_required"` with a signed `requestState`, and the client
+  retries the same method with `inputResponses`.
+- The `requestState` token is now bound to the JSON-RPC method as well as the tool and
+  its arguments: a `tools/call` token is refused (`-32602`) by `prompts/get`, and a token
+  issued for one resource URI is refused by another.
+- `McpResourceMeta` / `McpPromptMeta` gain `reads_context` and `context_param_name`, so a
+  decorated resource or prompt is detected as taking a `McpToolContext`.
+- Legacy peers are unchanged: a prompt or resource that takes a `McpToolContext` now gets
+  one on a legacy request too, so `ctx.request_input(...)` falls back to the nested
+  `elicitation/create` / `sampling/createMessage` request exactly as before. The
+  interceptor path on `resources/read` handles `input_required` the same way the direct
+  path does.
+
 ### Fixed (cancellation scoping)
 
 - `notifications/cancelled` is now scoped to the connection that sent the request.

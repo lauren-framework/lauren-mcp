@@ -537,9 +537,11 @@ answer: ElicitResult = await ctx.elicit(
 
 ### Multi round-trip requests (`input_required`)
 
-`2026-07-28` peers cannot receive a server-to-client request: a tool that needs input
-*returns* `resultType: "input_required"` and the client retries `tools/call` with the
-answers. Use `ctx.request_input(...)` / `ctx.request_sample(...)` to ask in both eras:
+`2026-07-28` peers cannot receive a server-to-client request: a resource, prompt or tool
+that needs input *returns* `resultType: "input_required"` and the client retries the same
+method with the answers. `tools/call`, `prompts/get` and `resources/read` support it; the
+method takes a `McpToolContext` parameter like a tool does. Use `ctx.request_input(...)` /
+`ctx.request_sample(...)` to ask in both eras:
 
 ```python
 @mcp_tool()
@@ -564,12 +566,13 @@ async def book_flight(self, destination: str, ctx: McpToolContext) -> str:
 - Legacy peer: falls back to the nested `elicitation/create` (`sampling/createMessage`)
   request, exactly as `ctx.elicit()` / `ctx.sample()` do today.
 - A declined or cancelled answer raises `McpInputDeclined` (`.key`, `.action`).
-- `requestState` is an HMAC-SHA256 signed, tool-bound, argument-bound, time-bound token
+- `requestState` is an HMAC-SHA256 signed, method-, tool- and request-bound, time-bound token
   (`MrtrStateCodec`, default TTL 300 s, 4096 byte body limit). It is integrity-protected, not
   encrypted. Set `LAUREN_MCP_MRTR_SECRET` when running several workers, or pass
   `McpServerModule.for_root(..., mrtr_codec=MrtrStateCodec(secret=b"..."))`.
-- A malformed, forged, expired, wrong-tool or wrong-arguments `requestState` is JSON-RPC
-  `-32602` with `data.field == "requestState"`.
+- A malformed, forged, expired, wrong-method, wrong-tool or wrong-arguments `requestState`
+  is JSON-RPC `-32602` with `data.field == "requestState"`. A `tools/call` token cannot
+  resume a `prompts/get` or `resources/read`, and a token for one URI is refused by another.
 
 ### Sessionless Streamable HTTP
 

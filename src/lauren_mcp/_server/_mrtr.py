@@ -165,11 +165,12 @@ class MrtrStateCodec:
         pending: list[str],
         answers: Mapping[str, Any],
         data: Mapping[str, Any],
+        method: str = "tools/call",
     ) -> str:
         body = json.dumps(
             {
                 "t": tool,
-                "m": "tools/call",
+                "m": method,
                 "a": digest,
                 "p": pending,
                 "r": dict(answers),
@@ -188,7 +189,9 @@ class MrtrStateCodec:
         raw = zlib.compress(body, 9)
         return f"{_STATE_VERSION}.{_b64(raw)}.{_b64(self._mac(raw))}"
 
-    def decode(self, token: Any, *, tool: str, digest: str) -> MrtrState:
+    def decode(
+        self, token: Any, *, tool: str, digest: str, method: str = "tools/call"
+    ) -> MrtrState:
         """Verify *token* and return its content, or raise ``McpInvalidParamsError``.
 
         Every failure names the field ``requestState`` and never echoes the token.
@@ -215,7 +218,7 @@ class MrtrStateCodec:
             issued = float(body["iat"])
         except (zlib.error, ValueError, KeyError, TypeError):
             raise McpInvalidParamsError("requestState", "malformed requestState token") from None
-        if body.get("t") != tool or body.get("m") != "tools/call":
+        if body.get("t") != tool or body.get("m") != method:
             raise McpInvalidParamsError("requestState", "requestState was not issued for this tool")
         if body.get("a") != digest:
             raise McpInvalidParamsError(
@@ -248,6 +251,9 @@ class MrtrCall:
 
     #: True for a ``2026-07-28`` request: ask by returning ``input_required``.
     modern: bool = False
+    #: The JSON-RPC method this state belongs to (``tools/call`` by default).  It is
+    #: bound into the token, so a ``tools/call`` token is refused by ``prompts/get``.
+    method: str = "tools/call"
     answers: dict[str, Any] = field(default_factory=dict)
     data: dict[str, Any] = field(default_factory=dict)
     digest: str = ""
@@ -301,6 +307,7 @@ def build_input_required_result(
         pending=[pending.request.key],
         answers=call.answers,
         data=data,
+        method=call.method,
     )
     return {
         "resultType": RESULT_TYPE_INPUT_REQUIRED,
