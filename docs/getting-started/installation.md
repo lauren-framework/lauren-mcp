@@ -142,7 +142,7 @@ Optional:
   `jsonschema>=4.20`. It does **not** depend on the upstream `mcp` SDK, so it neither
   pins nor inherits that package's version line or advisories. If your project also
   installs `mcp`, the two coexist; you own that surface.
-- **Python.** Python 3.11 or newer. 3.11, 3.12, 3.13 and 3.14 are tested in CI.
+- **Python.** Python 3.11 or newer. 3.11, 3.12, 3.13, 3.14 and 3.15 are tested in CI.
 - **Upper bounds.** There are deliberately no upper bounds on `lauren` or `anyio`, so
   `lauren-mcp` does not force your resolver to backtrack in shared environments. If you
   need reproducible installs, pin in your own lock file rather than relying on ours.
