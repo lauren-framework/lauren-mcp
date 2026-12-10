@@ -100,7 +100,8 @@ scenarios below.
   not by a scenario.
   Not yet implemented, so unmeasured: several `inputRequests` in one round trip, MRTR
   through a composed/proxied server, and a modern-era client. MRTR on `tools/call`,
-  `prompts/get` and `resources/read` is implemented but has no scenario yet.
+  `prompts/get` and `resources/read` is implemented but has no scenario yet;
+  `subscriptions/listen` is implemented server-side but has none either.
 
 Local scenarios supplement the official suite; they never replace it. A scenario that
 pins current behaviour which contradicts the spec is `pins = "current"` and reports

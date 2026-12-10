@@ -47,11 +47,19 @@ def build_discover_result(
     instructions: str | None,
     served_revisions: Collection[str],
     completions: bool = False,
+    listen: bool = False,
 ) -> dict[str, Any]:
-    """Build the ``server/discover`` result."""
+    """Build the ``server/discover`` result.
+
+    *listen* advertises ``subscriptions/listen`` (``capabilities.subscriptions.listen``).
+    It is a discover-only key: the legacy ``initialize`` result never carries it.
+    """
+    caps = capabilities_to_dict(capabilities, completions=completions)
+    if listen:
+        caps["subscriptions"] = {"listen": True}
     result: dict[str, Any] = {
         "protocolVersions": ordered_revisions(served_revisions),
-        "capabilities": capabilities_to_dict(capabilities, completions=completions),
+        "capabilities": caps,
         "serverInfo": {"name": server_info.name, "version": server_info.version},
     }
     if instructions is not None:
