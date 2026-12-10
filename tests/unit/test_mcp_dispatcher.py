@@ -153,7 +153,7 @@ class TestDispatchInFlight:
         task = asyncio.create_task(d.dispatch(req))
         await started.wait()
         # While running, the request id should be in _in_flight
-        assert 10 in d._in_flight
+        assert (10, None) in d._in_flight
         unblock.set()
         await task
         # After completion, should be cleaned up

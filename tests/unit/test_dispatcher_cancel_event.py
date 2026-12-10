@@ -23,7 +23,7 @@ async def test_dispatcher_sets_event_on_cancel() -> None:
     ctx._cancel_event = asyncio.Event()
 
     dispatcher.register_context(42, ctx)
-    dispatcher._in_flight[42] = asyncio.create_task(asyncio.sleep(100))
+    dispatcher._in_flight[(42, None)] = asyncio.create_task(asyncio.sleep(100))
 
     result = dispatcher.cancel(42)
     assert result is True
@@ -40,7 +40,7 @@ async def test_dispatcher_cancel_no_event_if_none() -> None:
     # _cancel_event is None (never accessed)
 
     dispatcher.register_context(99, ctx)
-    dispatcher._in_flight[99] = asyncio.create_task(asyncio.sleep(100))
+    dispatcher._in_flight[(99, None)] = asyncio.create_task(asyncio.sleep(100))
 
     result = dispatcher.cancel(99)
     assert result is True  # task was cancelled; no error
@@ -51,7 +51,7 @@ async def test_dispatcher_cancel_no_context_registered() -> None:
     dispatcher = McpDispatcher()
     dispatcher._register_builtins()
 
-    dispatcher._in_flight[7] = asyncio.create_task(asyncio.sleep(100))
+    dispatcher._in_flight[(7, None)] = asyncio.create_task(asyncio.sleep(100))
 
     result = dispatcher.cancel(7)
     assert result is True
@@ -77,7 +77,7 @@ async def test_dispatcher_cleans_up_context_after_dispatch() -> None:
     req = JsonRpcRequest(method="tools/call", id=7)
     await dispatcher.dispatch(req)
 
-    assert 7 not in dispatcher._contexts
+    assert (7, None) not in dispatcher._contexts
 
 
 async def test_register_context_stores_context() -> None:
@@ -86,7 +86,7 @@ async def test_register_context_stores_context() -> None:
 
     ctx = _FakeContext()
     dispatcher.register_context(5, ctx)
-    assert dispatcher._contexts[5] is ctx
+    assert dispatcher._contexts[(5, None)] is ctx
 
 
 async def test_dispatcher_cancel_missing_cancel_event_attribute() -> None:
@@ -99,7 +99,7 @@ async def test_dispatcher_cancel_missing_cancel_event_attribute() -> None:
         pass
 
     dispatcher.register_context(11, _BareContext())
-    dispatcher._in_flight[11] = asyncio.create_task(asyncio.sleep(100))
+    dispatcher._in_flight[(11, None)] = asyncio.create_task(asyncio.sleep(100))
 
     # Should not raise AttributeError
     result = dispatcher.cancel(11)

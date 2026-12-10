@@ -918,7 +918,12 @@ def make_tools_call_handler(
             # Register the context so cancel() can signal it cooperatively.
             ctx_request_id = req.id if req.id is not None else CURRENT_REQUEST_ID.get()
             if dispatcher is not None and ctx_request_id is not None:
-                dispatcher.register_context(ctx_request_id, ctx)
+                _binding = CURRENT_BINDING.get()
+                dispatcher.register_context(
+                    ctx_request_id,
+                    ctx,
+                    _binding.subscription_key if _binding is not None else None,
+                )
 
         # 4. Inject Header[T] params.
         if meta.header_params:

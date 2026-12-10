@@ -317,7 +317,9 @@ def mcp_ws_controller(
                 response: JsonRpcResponse | JsonRpcErrorResponse = await self._dispatcher.dispatch(
                     msg
                 )
-                if self._dispatcher.was_peer_cancelled(msg.id):
+                if self._dispatcher.was_peer_cancelled(
+                    msg.id, getattr(self, "_registry_key", None)
+                ):
                     _logger.debug("Dropping response for peer-cancelled request %r", msg.id)
                     return
                 await self._send(ws, response.to_json())
@@ -363,7 +365,12 @@ def mcp_ws_controller(
                 return
 
             if is_cancel_notification(method):
-                handle_cancel(self._dispatcher, method, notification.params)
+                handle_cancel(
+                    self._dispatcher,
+                    method,
+                    notification.params,
+                    connection=getattr(self, "_registry_key", None),
+                )
                 return
 
             # All other notifications are silently accepted (spec says

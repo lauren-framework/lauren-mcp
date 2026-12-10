@@ -51,7 +51,7 @@ def test_handle_cancel_forwards_reason() -> None:
     dispatcher = MagicMock()
     dispatcher.cancel.return_value = True
     assert handle_cancel(dispatcher, CANCEL_METHOD, {"requestId": 7, "reason": "user cancelled"})
-    dispatcher.cancel.assert_called_once_with(7, reason="user cancelled")
+    dispatcher.cancel.assert_called_once_with(7, reason="user cancelled", connection=None)
 
 
 def test_legacy_alias_logs_warning(caplog: pytest.LogCaptureFixture) -> None:
@@ -59,7 +59,7 @@ def test_legacy_alias_logs_warning(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger="lauren_mcp._server._cancel"):
         handle_cancel(dispatcher, LEGACY_CANCEL_METHOD, {"id": 3})
     assert any("not an MCP method" in r.message for r in caplog.records)
-    dispatcher.cancel.assert_called_once_with(3, reason=None)
+    dispatcher.cancel.assert_called_once_with(3, reason=None, connection=None)
 
 
 @pytest.mark.asyncio
@@ -113,3 +113,61 @@ async def test_cancel_sets_cooperative_flag_before_hard_cancel() -> None:
     # Peer-cancelled exactly once (consumed) so the transport drops the frame.
     assert dispatcher.was_peer_cancelled(5) is True
     assert dispatcher.was_peer_cancelled(5) is False
+
+
+# ---------------------------------------------------------------------------
+# Cancellation scoping: ids are peer-chosen, so a cancel must not cross connections
+# ---------------------------------------------------------------------------
+
+
+async def test_cancel_on_another_connection_does_not_reach_the_request() -> None:
+    """A cancel from connection B must not cancel a request from connection A with the same id."""
+    dispatcher = McpDispatcher()
+    task_a = asyncio.create_task(asyncio.sleep(100))
+    task_b = asyncio.create_task(asyncio.sleep(100))
+    dispatcher._in_flight[(1, "conn-a")] = task_a
+    dispatcher._in_flight[(1, "conn-b")] = task_b
+
+    try:
+        assert dispatcher.cancel(1, connection="conn-b") is True
+        await asyncio.sleep(0)
+        assert task_b.cancelled()
+        assert not task_a.cancelled()  # the other client's call is untouched
+        assert dispatcher.cancel(1, connection="conn-b") is False  # already gone
+        assert dispatcher.cancel(1, connection="conn-a") is True
+    finally:
+        for task in (task_a, task_b):
+            task.cancel()
+
+
+async def test_cancel_without_a_connection_does_not_match_a_scoped_request() -> None:
+    """A sessionless/stdio cancel is scoped to its own key, not to "any connection"."""
+    dispatcher = McpDispatcher()
+    task = asyncio.create_task(asyncio.sleep(100))
+    dispatcher._in_flight[(5, "conn-a")] = task
+    try:
+        assert dispatcher.cancel(5) is False  # connection=None is a different key
+        assert not task.cancelled()
+    finally:
+        task.cancel()
+
+
+async def test_was_peer_cancelled_is_scoped_to_the_connection() -> None:
+    dispatcher = McpDispatcher()
+    task = asyncio.create_task(asyncio.sleep(100))
+    dispatcher._in_flight[(9, "conn-a")] = task
+    try:
+        assert dispatcher.cancel(9, connection="conn-a") is True
+        assert dispatcher.was_peer_cancelled(9, "conn-b") is False
+        assert dispatcher.was_peer_cancelled(9, "conn-a") is True
+        assert dispatcher.was_peer_cancelled(9, "conn-a") is False  # consuming
+    finally:
+        task.cancel()
+
+
+async def test_register_context_scopes_to_the_connection() -> None:
+    dispatcher = McpDispatcher()
+    ctx = object()
+    dispatcher.register_context(3, ctx, "conn-a")
+    assert dispatcher._contexts[(3, "conn-a")] is ctx
+    assert (3, None) not in dispatcher._contexts

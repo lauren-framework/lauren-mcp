@@ -432,7 +432,7 @@ class TestDispatcherRegistration:
             dispatcher=dispatcher,
         )
         await handler(_req("tools/call", {"name": "get_tool", "arguments": {}}, req_id=42))
-        dispatcher.register_context.assert_called_once_with(42, ctx)
+        dispatcher.register_context.assert_called_once_with(42, ctx, None)
 
 
 # ---------------------------------------------------------------------------

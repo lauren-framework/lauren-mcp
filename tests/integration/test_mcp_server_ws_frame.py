@@ -160,7 +160,7 @@ class TestCancelRequest:
         await instance._handle_frame(
             ws, rpc_notification("notifications/cancelled", params={"requestId": 42})
         )
-        mock_dispatcher.cancel.assert_called_once_with(42, reason=None)
+        mock_dispatcher.cancel.assert_called_once_with(42, reason=None, connection=None)
 
     async def test_cancel_request_sends_no_response(self):
         dispatcher = McpDispatcher()

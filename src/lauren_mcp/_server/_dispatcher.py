@@ -12,6 +12,7 @@ from lauren import Scope, injectable, post_construct
 
 from lauren_mcp._era import MODERN_REMOVED_METHODS, ProtocolEra, resolve_era
 from lauren_mcp._mcp_version import SUPPORTED
+from lauren_mcp._server._binding import CURRENT_BINDING
 from lauren_mcp._server._cancel import UNCANCELLABLE_METHODS
 from lauren_mcp._server._discover import SERVER_DISCOVER, ordered_revisions
 from lauren_mcp._server._envelope import EnvelopePolicy, stamp_result
@@ -118,14 +119,18 @@ class McpDispatcher:
     def __init__(self) -> None:
         self._handlers: dict[str, AsyncHandler] = {}
         self._stream_handlers: dict[str, StreamHandler] = {}
-        self._in_flight: dict[str | int, asyncio.Task[Any]] = {}
-        # Per-request context registry: request_id → McpToolContext
+        #: ``(request id, connection key) -> task``.  The connection key scopes a
+        #: cancel to the connection that sent the request: JSON-RPC ids are chosen
+        #: by the peer, so two clients may legitimately both use id ``1``, and a
+        #: cancel from one must not reach the other's call.
+        self._in_flight: dict[tuple[str | int, str | None], asyncio.Task[Any]] = {}
+        # Per-request context registry, same key: (request id, connection) -> context.
         # Used by cancel() to set the cooperative cancel_requested event.
-        self._contexts: dict[str | int, Any] = {}
-        # request_id -> method, so cancel() can refuse uncancellable methods.
-        self._method_of: dict[str | int, str] = {}
-        # Ids cancelled by a peer notification; transports drop their response.
-        self._peer_cancelled: set[str | int] = set()
+        self._contexts: dict[tuple[str | int, str | None], Any] = {}
+        # (request id, connection) -> method, so cancel() can refuse uncancellable ones.
+        self._method_of: dict[tuple[str | int, str | None], str] = {}
+        # Keys cancelled by a peer notification; transports drop their response.
+        self._peer_cancelled: set[tuple[str | int, str | None]] = set()
         #: Revisions this dispatcher serves (``for_root(protocol_eras=...)``).
         self.served_revisions: frozenset[str] = SUPPORTED
         #: Cache policy advertised on modern list results (set by the registrar).
@@ -141,13 +146,18 @@ class McpDispatcher:
 
         self.register("ping", _ping)
 
-    def register_context(self, request_id: str | int, ctx: Any) -> None:
+    def register_context(
+        self, request_id: str | int, ctx: Any, connection: str | None = None
+    ) -> None:
         """Register the tool context for *request_id* so :meth:`cancel` can signal it.
 
         Called by ``make_tools_call_handler`` after building the
         :class:`~lauren_mcp._server._context.McpToolContext` for a request.
+        *connection* must be the same key the dispatcher used for the request
+        (``TransportBinding.subscription_key``); it is what stops a cancel from one
+        connection reaching another connection's call with the same id.
         """
-        self._contexts[request_id] = ctx
+        self._contexts[(request_id, connection)] = ctx
 
     def register(self, method: str, handler: AsyncHandler) -> None:
         """Register *handler* for *method*.
@@ -298,6 +308,15 @@ class McpDispatcher:
                 message=f"Method not found: {request.method!r}",
             )
 
+        # The connection a request arrived on scopes its cancel: ids are chosen by
+        # the peer, so two clients may both use id 1 without colliding.
+        binding = CURRENT_BINDING.get()
+        connection = binding.subscription_key if binding is not None else None
+        request_id = request.id
+        key: tuple[str | int, str | None] = (
+            (request_id, connection) if request_id is not None else (0, connection)
+        )
+
         id_token = CURRENT_REQUEST_ID.set(request.id)
         era_token = _ERA.set(era)
         meta_token = _current_meta.set(meta)
@@ -308,10 +327,9 @@ class McpDispatcher:
             _ERA.reset(era_token)
             CURRENT_REQUEST_ID.reset(id_token)
 
-        request_id = request.id
         if request_id is not None:
-            self._in_flight[request_id] = task
-            self._method_of[request_id] = request.method
+            self._in_flight[key] = task
+            self._method_of[key] = request.method
 
         try:
             result = await task
@@ -358,30 +376,44 @@ class McpDispatcher:
             )
         finally:
             if request_id is not None:
-                self._in_flight.pop(request_id, None)
-                self._contexts.pop(request_id, None)
-                self._method_of.pop(request_id, None)
+                self._in_flight.pop(key, None)
+                self._contexts.pop(key, None)
+                self._method_of.pop(key, None)
 
-    def cancel(self, request_id: str | int, *, reason: str | None = None) -> bool:
-        """Cancel the in-flight task for *request_id*.
+    def cancel(
+        self,
+        request_id: str | int,
+        *,
+        reason: str | None = None,
+        connection: str | None = None,
+    ) -> bool:
+        """Cancel the in-flight task for *request_id* on *connection*.
 
         Sets the cooperative ``cancel_requested`` event on the registered
         :class:`~lauren_mcp._server._context.McpToolContext` (if any) *before*
-        hard-cancelling the task, then records the id so the transport can
+        hard-cancelling the task, then records the key so the transport can
         drop the response frame (see :meth:`was_peer_cancelled`).
+
+        *connection* is the connection the cancel arrived on
+        (``TransportBinding.subscription_key``).  Only a request in flight on that
+        same connection can be cancelled: request ids come from the peer, so a cancel
+        from one client must not reach another client's call that happens to use the
+        same id.
 
         ``initialize`` cannot be cancelled (the spec forbids it).
 
         Returns ``True`` if a task was found and cancelled, ``False``
-        if the request was already complete, never registered, or uncancellable.
+        if the request was already complete, never registered, on another
+        connection, or uncancellable.
         """
-        task = self._in_flight.get(request_id)
+        key = (request_id, connection)
+        task = self._in_flight.get(key)
         if task is None or task.done():
             return False
-        if self._method_of.get(request_id) in UNCANCELLABLE_METHODS:
+        if self._method_of.get(key) in UNCANCELLABLE_METHODS:
             logger.debug("Ignoring cancel for uncancellable request %r", request_id)
             return False
-        ctx = self._contexts.get(request_id)
+        ctx = self._contexts.get(key)
         if ctx is not None:
             # ``cancel_requested`` allocates the event lazily, so use it (not the
             # private field) to guarantee a tool that reads it only *after* the
@@ -393,19 +425,25 @@ class McpDispatcher:
             if cancel_event is not None:
                 cancel_event.set()
             object.__setattr__(ctx, "_cancel_reason", reason)
-        self._peer_cancelled.add(request_id)
+        self._peer_cancelled.add(key)
         logger.debug("Cancelling request %r (%s)", request_id, reason or "no reason")
         task.cancel()
         return True
 
-    def was_peer_cancelled(self, request_id: str | int | None) -> bool:
-        """Return ``True`` (once) if *request_id* was cancelled by a peer notification.
+    def was_peer_cancelled(
+        self, request_id: str | int | None, connection: str | None = None
+    ) -> bool:
+        """Return ``True`` (once) if this request was cancelled by a peer notification.
 
-        Consuming: the id is removed so the set cannot grow across a session.
+        Consuming: the key is removed so the set cannot grow across a session.
         Transports call this after ``dispatch()`` returns and, when ``True``,
-        do not write the ``-32800`` response.
+        do not write the ``-32800`` response.  *connection* must match the one the
+        request was dispatched on.
         """
-        if request_id is None or request_id not in self._peer_cancelled:
+        if request_id is None:
             return False
-        self._peer_cancelled.discard(request_id)
+        key: tuple[str | int, str | None] = (request_id, connection)
+        if key not in self._peer_cancelled:
+            return False
+        self._peer_cancelled.discard(key)
         return True

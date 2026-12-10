@@ -242,6 +242,10 @@ def _sessionless_refusal(verb: str, route: RequestRoute) -> Response:
     )
 
 
+#: Synthetic connection key for sessionless requests, shared by every peer of a
+#: stateless server (there is no session to scope a cancel to).
+_STATELESS_CONNECTION = "stateless"
+
 _UNAUTHORIZED_BODY = json.dumps({"error": "unauthorized"})
 
 
@@ -495,7 +499,12 @@ def mcp_streamable_http_controller(
                 if msg.method == "notifications/initialized":
                     session.initialized = True
                 elif is_cancel_notification(msg.method):
-                    handle_cancel(self._dispatcher, msg.method, msg.params)
+                    handle_cancel(
+                        self._dispatcher,
+                        msg.method,
+                        msg.params,
+                        connection=session.session_id,
+                    )
                 return Response(body=b"", status=202)
 
             # --- Requests ---
@@ -530,7 +539,12 @@ def mcp_streamable_http_controller(
             # Notifications in stateless mode: accept and discard.
             if isinstance(msg, JsonRpcNotification):
                 if is_cancel_notification(msg.method):
-                    handle_cancel(self._dispatcher, msg.method, msg.params)
+                    handle_cancel(
+                        self._dispatcher,
+                        msg.method,
+                        msg.params,
+                        connection=_STATELESS_CONNECTION,
+                    )
                 return Response(body=b"", status=202)
 
             # Client response frames in stateless mode: unexpected, discard.
@@ -568,6 +582,10 @@ def mcp_streamable_http_controller(
                 headers=request.headers,
                 execution_context=execution_context or ExecutionContext(request=request),
                 session_id=None,
+                # Sessionless requests share one synthetic connection: there is no
+                # session to scope a cancel to, and a stateless cancel can only reach
+                # a request running in this same process anyway.
+                subscription_key=_STATELESS_CONNECTION,
                 send_notification=_send_notification,
                 client_rpc=_client_rpc_unavailable,
                 client_capabilities=None,
@@ -581,6 +599,8 @@ def mcp_streamable_http_controller(
                     response = await self._dispatcher.dispatch(msg, **era_kw)
                 finally:
                     CURRENT_BINDING.reset(token)
+                if self._dispatcher.was_peer_cancelled(msg.id, _STATELESS_CONNECTION):
+                    return Response(body=b"", status=202)
                 return _json_response(response.to_json())
 
             # SSE: buffer notifications and return them before the final response.
@@ -608,6 +628,8 @@ def mcp_streamable_http_controller(
                         queue_get.cancel()
                         while not local_queue.empty():
                             yield ServerSentEvent(event="message", data=local_queue.get_nowait())
+                        if self._dispatcher.was_peer_cancelled(msg.id, _STATELESS_CONNECTION):
+                            break  # peer cancelled: no response frame
                         yield ServerSentEvent(event="message", data=dispatch_task.result())
                         break
                 except asyncio.CancelledError:
@@ -741,7 +763,7 @@ def mcp_streamable_http_controller(
                     response = await self._dispatcher.dispatch(msg)
                 finally:
                     CURRENT_BINDING.reset(token)
-                if self._dispatcher.was_peer_cancelled(msg.id):
+                if self._dispatcher.was_peer_cancelled(msg.id, binding.subscription_key):
                     return Response(body=b"", status=202)
                 return _json_response(
                     response.to_json(),
@@ -782,7 +804,7 @@ def mcp_streamable_http_controller(
                         while not stream_queue.empty():
                             yield ServerSentEvent(event="message", data=stream_queue.get_nowait())
                         final = dispatch_task.result()
-                        if self._dispatcher.was_peer_cancelled(msg.id):
+                        if self._dispatcher.was_peer_cancelled(msg.id, binding.subscription_key):
                             break  # peer cancelled: no response frame
                         yield ServerSentEvent(event="message", data=final)
                         break
