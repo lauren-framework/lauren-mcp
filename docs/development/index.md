@@ -40,7 +40,7 @@ All commands use `uv run --no-sync` so they use the already-synced `.venv` witho
 re-resolving dependencies.
 
 ```bash
-# Full test suite across all supported Python versions (3.11 – 3.14)
+# Full test suite across all supported Python versions (3.11 – 3.15)
 uv run --no-sync nox
 
 # A specific nox session
@@ -66,7 +66,7 @@ uv run --no-sync nox -s llms_check
 
 | Session | What it does |
 |---|---|
-| `tests` | Full suite parametrised over Python 3.11 – 3.14 |
+| `tests` | Full suite parametrised over Python 3.11 – 3.15 |
 | `tests_unit` | Unit tests only, Python 3.12 |
 | `tests_integration` | Integration tests only, Python 3.12 (installs `all` extra) |
 | `tests_extras` | Verifies import guards work for bare / ws / http / all installs |

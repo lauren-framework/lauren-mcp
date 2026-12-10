@@ -147,6 +147,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `resources/updated` invalidation was a no-op (nothing is cached per URI). The CHANGELOG
   no longer claims it.
 
+### Added
+
+- Python 3.15 is a supported runtime and a CI target. The classifiers, the nox
+  `SUPPORTED_PYTHONS` list, the unit/integration and extras matrices, and the install
+  docs all include it. `requires-python` stays `>=3.11`.
+
 ### Changed
 
 - A `2026-07-28` peer calling `initialize` now gets `-32601` on every transport; the method
