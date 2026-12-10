@@ -7,7 +7,7 @@ import json
 from typing import Any
 
 import pytest
-from lauren import LaurenFactory, module
+from lauren import LaurenFactory, interceptor, module, use_interceptors
 from lauren.testing import TestClient, WsTestClient
 
 from lauren_mcp import (
@@ -20,6 +20,8 @@ from lauren_mcp import (
     mcp_tool,
 )
 from lauren_mcp._era import META_REVISION_KEY
+from lauren_mcp._server._exec_context import McpExecutionContext
+from lauren_mcp.server._handlers import McpCallHandler
 from lauren_mcp._mcp_version import MODERN
 
 _CLOCK = [1_000_000.0]
@@ -468,3 +470,59 @@ def test_a_token_cannot_be_replayed_against_another_uri() -> None:
         method="resources/read",
     )
     assert out["error"]["code"] == -32602
+
+
+@interceptor()
+class _PassthroughInterceptor:
+    """Passes through; exists only to exercise the resource interceptor path."""
+
+    async def intercept(self, ctx: McpExecutionContext, call_handler: McpCallHandler) -> dict:
+        return await call_handler.handle()
+
+
+@mcp_server("/mcp")
+class _GuardedDocs:
+    @use_interceptors(_PassthroughInterceptor)
+    @mcp_resource("mem://guarded/{name}")
+    async def read_guarded(self, name: str, ctx: McpToolContext) -> str:
+        """A resource with an interceptor that still needs input."""
+        answer = await ctx.request_input(key="key", message="Key?", schema=_NAME_SCHEMA)
+        return f"guarded:{name}:{answer['name']}"
+
+
+def test_resource_with_an_interceptor_still_returns_input_required() -> None:
+    """The interceptor branch must not bypass MRTR."""
+    @module(
+        imports=[McpServerModule.for_root(_GuardedDocs, transport="streamable", mrtr_codec=_CODEC)]
+    )
+    class _App:
+        pass
+
+    c = TestClient(LaurenFactory.create(_App))
+    first = _rpc(c, {**_meta(), "uri": "mem://guarded/a"}, method="resources/read")["result"]
+    assert first["resultType"] == "input_required"
+    assert list(first["inputRequests"]) == ["key"]
+
+
+def test_a_legacy_peer_gets_a_context_not_a_crash() -> None:
+    """No ``_meta`` means a legacy peer: the prompt runs, and input falls back."""
+    @module(
+        imports=[
+            McpServerModule.for_root(
+                _Docs, transport="streamable", stateless_http=True, mrtr_codec=_CODEC
+            )
+        ]
+    )
+    class _App:
+        pass
+
+    c = TestClient(LaurenFactory.create(_App))
+    # A legacy peer sends no ``_meta`` envelope at all.
+    out = _rpc(
+        c, {"name": "summarise", "arguments": {"topic": "cats"}}, method="prompts/get"
+    )
+    # The nested elicitation has no client RPC over this transport, so the prompt
+    # raises the documented "not available" error rather than a TypeError.
+    message = out["error"]["message"]
+    assert "elicitation" in message.lower() or "server-to-client" in message.lower()
+    assert "TypeError" not in message

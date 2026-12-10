@@ -62,8 +62,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   issued for one resource URI is refused by another.
 - `McpResourceMeta` / `McpPromptMeta` gain `reads_context` and `context_param_name`, so a
   decorated resource or prompt is detected as taking a `McpToolContext`.
-- Legacy peers are unchanged: the method falls back to the nested `elicitation/create` /
-  `sampling/createMessage` request, exactly as before.
+- Legacy peers are unchanged: a prompt or resource that takes a `McpToolContext` now gets
+  one on a legacy request too, so `ctx.request_input(...)` falls back to the nested
+  `elicitation/create` / `sampling/createMessage` request exactly as before. The
+  interceptor path on `resources/read` handles `input_required` the same way the direct
+  path does.
 
 ### Changed
 

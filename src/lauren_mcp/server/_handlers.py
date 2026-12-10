@@ -1385,7 +1385,14 @@ def make_resources_read_handler(
                             return result
 
                         current_fn = _make_next
-                    return await current_fn()  # type: ignore[no-any-return]
+                    try:
+                        return await current_fn()  # type: ignore[no-any-return]
+                    except McpInputRequired as pending:
+                        if mrtr_state is None:
+                            raise
+                        return build_input_required_result(
+                            pending, call=mrtr_state, tool=meta.name or uri
+                        )
 
                 try:
                     result = await method(**kwargs)
@@ -1469,11 +1476,12 @@ def make_prompts_get_handler(
         target = getattr(meta, "_bound_instance", None) or server_instance
         method = getattr(target, meta.method_name)
 
-        # --- MRTR (modern era): a prompt that needs input returns
-        # ``resultType: "input_required"`` instead of a nested request.  The token
-        # is bound to this prompt name and its arguments.
+        # --- McpToolContext injection, and MRTR on the modern era ---
+        # A prompt may need input: on ``2026-07-28`` that returns
+        # ``resultType: "input_required"`` (the token is bound to this prompt and its
+        # arguments), on a legacy peer it falls back to nested elicitation.
         mrtr_state: MrtrCall | None = None
-        if context_factory is not None and current_era() is ProtocolEra.MODERN:
+        if context_factory is not None:
             ctx = context_factory(
                 str(name),
                 None,
@@ -1486,12 +1494,20 @@ def make_prompts_get_handler(
                 protocol_version=envelope.protocol_version,
                 client_info=envelope.client_info,
                 client_capabilities=envelope.client_capabilities,
-                era=ProtocolEra.MODERN.value,
-                _mrtr=_resume_mrtr(
-                    params, dict(arguments), str(name), mrtr_codec, method="prompts/get"
-                ),
+                era=current_era().value,
             )
-            mrtr_state = ctx._mrtr
+            if current_era() is ProtocolEra.MODERN:
+                ctx = dataclasses.replace(
+                    ctx,
+                    _mrtr=_resume_mrtr(
+                        params,
+                        dict(arguments),
+                        str(name),
+                        mrtr_codec,
+                        method="prompts/get",
+                    ),
+                )
+                mrtr_state = ctx._mrtr
             if meta.reads_context and meta.context_param_name:
                 arguments = {**arguments, meta.context_param_name: ctx}
 
