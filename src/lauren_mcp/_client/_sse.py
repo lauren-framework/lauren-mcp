@@ -91,7 +91,7 @@ class McpHttpSseClient(_McpBaseRemoteClient):
     async def connect(self) -> None:
         """Open the SSE stream and complete the MCP handshake."""
         await self._start_connection()
-        await self._handshake()
+        await self._handshake_or_discover()
 
     async def close(self) -> None:
         """Terminate the SSE stream and close the HTTP client."""
@@ -230,7 +230,7 @@ class McpHttpSseClient(_McpBaseRemoteClient):
             )
             try:
                 await self._start_connection()
-                await self._handshake()
+                await self._handshake_or_discover()
             except Exception:
                 _logger.exception("MCP SSE client: reconnect attempt failed")
         else:

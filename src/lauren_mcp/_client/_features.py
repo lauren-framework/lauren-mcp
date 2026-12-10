@@ -11,10 +11,10 @@ import asyncio
 import inspect
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Literal
 
 from lauren_mcp._client._cache import ListCache
-from lauren_mcp._mcp_version import LATEST
+from lauren_mcp._mcp_version import LATEST, MODERN, SUPPORTED
 from lauren_mcp._types import (
     JsonRpcNotification,
     JsonRpcRequest,
@@ -54,11 +54,22 @@ _LIST_CACHE_KEYS = {
 }
 
 
-class _ClientFeaturesMixin:
-    """Notification handlers, roots, and protocol-version state for clients.
+#: Era a client is asked to speak.  ``auto`` probes with ``server/discover`` and
+#: falls back to the legacy handshake; ``legacy`` never probes.
+Era = Literal["legacy", "modern", "auto"]
 
-    Consuming classes must provide ``_send_raw(obj) -> Awaitable[None]``.
+
+class _ClientFeaturesMixin:
+    """Notification handlers, roots, protocol-version and era state for clients.
+
+    Consuming classes must provide ``_send_raw(obj) -> Awaitable[None]`` and a
+    ``discover()`` method.
     """
+
+    #: ``"legacy"`` | ``"modern"`` | ``"auto"`` (set by ``_init_features``).
+    _era: Era = "legacy"
+    #: The era the server agreed to; ``None`` until ``_settle_era`` runs.
+    _negotiated_era: str | None = None
 
     def _init_features(
         self,
@@ -72,8 +83,20 @@ class _ClientFeaturesMixin:
         sampling_handler: ServerRequestHandler | None = None,
         elicitation_handler: ServerRequestHandler | None = None,
         sampling_tools: bool = False,
+        era: Era = "legacy",
     ) -> None:
-        self._requested_protocol_version: str = protocol_version or LATEST
+        if era not in ("legacy", "modern", "auto"):
+            raise ValueError(f"era must be 'legacy', 'modern' or 'auto'; got {era!r}")
+        if protocol_version is not None and protocol_version not in SUPPORTED:
+            raise ValueError(
+                f"unsupported protocol_version {protocol_version!r}; "
+                f"choose one of {sorted(SUPPORTED)}"
+            )
+        self._era = era
+        self._negotiated_era = None
+        self._requested_protocol_version: str = protocol_version or (
+            MODERN if era == "modern" else LATEST
+        )
         self._negotiated_protocol_version: str | None = None
         self._server_capabilities: dict[str, Any] = {}
         self._server_info: dict[str, Any] = {}
@@ -124,6 +147,53 @@ class _ClientFeaturesMixin:
         if self._negotiated_protocol_version is None:
             raise RuntimeError("protocol_version is only available after connect()")
         return self._negotiated_protocol_version
+
+    async def _settle_era(self, discover: Callable[[], Awaitable[Any]]) -> str:
+        """Decide which era to speak, calling *discover* when the era is not pinned.
+
+        Returns ``"legacy"`` (run the ``initialize`` handshake) or ``"modern"``
+        (the discovery frame settled it, so no handshake).  ``era="legacy"`` never
+        probes; ``era="modern"`` raises
+        :class:`~lauren_mcp._client._protocol.McpEraMismatch` if the server refuses;
+        ``era="auto"`` falls back to legacy on ``-32601`` or a timeout.
+        """
+        from lauren_mcp._client._protocol import McpEraMismatch  # noqa: PLC0415
+
+        if self._era == "legacy":
+            self._negotiated_era = "legacy"
+            return "legacy"
+        found = await discover()
+        # Only a real discovery answer settles the era: a legacy server that answers
+        # some other dict (or echoes ``initialize``) must still get the handshake.
+        if found is not None and isinstance(found.get("protocolVersions"), list):
+            capabilities = found.get("capabilities")
+            server_info = found.get("serverInfo")
+            if isinstance(capabilities, dict):
+                self._server_capabilities = dict(capabilities)
+            if isinstance(server_info, dict):
+                self._server_info = dict(server_info)
+            versions = found.get("protocolVersions")
+            if isinstance(versions, list) and versions and isinstance(versions[0], str):
+                self._negotiated_protocol_version = versions[0]
+            else:
+                self._negotiated_protocol_version = self._requested_protocol_version
+            self._negotiated_era = "modern"
+            self._initialized = True
+            return "modern"
+        if self._era == "modern":
+            raise McpEraMismatch("modern", None)
+        self._negotiated_era = "legacy"
+        return "legacy"
+
+    @property
+    def era(self) -> Era:
+        """The era this client was asked to speak."""
+        return self._era
+
+    @property
+    def negotiated_era(self) -> str | None:
+        """The era the server agreed to; ``None`` before the first ``connect``."""
+        return self._negotiated_era
 
     @property
     def capabilities(self) -> dict[str, Any]:
@@ -219,6 +289,9 @@ class _ClientFeaturesMixin:
             self._invoke_all(self._list_changed_handlers, _LIST_CHANGED_METHODS[msg.method])
         elif msg.method == "notifications/resources/updated":
             uri = params.get("uri", "")
+            # A changed resource invalidates cached reads of that URI, and only that
+            # URI: the list of resources did not change.
+            self._list_cache.invalidate(f"resource:{uri}")
             self._invoke_all(self._resource_updated_handlers, uri)
         elif msg.method == "notifications/roots/list_changed":
             self._invoke_all_no_args(self._roots_changed_handlers)

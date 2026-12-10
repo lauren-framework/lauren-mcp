@@ -97,3 +97,42 @@ async def test_list_changed_invalidates() -> None:
     c._route_notification(JsonRpcNotification(method=method))
     await c.list_tools()
     assert c.calls == 2
+
+
+def test_partial_result_is_never_cached() -> None:
+    """``resultType != "complete"`` is not a final answer, whatever ``ttlMs`` says."""
+    cache = ListCache()
+    cache.put("tools/list", [1], {"ttlMs": 60_000, "resultType": "partial"})
+    assert cache.get("tools/list") is None
+
+
+def test_input_required_result_is_never_cached() -> None:
+    cache = ListCache()
+    cache.put("tools/list", [1], {"ttlMs": 60_000, "resultType": "input_required"})
+    assert cache.get("tools/list") is None
+
+
+async def test_resources_updated_invalidates_that_uri_only() -> None:
+    """``notifications/resources/updated`` drops the changed URI's cache entry, no more."""
+    from lauren_mcp._client._features import _ClientFeaturesMixin
+    from lauren_mcp._client._cache import ListCache
+    from lauren_mcp._types import JsonRpcNotification
+
+    class _C(_ClientFeaturesMixin):
+        def __init__(self) -> None:
+            self._init_features()
+
+    client = _C()
+    cache: ListCache = client._list_cache
+    cache.put("resource:mem://a", ["a"], {"ttlMs": 60_000})
+    cache.put("resource:mem://b", ["b"], {"ttlMs": 60_000})
+    cache.put("tools/list", ["t"], {"ttlMs": 60_000})
+
+    client._route_notification(
+        JsonRpcNotification(
+            method="notifications/resources/updated", params={"uri": "mem://a"}
+        )
+    )
+    assert cache.get("resource:mem://a") is None
+    assert cache.get("resource:mem://b") == ["b"]
+    assert cache.get("tools/list") == ["t"]

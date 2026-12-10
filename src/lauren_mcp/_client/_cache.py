@@ -39,6 +39,10 @@ class ListCache:
         return list(entry.items)
 
     def put(self, method: str, items: list[Any], result: dict[str, Any]) -> None:
+        if result.get("resultType", "complete") != "complete":
+            # "partial" / "input_required": not a final answer, so never cached.
+            self._entries.pop(method, None)
+            return
         ttl = result.get("ttlMs")
         if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or ttl <= 0:
             self._entries.pop(method, None)  # absent/0: no caching, retract any entry
