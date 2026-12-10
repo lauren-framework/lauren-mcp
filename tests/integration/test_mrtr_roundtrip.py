@@ -492,6 +492,7 @@ class _GuardedDocs:
 
 def test_resource_with_an_interceptor_still_returns_input_required() -> None:
     """The interceptor branch must not bypass MRTR."""
+
     @module(
         imports=[McpServerModule.for_root(_GuardedDocs, transport="streamable", mrtr_codec=_CODEC)]
     )
@@ -506,6 +507,7 @@ def test_resource_with_an_interceptor_still_returns_input_required() -> None:
 
 def test_a_legacy_peer_gets_a_context_not_a_crash() -> None:
     """No ``_meta`` means a legacy peer: the prompt runs, and input falls back."""
+
     @module(
         imports=[
             McpServerModule.for_root(
@@ -518,11 +520,57 @@ def test_a_legacy_peer_gets_a_context_not_a_crash() -> None:
 
     c = TestClient(LaurenFactory.create(_App))
     # A legacy peer sends no ``_meta`` envelope at all.
-    out = _rpc(
-        c, {"name": "summarise", "arguments": {"topic": "cats"}}, method="prompts/get"
-    )
+    out = _rpc(c, {"name": "summarise", "arguments": {"topic": "cats"}}, method="prompts/get")
     # The nested elicitation has no client RPC over this transport, so the prompt
     # raises the documented "not available" error rather than a TypeError.
     message = out["error"]["message"]
     assert "elicitation" in message.lower() or "server-to-client" in message.lower()
     assert "TypeError" not in message
+
+
+def test_a_legacy_peer_gets_a_context_on_a_resource_not_a_crash() -> None:
+    """Same for ``resources/read``: a resource that declares ``ctx`` must get one.
+
+    Regression test for the asymmetry where the resource handler built its context
+    only for modern peers, so a legacy read raised
+    ``read_doc() missing 1 required positional argument: 'ctx'`` (-32603).
+    """
+
+    @module(
+        imports=[
+            McpServerModule.for_root(
+                _Docs, transport="streamable", stateless_http=True, mrtr_codec=_CODEC
+            )
+        ]
+    )
+    class _App:
+        pass
+
+    c = TestClient(LaurenFactory.create(_App))
+    out = _rpc(c, {"uri": "mem://doc/a"}, method="resources/read")
+    message = out["error"]["message"] if "error" in out else ""
+    assert "required positional argument" not in message, out
+    assert "TypeError" not in message, out
+    assert "elicitation" in message.lower() or "server-to-client" in message.lower()
+
+
+def test_a_resource_call_registers_its_context_for_cancellation() -> None:
+    """``cancel_requested`` must work for a resource, not only for tools."""
+    c = _docs_client()
+    from lauren_mcp._server._dispatcher import McpDispatcher
+
+    seen: list[tuple[Any, Any]] = []
+    original = McpDispatcher.register_context
+
+    def _spy(self: Any, request_id: Any, ctx: Any, connection: Any = None) -> None:
+        seen.append((request_id, connection))
+        original(self, request_id, ctx, connection)
+
+    McpDispatcher.register_context = _spy  # type: ignore[method-assign]
+    try:
+        out = _rpc(c, {**_meta(), "uri": "mem://doc/a"}, method="resources/read")
+    finally:
+        McpDispatcher.register_context = original  # type: ignore[method-assign]
+
+    assert out["result"]["resultType"] == "input_required"
+    assert seen, "resources/read did not register its McpToolContext"

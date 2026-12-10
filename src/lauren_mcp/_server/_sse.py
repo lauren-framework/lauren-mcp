@@ -20,6 +20,7 @@ from lauren.sse import EventStream, ServerSentEvent
 from lauren.types import ExecutionContext, Headers, Request, Response
 
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
+from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -198,11 +199,15 @@ def mcp_http_sse_controller(
 
             # Notifications do not generate a response.
             if isinstance(msg, JsonRpcNotification):
-                _logger.debug(
-                    "MCP SSE: received notification method=%r session=%s",
-                    msg.method,
-                    session_id,
-                )
+                if is_cancel_notification(msg.method):
+                    # Cancellation is scoped to this SseSessionStore session.
+                    handle_cancel(self._dispatcher, msg.method, msg.params, connection=session_id)
+                else:
+                    _logger.debug(
+                        "MCP SSE: received notification method=%r session=%s",
+                        msg.method,
+                        session_id,
+                    )
                 return Response(body=b"", status=202)
 
             if isinstance(msg, JsonRpcRequest):
@@ -228,6 +233,8 @@ def mcp_http_sse_controller(
                     ) = await self._dispatcher.dispatch(msg)
                 finally:
                     CURRENT_BINDING.reset(token)
+                if self._dispatcher.was_peer_cancelled(msg.id, session_id):
+                    return Response(body=b"", status=202)
                 await queue.put(response.to_json())
                 return Response(body=b"", status=202)
 

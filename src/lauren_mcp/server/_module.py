@@ -691,6 +691,7 @@ class McpServerModule:
                     server_metadata=_server_metadata,
                     context_factory=context_factory,
                     mrtr_codec=mrtr_codec,
+                    dispatcher=dispatcher,
                 )
 
                 async def _resources_list(params: dict[str, Any] | None) -> dict[str, Any]:
@@ -786,6 +787,7 @@ class McpServerModule:
                     catalog.list_prompts,
                     context_factory=context_factory,
                     mrtr_codec=mrtr_codec,
+                    dispatcher=dispatcher,
                 )
 
                 async def _prompts_list(params: dict[str, Any] | None) -> dict[str, Any]:

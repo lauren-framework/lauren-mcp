@@ -53,8 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SUPPORTED` and rejects an unknown revision.
 - `server/discover` probe and `discover()` on all four transports. `McpEraMismatch(McpCallError)`
   is exported.
-- The list cache honours `resultType` (only `"complete"` is cached) and a
-  `notifications/resources/updated` frame now invalidates that URI's entry.
+- The list cache consults `resultType`: only `"complete"` results are cached, so a
+  `"partial"` or `"input_required"` answer cannot poison a list.
 - `McpStreamableHttpClient` captures the SSE `id:` of push frames and sends
   `Last-Event-ID` when the GET channel reconnects, and sends the negotiated
   `mcp-protocol-version` once one is known.
@@ -123,6 +123,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `McpDispatcher.cancel()` / `was_peer_cancelled()` and `register_context()` take the
   connection key; existing two-argument calls keep their old behaviour only for the
   unscoped `None` key.
+
+### Fixed (review follow-ups to #103–#106)
+
+- **Legacy `resources/read` with a `McpToolContext` parameter no longer crashes.** The
+  context was built only for modern peers, so a legacy read of such a resource raised
+  `missing 1 required positional argument: 'ctx'` (-32603). It is now built for both eras,
+  matching `prompts/get`; only the MRTR state is modern-only.
+- SSE now accepts and forwards `notifications/cancelled`, scoped to the SSE session, and
+  drops the response of a peer-cancelled request. Cancellation previously never worked on
+  the SSE transport at all.
+- `prompts/get` and `resources/read` now register their `McpToolContext` with the
+  dispatcher, so `ctx.cancel_requested` works for them as it does for `tools/call`.
+- Client `cancel()` records the id only after the frame is sent, so a failed send leaves
+  the request cancellable; and `_cancelled_ids` is cleared across a stdio restart, where
+  request ids restart at 0.
+- `_settle_era` only reports `"modern"` when `server/discover` names a modern revision. A
+  server whose `protocol_eras` narrows it to legacy still registers the method, so its
+  presence alone proved nothing.
+- Out-of-tree transports without `_cancel_on_cancel` no longer raise `AttributeError` from
+  inside the cancellation handler.
+- Dark-cache claim removed: the client's list cache honours `resultType`, but
+  `resources/updated` invalidation was a no-op (nothing is cached per URI). The CHANGELOG
+  no longer claims it.
 
 ### Added
 

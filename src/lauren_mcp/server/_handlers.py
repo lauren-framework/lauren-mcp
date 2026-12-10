@@ -1198,6 +1198,23 @@ def _coerce_resource_result(result: Any, uri: str, meta: McpResourceMeta) -> lis
     return [_coerce_resource_item(result, uri, meta)]
 
 
+def _register_ctx_for_cancel(dispatcher: Any, req: JsonRpcRequest, ctx: Any) -> None:
+    """Register *ctx* so ``notifications/cancelled`` can set ``cancel_requested``.
+
+    The tools path does this inline; prompts and resources share this helper so one
+    connection-scoped key reaches every method that accepts a ``McpToolContext``.
+    """
+    if dispatcher is None or ctx is None:
+        return
+    request_id = req.id if req.id is not None else CURRENT_REQUEST_ID.get()
+    if request_id is None:
+        return
+    binding = CURRENT_BINDING.get()
+    dispatcher.register_context(
+        request_id, ctx, binding.subscription_key if binding is not None else None
+    )
+
+
 def make_resources_read_handler(
     server_instance: Any,
     resources: list[McpResourceMeta] | Callable[[], list[McpResourceMeta]],
@@ -1207,6 +1224,7 @@ def make_resources_read_handler(
     server_metadata: dict[str, Any] | None = None,
     context_factory: ContextFactory | None = None,
     mrtr_codec: MrtrStateCodec | None = None,
+    dispatcher: Any | None = None,
 ) -> _Handler:
     """Return an async handler for resources/read.
 
@@ -1315,11 +1333,14 @@ def make_resources_read_handler(
             target = getattr(meta, "_bound_instance", None) or server_instance
             method = getattr(target, meta.method_name)
 
-            # --- MRTR (modern era): a resource that needs input returns
-            # ``resultType: "input_required"`` instead of a nested request.  A token
-            # is bound to this URI, so it cannot be replayed against another one.
-            mrtr_state = None
-            if context_factory is not None and current_era() is ProtocolEra.MODERN:
+            # --- McpToolContext injection, and MRTR on the modern era ---
+            # A resource may need input: on ``2026-07-28`` that returns
+            # ``resultType: "input_required"`` (the token is bound to this URI), on a
+            # legacy peer it falls back to the nested elicitation request.  The context
+            # itself is built for both eras, or a resource that declares one would be
+            # called without it on a legacy peer.
+            mrtr_state: MrtrCall | None = None
+            if context_factory is not None:
                 ctx = context_factory(
                     meta.name or uri,
                     None,
@@ -1332,18 +1353,23 @@ def make_resources_read_handler(
                     protocol_version=envelope.protocol_version,
                     client_info=envelope.client_info,
                     client_capabilities=envelope.client_capabilities,
-                    era=ProtocolEra.MODERN.value,
-                    _mrtr=_resume_mrtr(
-                        params,
-                        {"uri": uri},
-                        meta.name or uri,
-                        mrtr_codec,
-                        method="resources/read",
-                    ),
+                    era=current_era().value,
                 )
-                mrtr_state = ctx._mrtr
+                if current_era() is ProtocolEra.MODERN:
+                    ctx = dataclasses.replace(
+                        ctx,
+                        _mrtr=_resume_mrtr(
+                            params,
+                            {"uri": uri},
+                            meta.name or uri,
+                            mrtr_codec,
+                            method="resources/read",
+                        ),
+                    )
+                    mrtr_state = ctx._mrtr
                 if meta.reads_context and meta.context_param_name:
                     kwargs[meta.context_param_name] = ctx
+                _register_ctx_for_cancel(dispatcher, req, ctx)
 
             try:
                 for param_name, provider in meta.depends_params.items():
@@ -1461,6 +1487,7 @@ def make_prompts_get_handler(
     *,
     context_factory: ContextFactory | None = None,
     mrtr_codec: MrtrStateCodec | None = None,
+    dispatcher: Any | None = None,
 ) -> _Handler:
     """Return an async handler for prompts/get.
 
@@ -1515,6 +1542,7 @@ def make_prompts_get_handler(
                 mrtr_state = ctx._mrtr
             if meta.reads_context and meta.context_param_name:
                 arguments = {**arguments, meta.context_param_name: ctx}
+            _register_ctx_for_cancel(dispatcher, req, ctx)
 
         try:
             result = await method(**arguments)

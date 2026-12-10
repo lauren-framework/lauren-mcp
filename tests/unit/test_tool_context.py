@@ -193,11 +193,18 @@ class TestLogging:
         assert record.mcp_level == "info"
         assert record.mcp_logger == "t"
 
-
     @pytest.mark.parametrize(
         ("mcp_level", "python_level"),
-        [("debug", 10), ("info", 20), ("notice", 25), ("warning", 30),
-         ("error", 40), ("critical", 50), ("alert", 60), ("emergency", 70)],
+        [
+            ("debug", 10),
+            ("info", 20),
+            ("notice", 25),
+            ("warning", 30),
+            ("error", 40),
+            ("critical", 50),
+            ("alert", 60),
+            ("emergency", 70),
+        ],
     )
     async def test_mcp_levels_map_to_python_logging(self, caplog, mcp_level, python_level):
         ctx = McpToolContext(tool_name="audit")
@@ -252,7 +259,6 @@ class TestSampling:
         assert params["systemPrompt"] == "Be brief"
         assert params["messages"][0]["content"]["text"] == "Summarise this"
 
-
     async def test_sampling_policy_allows_and_observer_is_redacted(self):
         events = []
         seen = []
@@ -267,10 +273,13 @@ class TestSampling:
             return True
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(sampling={}),
         )
-        result = await ctx.sample("private prompt", max_tokens=32, policy=policy, observer=events.append)
+        result = await ctx.sample(
+            "private prompt", max_tokens=32, policy=policy, observer=events.append
+        )
         assert result.text == "ok"
         assert [event.status for event in events] == ["requested", "completed"]
         assert events[-1].model == "test"
@@ -288,7 +297,8 @@ class TestSampling:
             }
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(sampling={}),
         )
         with pytest.raises(McpSamplingPolicyError, match="response"):
@@ -304,7 +314,8 @@ class TestSampling:
             raise AssertionError("policy must reject before RPC")
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(sampling={}),
         )
         with pytest.raises(McpSamplingPolicyError):
@@ -342,14 +353,14 @@ class TestElicitation:
         assert calls[0][0] == "elicitation/create"
         assert calls[0][1]["requestedSchema"]["properties"]["value"] == {"type": "string"}
 
-
     @pytest.mark.parametrize("action", ["decline", "cancel"])
     async def test_elicitation_decline_and_cancel_are_typed(self, action):
         async def rpc(method: str, params: dict) -> Any:
             return {"action": action}
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(elicitation={}),
         )
         assert (await ctx.elicit("Continue?", bool)).action == action
@@ -359,7 +370,8 @@ class TestElicitation:
             return {"action": "maybe"}
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(elicitation={}),
         )
         with pytest.raises(ValueError, match="action"):
@@ -370,7 +382,8 @@ class TestElicitation:
             return {"action": "accept", "content": {"value": "not-bool"}}
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(elicitation={}),
         )
         with pytest.raises(Exception):
@@ -381,7 +394,8 @@ class TestElicitation:
             raise AssertionError("policy must reject before RPC")
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(elicitation={}),
         )
         with pytest.raises(McpElicitationPolicyError):
@@ -392,7 +406,8 @@ class TestElicitation:
             await asyncio.Event().wait()
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(elicitation={}),
         )
         with pytest.raises(TimeoutError):
@@ -426,7 +441,8 @@ class TestRoots:
             return {"roots": [{"uri": "file:///workspace", "name": "Workspace"}]}
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(roots={"listChanged": True}),
         )
         assert await ctx.list_roots() == [Root("file:///workspace", "Workspace")]
@@ -435,7 +451,9 @@ class TestRoots:
         async def rpc(method: str, params: dict) -> Any:
             return {"roots": []}
 
-        ctx = McpToolContext(tool_name="t", _client_rpc=rpc, _client_capabilities=ClientCapabilities())
+        ctx = McpToolContext(
+            tool_name="t", _client_rpc=rpc, _client_capabilities=ClientCapabilities()
+        )
         with pytest.raises(McpRootsNotAvailable):
             await ctx.list_roots()
 
@@ -444,7 +462,8 @@ class TestRoots:
             return {"roots": [{"name": "missing-uri"}]}
 
         ctx = McpToolContext(
-            tool_name="t", _client_rpc=rpc,
+            tool_name="t",
+            _client_rpc=rpc,
             _client_capabilities=ClientCapabilities(roots={}),
         )
         with pytest.raises(ValueError, match="Root.uri"):

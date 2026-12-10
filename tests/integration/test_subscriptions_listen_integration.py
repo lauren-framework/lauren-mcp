@@ -252,7 +252,9 @@ async def test_unsupported_types_are_omitted_from_the_ack() -> None:
             "POST",
             "/mcp/",
             # the fixture server has no prompts: promptsListChanged is not honoured
-            content=_listen(1, notifications={"promptsListChanged": True, "toolsListChanged": True}),
+            content=_listen(
+                1, notifications={"promptsListChanged": True, "toolsListChanged": True}
+            ),
             headers=_ACCEPT,
         ) as resp,
     ):
@@ -342,7 +344,9 @@ async def test_get_rejected_for_modern_peer_and_still_works_for_legacy() -> None
         ) as resp:
             assert resp.status_code == 200
             sessions = await app.container.resolve(StreamableSessionStore)
-            sessions.get(session).push_queue.put_nowait(json.dumps({"jsonrpc": "2.0", "method": "x"}))
+            sessions.get(session).push_queue.put_nowait(
+                json.dumps({"jsonrpc": "2.0", "method": "x"})
+            )
             (ev,) = await _events(resp, 1)
             assert _json(ev)["method"] == "x"
 
@@ -386,7 +390,9 @@ async def test_legacy_subscribe_unchanged_alongside_listen() -> None:
         async with client.stream(
             "POST",
             "/mcp/",
-            content=_listen(5, notifications={"resourceSubscriptions": ["mem://note/1"]}, snapshot=False),
+            content=_listen(
+                5, notifications={"resourceSubscriptions": ["mem://note/1"]}, snapshot=False
+            ),
             headers=_ACCEPT,
         ) as resp:
             await _events(resp, 1)

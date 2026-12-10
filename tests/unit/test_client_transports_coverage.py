@@ -2021,8 +2021,9 @@ class TestStreamableLastEventId:
             if request.method == "GET":
                 calls.append(dict(request.headers))
                 body = bodies.pop(0) if bodies else b""
-                return httpx.Response(200, headers={"content-type": "text/event-stream"},
-                                      content=body)
+                return httpx.Response(
+                    200, headers={"content-type": "text/event-stream"}, content=body
+                )
             return httpx.Response(202)
 
         transport = httpx.MockTransport(_handler)
@@ -2065,9 +2066,7 @@ class TestStreamableClientListen:
 
         def _handler(request: httpx.Request) -> httpx.Response:
             assert json.loads(request.content)["method"] == "subscriptions/listen"
-            return httpx.Response(
-                200, headers={"content-type": "text/event-stream"}, content=body
-            )
+            return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
 
         transport = httpx.MockTransport(_handler)
         with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
@@ -2080,7 +2079,10 @@ class TestStreamableClientListen:
                 frames = [
                     f
                     async for f in client.listen(
-                        notifications={"toolsListChanged": True, "resourceSubscriptions": ["mem://a"]},
+                        notifications={
+                            "toolsListChanged": True,
+                            "resourceSubscriptions": ["mem://a"],
+                        },
                         snapshot=False,
                     )
                 ]
@@ -2103,7 +2105,9 @@ class TestStreamableClientListen:
         )
 
         def _handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(200, headers={"content-type": "application/json"}, content=refusal)
+            return httpx.Response(
+                200, headers={"content-type": "application/json"}, content=refusal
+            )
 
         transport = httpx.MockTransport(_handler)
         with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:

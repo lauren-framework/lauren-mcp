@@ -303,17 +303,19 @@ class McpClientProtocol(ABC):
         already = getattr(self, "_cancelled_ids", None)
         if not pending or request_id not in pending:
             return False
-        if already is not None:
-            if request_id in already:
-                return False  # already asked once; do not repeat the frame
-            already.add(request_id)
+        if already is not None and request_id in already:
+            return False  # already asked once; do not repeat the frame
         params: dict[str, Any] = {"requestId": request_id}
         if reason is not None:
             params["reason"] = reason
         send = getattr(self, "_send_raw", None)
         if send is None:  # pragma: no cover - every in-tree transport defines it
             return False
+        # Record only after the frame is away: a failed send must leave the id
+        # cancelable, or a retry is refused for a notification the server never saw.
         await send({"jsonrpc": "2.0", "method": _METHOD_CANCELLED, "params": params})
+        if already is not None:
+            already.add(request_id)
         return True
 
     async def discover(self, *, timeout: float | None = None) -> dict[str, Any] | None:

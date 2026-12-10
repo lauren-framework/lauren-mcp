@@ -199,7 +199,7 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
         except asyncio.CancelledError:
             # Caller stopped waiting: tell the server, then let the cancellation
             # continue.  Never converted into an McpCallError.
-            if self._cancel_on_cancel:
+            if getattr(self, "_cancel_on_cancel", True):
                 with contextlib.suppress(Exception):
                     await self._send_raw(
                         {

@@ -53,9 +53,7 @@ def _token(
     digest: str = "d",
     method: str = "tools/call",
 ) -> str:
-    return codec.encode(
-        tool=tool, digest=digest, pending=["k"], answers={}, data={}, method=method
-    )
+    return codec.encode(tool=tool, digest=digest, pending=["k"], answers={}, data={}, method=method)
 
 
 def _field(exc: pytest.ExceptionInfo[McpInvalidParamsError]) -> str:

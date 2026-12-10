@@ -140,3 +140,52 @@ def test_request_cancelled_subclasses_mcp_call_error() -> None:
 def test_protocol_declares_cancel() -> None:
     assert hasattr(McpClientProtocol, "cancel")
     assert "cancel" in dir(McpClientProtocol)
+
+
+async def test_cancel_ids_do_not_leak_across_a_stdio_reconnect(monkeypatch) -> None:
+    """After a restart the ids restart at 0; a stale cancel must not block a new one."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from lauren_mcp._client._stdio import McpStdioClient
+
+    client = McpStdioClient(["true"], max_retries=0, cancel_on_cancel=False)
+    client._cancelled_ids.add(1)  # left behind by a cancel on the previous process
+
+    proc = MagicMock()
+    proc.stdin = None
+    proc.stdout = MagicMock()
+    proc.stderr = None
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
+
+    await client._start_process()
+    client._reader_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await client._reader_task
+
+    assert 1 not in client._cancelled_ids
+
+
+async def test_a_failed_send_leaves_the_id_cancellable() -> None:
+    """A transport error on the cancel frame must not poison the id."""
+
+    class _Flaky(_FakeRemote):
+        fail = True
+
+        async def _send_raw(self, obj: dict[str, Any]) -> None:
+            if obj.get("method") == "notifications/cancelled" and self.fail:
+                raise RuntimeError("socket gone")
+            await super()._send_raw(obj)
+
+    client = _Flaky()
+    task = asyncio.create_task(client._request("ping"))
+    await asyncio.sleep(0)
+    req_id = client.frames[-1]["id"]
+    try:
+        with pytest.raises(RuntimeError):
+            await client.cancel(req_id)
+        client.fail = False
+        assert await client.cancel(req_id) is True  # the retry is allowed
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
