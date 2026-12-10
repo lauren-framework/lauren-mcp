@@ -1040,12 +1040,14 @@ def mcp_resource(
         header_params: dict[str, HeaderParamSpec] = {}
         state_params: dict[str, type] = {}
         clean_hints: dict[str, Any] = {}
+        _ctx_param: str | None = None
 
         sig = inspect.signature(fn)
         for param_name, annotation in hints.items():
             if param_name == "self":
                 continue
             if _is_context_annotation(annotation):
+                _ctx_param = param_name
                 continue
             if _is_background_tasks_annotation(annotation):
                 if bg_tasks_param is None:
@@ -1103,6 +1105,8 @@ def mcp_resource(
             interceptors=_method_deco["interceptors"],
             exception_handlers=_method_deco["exception_handlers"],
             tool_metadata=_method_deco["tool_metadata"],
+            reads_context=_ctx_param is not None,
+            context_param_name=_ctx_param,
         )
         setattr(fn, MCP_RESOURCE_META, resource_meta)
         return fn
@@ -1131,9 +1135,17 @@ def mcp_prompt(
         resolved_desc = description if description is not None else top_desc
 
         sig = inspect.signature(fn)
+        try:
+            _hints = typing.get_type_hints(fn, include_extras=True)
+        except Exception:
+            _hints = {}
+        _ctx_param: str | None = None
         arguments: list[dict[str, Any]] = []
         for param_name, param in sig.parameters.items():
             if param_name == "self":
+                continue
+            if _is_context_annotation(_hints.get(param_name, param.annotation)):
+                _ctx_param = param_name
                 continue
             arg_entry: dict[str, Any] = {
                 "name": param_name,
@@ -1156,6 +1168,8 @@ def mcp_prompt(
             interceptors=_method_deco["interceptors"],
             exception_handlers=_method_deco["exception_handlers"],
             tool_metadata=_method_deco["tool_metadata"],
+            reads_context=_ctx_param is not None,
+            context_param_name=_ctx_param,
         )
         setattr(fn, MCP_PROMPT_META, prompt_meta)
         return fn

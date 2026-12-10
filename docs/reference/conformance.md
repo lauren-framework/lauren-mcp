@@ -98,8 +98,9 @@ scenarios below.
   taken from the `2026-07-28` text. Cross-process behaviour (a `requestState` minted by one
   replica resumed on another) is covered by `tests/end_to_end/test_sessionless_multiprocess.py`,
   not by a scenario.
-  Not yet implemented, so unmeasured: `subscriptions/listen`, MRTR on `prompts/get` and
-  `resources/read`, and a modern-era client.
+  Not yet implemented, so unmeasured: several `inputRequests` in one round trip, MRTR
+  through a composed/proxied server, and a modern-era client. MRTR on `tools/call`,
+  `prompts/get` and `resources/read` is implemented but has no scenario yet.
 
 Local scenarios supplement the official suite; they never replace it. A scenario that
 pins current behaviour which contradicts the spec is `pins = "current"` and reports
