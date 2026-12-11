@@ -25,6 +25,7 @@ from ._server._auth import (
     ResourcePolicy,
     TokenRejected,
     TokenVerifier,
+    TokenVerifierChain,
 )
 from ._server._context import LogLevel, McpToolContext
 from ._server._dispatcher import McpForbiddenError
@@ -145,6 +146,7 @@ __all__ = [
     "TokenRejected",
     "HmacTokenVerifier",
     "JwksTokenVerifier",
+    "TokenVerifierChain",
     "canonicalize_resource",
     "ClientCredentialsProvider",
     "CimdDocument",

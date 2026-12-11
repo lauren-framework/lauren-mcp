@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TokenVerifierChain` (PRD #10): try several token verifiers in order, so an issuer
+  or algorithm migration does not need a flag day. The first verifier that
+  authenticates the token wins; one that raises a non-`TokenRejected` error is treated
+  as unavailable for that token rather than deciding for every request. Sync and async
+  verifiers both work, and audience/expiry/scope/subject are still checked afterwards.
+- Subject binding (PRD #10): `ResourcePolicy(require_subject=True)` rejects a token
+  with no `sub`, and `subject_binding=(claim, expected_for)` additionally requires
+  that claim to match the value derived from the authenticated subject for this
+  request, so a valid token issued for another tenant is refused.
+
 - `JwksTokenVerifier` (PRD #10): RS256/ES256 token verification against a JWKS
   document, for deployments whose authorization server signs asymmetrically. It is
   available behind the new `jwt` extra (`cryptography`), so the runtime dependencies

@@ -130,6 +130,29 @@ inbound header. With no credentials at all the challenge carries no `error` code
 6750 requires. The response body is a fixed string: nothing from the request or the token
 is reflected, and nothing about them is logged.
 
+### Several verifiers, and subject binding
+
+`TokenVerifierChain([...])` tries verifiers in order and uses the first that
+authenticates the token, so an issuer or algorithm migration needs no flag day:
+
+```python
+from lauren_mcp import HmacTokenVerifier, JwksTokenVerifier, TokenVerifierChain
+
+verifier = TokenVerifierChain([
+    JwksTokenVerifier("https://auth.example.com/jwks.json"),
+    HmacTokenVerifier(legacy_secret),
+])
+```
+
+A verifier raises `TokenRejected` for a token it does not own; anything else it
+raises is treated as "unavailable for this token", so a broken backend neither
+accepts nor rejects the whole world.
+
+To bind a token to the request, `ResourcePolicy(require_subject=True)` rejects a
+token with no `sub`, and `subject_binding=("tenant", fn)` additionally requires that
+claim to equal `fn(subject)` for this request — a valid token for another tenant is
+refused even though its signature, audience and expiry are fine.
+
 ### Your own verifier (RS256, JWKS, introspection)
 
 `HmacTokenVerifier` is the dependency-free default. For RS256/ES256 tokens use

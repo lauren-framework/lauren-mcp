@@ -33,7 +33,7 @@ import logging
 import math
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 from urllib.parse import urlparse
@@ -44,6 +44,7 @@ __all__ = [
     "AuthDecision",
     "HmacTokenVerifier",
     "JwksTokenVerifier",
+    "TokenVerifierChain",
     "OAuthSettings",
     "ResourcePolicy",
     "TokenRejected",
@@ -123,6 +124,14 @@ class ResourcePolicy:
         Absolute URL of this server's RFC 9728 protected-resource metadata, advertised
         as ``resource_metadata`` in ``WWW-Authenticate``.  It comes from the operator,
         never from an inbound request.
+    require_subject:
+        ``True``: a token with no ``sub`` is rejected.  ``False`` (default): no check
+        on the presence of a subject.
+    subject_binding:
+        Optional ``(claim, expected)``: a callable mapping the authenticated subject to
+        the value that claim must equal for *this* request (for example the tenant id
+        resolved from the request path).  ``None`` (default) binds nothing.  A token
+        that names a different tenant is rejected even when everything else is valid.
     """
 
     canonical_uri: str
@@ -132,6 +141,8 @@ class ResourcePolicy:
     required_scopes: tuple[str, ...] = ()
     clock_skew_s: int = 60
     metadata_url: str | None = None
+    require_subject: bool = False
+    subject_binding: tuple[str, Callable[[str], str | None]] | None = None
 
     def __post_init__(self) -> None:
         # Fail in the operator's constructor, not on the first request.
@@ -216,6 +227,17 @@ def check_claims(
         iss = claims.get("iss")
         if not isinstance(iss, str) or iss != policy.issuer:
             return deny("issuer mismatch")
+
+    subject = claims.get("sub")
+    if policy.require_subject and not (isinstance(subject, str) and subject):
+        return deny("token has no subject")
+    if policy.subject_binding is not None:
+        claim_name, expected_for = policy.subject_binding
+        if not (isinstance(subject, str) and subject):
+            return deny("token has no subject")
+        expected = expected_for(subject)
+        if expected is None or claims.get(claim_name) != expected:
+            return deny(f"token is not bound to this request's {claim_name}")
 
     exp = claims.get("exp")
     if exp is None:
@@ -481,6 +503,42 @@ def _fetch_json(url: str) -> Any:
     with urllib.request.urlopen(url, timeout=10.0) as response:  # noqa: S310 - https checked
         raw = response.read(_MAX_TOKEN_LEN * 64)
     return json.loads(raw)
+
+
+class TokenVerifierChain:
+    """Try several verifiers in order; the first that authenticates wins.
+
+    A real deployment rotates issuers (an old HS256 key while moving to JWKS, or two
+    authorization servers during a migration). Each verifier still raises
+    :class:`TokenRejected` for a token it does not trust; a verifier that raises
+    anything else is treated as unavailable for that token and the chain moves on, so
+    one broken backend cannot make every request succeed and cannot make one fail
+    either.
+    """
+
+    def __init__(self, verifiers: Sequence[Any]) -> None:
+        chain = [v for v in verifiers if callable(getattr(v, "verify", None))]
+        if not chain:
+            raise ValueError("TokenVerifierChain needs at least one verifier with verify()")
+        self._chain = tuple(chain)
+
+    def __repr__(self) -> str:
+        return f"TokenVerifierChain({len(self._chain)} verifiers)"
+
+    async def verify(self, token: str) -> Mapping[str, Any]:
+        """Return the first verifier's claims, or raise :class:`TokenRejected`."""
+        for verifier in self._chain:
+            try:
+                result = verifier.verify(token)
+                if inspect.isawaitable(result):
+                    result = await result
+            except TokenRejected:
+                continue  # this verifier does not own this token; try the next
+            except Exception:  # noqa: BLE001 - one broken backend must not decide
+                continue
+            if isinstance(result, Mapping):
+                return result
+        raise TokenRejected("no verifier accepted this token")
 
 
 @dataclass(frozen=True)
