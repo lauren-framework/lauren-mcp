@@ -117,7 +117,9 @@ class TestRunCli:
             result = runner.invoke(app, ["run", str(p), "--stdio"])
 
         assert result.exit_code == 0
-        mock_start.assert_called_once_with(mock_resolve.return_value, transport="ws")
+        mock_start.assert_called_once_with(
+            mock_resolve.return_value, transport="ws", host_profile=None
+        )
 
 
 # ---------------------------------------------------------------------------
