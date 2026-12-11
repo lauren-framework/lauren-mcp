@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Toolset digest (PRD #6): every `tools/list` result carries
+  `_meta["lauren-mcp/toolsetDigest"]`, a canonical `sha256:` over the name, title,
+  description, input/output schemas, annotations and tags. `list_changed` notifications
+  carry the new digest and the previous one; an in-place metadata edit is caught on the
+  next list. Clients can pin the digest (`pin_toolset_digest=`, `"tofu"` or a fixed
+  value) and raise `McpToolsetDigestMismatch`. Opt-in
+  `for_root(toolset_digest_path=...)` serves `{"digest", "toolCount"}` over plain GET.
+- Client hardening against untrusted servers (PRD #6): `request_timeout` (default 30 s)
+  and `max_response_bytes` (8 MiB) on the Streamable HTTP client, and no cross-origin
+  redirect — a same-origin `307`/`308` is followed, a cross-host one raises
+  `McpUntrustedRedirectError` instead of forwarding credentials.
+
 - Authorization hardening (PRD #10, refs #70): RFC 8707 resource indicators and CIMD.
   - Client: `ClientCredentialsProvider(resource=...)` and
     `McpServer.http/streamable_http(..., auth=, resource=)` send one canonicalised,

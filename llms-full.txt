@@ -873,6 +873,30 @@ client = McpServer.streamable_http(url, era="modern")  # fails fast on a 2025 se
 ```
 
 ---
+### McpToolsetDigestMismatch / McpUntrustedRedirectError
+
+Both subclass `McpCallError`.
+
+```python
+class McpToolsetDigestMismatch(McpCallError):
+    expected: str
+    actual: str | None
+
+class McpUntrustedRedirectError(McpCallError): ...
+```
+
+`McpToolsetDigestMismatch` is raised by `list_tools()` when the server's
+`_meta["lauren-mcp/toolsetDigest"]` differs from the digest you pinned with
+`pin_toolset_digest=` (`"tofu"` records the first digest and only calls
+`on_toolset_change`). `McpUntrustedRedirectError` is raised instead of following a
+`307`/`308` to another origin, so `Authorization` is never forwarded to a third host.
+
+```
+client = McpServer.streamable_http(url, pin_toolset_digest="sha256:...",
+                                   request_timeout=30.0, max_response_bytes=8*1024*1024)
+```
+
+---
 ### McpCallError
 
 ```python

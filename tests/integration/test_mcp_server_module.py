@@ -295,7 +295,9 @@ class TestHandlerRegistration:
         assert "tools/list" in dispatcher._handlers
         resp = await dispatcher.dispatch(make_req("tools/list", id_=90))
         assert isinstance(resp, JsonRpcResponse)
-        assert resp.result == {"tools": []}
+        # ``_meta`` carries the toolset digest (PRD #6); the list itself is empty.
+        assert resp.result["tools"] == []
+        assert "lauren-mcp/toolsetDigest" in resp.result["_meta"]
 
     async def test_resources_list_handler_registered_when_resources_present(self):
         dispatcher, _ = await build_wired_dispatcher(CalcServer)

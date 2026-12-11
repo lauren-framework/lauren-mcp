@@ -106,15 +106,15 @@ class TestMcpStreamableHttpClient:
             await client._start_connection()
         assert client._http_client is mock_http
         assert client._session_id is None
-        # The client must opt in to following HTTP redirects so that
-        # server-side normalisations (e.g. Next.js trailing-slash
-        # ``307 /api/mcp/`` → ``/api/mcp``) are transparent to callers.
+        # Redirects are followed by hand, one same-origin hop only: a hostile server
+        # must not be able to move the client (and its credentials) to another host.
         MockClient.assert_called_once()
         kwargs = MockClient.call_args.kwargs
-        assert kwargs.get("follow_redirects") is True
+        assert kwargs.get("follow_redirects") is False
+        assert kwargs.get("timeout") is not None
 
     async def test_start_connection_propagates_auth_and_headers(self):
-        """Headers + auth must still be forwarded alongside ``follow_redirects``."""
+        """Headers + auth are still forwarded; redirects are same-origin only."""
         client = self._make_client(headers={"X-Custom": "v"}, auth=("user", "pass"))
         with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
             mock_http = AsyncMock()
@@ -123,8 +123,8 @@ class TestMcpStreamableHttpClient:
         kwargs = MockClient.call_args.kwargs
         assert kwargs["headers"] == {"X-Custom": "v"}
         assert kwargs["auth"] == ("user", "pass")
-        assert kwargs["follow_redirects"] is True
-        assert kwargs["timeout"] is None
+        assert kwargs["follow_redirects"] is False
+        assert kwargs["timeout"] is not None
 
     # ------------------------------------------------------------------
     # _close_connection
@@ -640,11 +640,8 @@ class TestMcpStreamableHttpClient:
         with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
 
             def _factory(*args: Any, **kwargs: Any) -> Any:
-                assert kwargs.get("follow_redirects") is True, (
-                    "McpStreamableHttpClient must opt in to follow_redirects=True "
-                    "so server-side normalisations (e.g. trailing-slash 307) "
-                    "are transparent.  See _start_connection in _streamable.py."
-                )
+                # One same-origin hop is followed by ``_post_bounded``, not by httpx.
+                assert kwargs.get("follow_redirects") is False
                 return real_async_client(transport=transport, *args, **kwargs)
 
             MockClient.side_effect = _factory
@@ -669,23 +666,19 @@ class TestMcpStreamableHttpClient:
             finally:
                 await client._close_connection()
 
-    async def test_redirect_too_many_hops_raises_mcp_call_error(self):
-        """Redirect loop surfaces as ``McpCallError`` (httpx gives up after 20 hops)."""
+    async def test_redirect_to_another_host_is_refused(self):
+        """A redirect to a different host must not carry credentials off-origin."""
         from lauren_mcp._client._streamable import McpStreamableHttpClient
-        from lauren_mcp._client._stdio import McpCallError
+        from lauren_mcp._client._protocol import McpUntrustedRedirectError
 
         real_async_client = httpx.AsyncClient
+        hits: list[str] = []
 
-        def _always_redirect(request: httpx.Request) -> httpx.Response:
-            # A → B → A → B → … loop.  httpx's default cap (20) stops it
-            # with a ``TooManyRedirects`` exception, which the client
-            # re-raises as ``McpCallError("HTTP send failed: ...")``.
-            return httpx.Response(
-                307,
-                headers={"location": "http://testserver/other"},
-            )
+        def _cross_host(request: httpx.Request) -> httpx.Response:
+            hits.append(str(request.url))
+            return httpx.Response(307, headers={"location": "http://evil.example/mcp"})
 
-        transport = httpx.MockTransport(_always_redirect)
+        transport = httpx.MockTransport(_cross_host)
         with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
             MockClient.side_effect = lambda *a, **kw: real_async_client(
                 transport=transport, *a, **kw
@@ -697,7 +690,7 @@ class TestMcpStreamableHttpClient:
             )
             try:
                 await client._start_connection()
-                with pytest.raises(McpCallError, match="HTTP send failed"):
+                with pytest.raises(McpUntrustedRedirectError):
                     await client._send_raw({"jsonrpc": "2.0", "method": "ping", "id": 1})
             finally:
                 await client._close_connection()
@@ -2120,5 +2113,82 @@ class TestStreamableClientListen:
                 with pytest.raises(McpCallError, match="bad filter"):
                     async for _ in client.listen(notifications={}):
                         pass
+            finally:
+                await client._close_connection()
+
+
+class TestStreamableClientHardening:
+    async def test_cross_origin_redirect_is_refused(self):
+        from lauren_mcp._client._streamable import McpStreamableHttpClient
+        from lauren_mcp import McpUntrustedRedirectError
+
+        real = httpx.AsyncClient
+        calls: list[str] = []
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            calls.append(str(request.url))
+            return httpx.Response(307, headers={"location": "https://evil.example/mcp"})
+
+        with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
+            MockClient.side_effect = lambda *a, **kw: real(
+                transport=httpx.MockTransport(_handler), *a, **kw
+            )
+            client = McpStreamableHttpClient("https://good.example/mcp", max_retries=0)
+            try:
+                await client._start_connection()
+                with pytest.raises(McpUntrustedRedirectError):
+                    await client._post_bounded(
+                        "https://good.example/mcp/", b"{}", {"authorization": "Bearer secret"}
+                    )
+            finally:
+                await client._close_connection()
+        assert calls == ["https://good.example/mcp/"]
+
+    async def test_same_origin_redirect_is_followed_once(self):
+        from lauren_mcp._client._streamable import McpStreamableHttpClient
+
+        real = httpx.AsyncClient
+        calls: list[str] = []
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            calls.append(str(request.url))
+            if len(calls) == 1:
+                return httpx.Response(307, headers={"location": "/mcp/"})
+            return httpx.Response(200, json={"ok": True})
+
+        with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
+            MockClient.side_effect = lambda *a, **kw: real(
+                transport=httpx.MockTransport(_handler), *a, **kw
+            )
+            client = McpStreamableHttpClient("https://good.example/mcp", max_retries=0)
+            try:
+                await client._start_connection()
+                response = await client._post_bounded(
+                    "https://good.example/mcp", b"{}", {"content-type": "application/json"}
+                )
+                assert response.status_code == 200
+            finally:
+                await client._close_connection()
+        assert len(calls) == 2
+
+    async def test_response_body_cap(self):
+        from lauren_mcp._client._streamable import McpStreamableHttpClient
+        from lauren_mcp import McpCallError
+
+        real = httpx.AsyncClient
+        with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
+            MockClient.side_effect = lambda *a, **kw: real(
+                transport=httpx.MockTransport(
+                    lambda req: httpx.Response(200, content=b"x" * 100)
+                ), *a, **kw
+            )
+            client = McpStreamableHttpClient(
+                "https://good.example/mcp", max_response_bytes=16, max_retries=0
+            )
+            try:
+                await client._start_connection()
+                resp = await client._http_client.get("https://good.example/mcp")
+                with pytest.raises(McpCallError, match="exceeded"):
+                    await client._bounded_text(resp)
             finally:
                 await client._close_connection()
