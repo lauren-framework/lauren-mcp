@@ -103,8 +103,13 @@ class _RemoteToolTarget:
         self._client = client
         self._remote_name = remote_name
 
-    async def call(self, **kwargs: Any) -> ToolOutput:
+    async def call(self, **kwargs: Any) -> ToolOutput | dict[str, Any]:
         result = await self._client.call_tool(self._remote_name, kwargs)
+        if isinstance(result, dict) and result.get("resultType") == "input_required":
+            # The remote server wants input.  Bubble the envelope out untouched:
+            # this proxy cannot answer on the caller's behalf, and converting it to
+            # a ToolOutput would silently discard resultType/requestState.
+            return result
         if isinstance(result, dict):
             return ToolOutput(
                 content=result.get("content") or [],
