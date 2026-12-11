@@ -5,7 +5,12 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from lauren_mcp.cli._inspect._catalogue import SUPPORTED_OPS
+import pytest
+
+# A bare install has no typer; importing the CLI package needs it.
+pytest.importorskip("typer")
+
+from lauren_mcp.cli._inspect._catalogue import SUPPORTED_OPS  # noqa: E402
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "lauren_mcp" / "_client"
 #: Lifecycle methods are not inspection steps: the command itself calls them.

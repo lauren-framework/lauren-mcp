@@ -8,6 +8,9 @@ from typing import Any
 
 import pytest
 
+# A bare (no-extras) install has no typer, and importing the CLI package needs it.
+pytest.importorskip("typer")
+
 from lauren_mcp.cli._inspect._scenario import (
     EXIT_ASSERTION_FAILED,
     EXIT_EXEC_REFUSED,
@@ -16,8 +19,6 @@ from lauren_mcp.cli._inspect._scenario import (
     load_scenario,
     run_scenario,
 )
-
-pytest.importorskip("typer")
 
 
 class _FakeClient:
