@@ -321,8 +321,7 @@ jobs:
       - name: Install with --pre
         run: |
           uv venv
-          uv pip install --prerelease=allow --editable . --prerelease=allow \
-            "lauren>=1.7.0" "anyio>=4.0" pytest pytest-asyncio
+          uv pip install --prerelease=allow --editable . pytest pytest-asyncio
 
       - name: Run unit tests on prereleases
         run: uv run pytest tests/unit -q
