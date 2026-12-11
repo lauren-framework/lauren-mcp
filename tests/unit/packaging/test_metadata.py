@@ -13,7 +13,17 @@ EXTRAS = PROJECT["optional-dependencies"]
 
 
 def test_declared_extras() -> None:
-    assert sorted(EXTRAS) == ["all", "cli", "http", "msgspec", "otel", "pydantic", "sse", "ws"]
+    assert sorted(EXTRAS) == [
+        "all",
+        "cli",
+        "http",
+        "jwt",
+        "msgspec",
+        "otel",
+        "pydantic",
+        "sse",
+        "ws",
+    ]
 
 
 def test_sse_is_alias_of_http_and_excluded_from_all() -> None:
@@ -90,7 +100,16 @@ def test_readme_and_installation_list_same_extras_in_same_order() -> None:
         .split("## Extras overview")[1]
         .split("\n## ")[0]
     )
-    assert readme == inst == ["ws", "http", "pydantic", "msgspec", "cli", "otel", "all"]
+    assert readme == inst == [
+        "ws",
+        "http",
+        "pydantic",
+        "msgspec",
+        "cli",
+        "otel",
+        "jwt",
+        "all",
+    ]
 
 
 def test_security_and_changelog() -> None:
