@@ -242,3 +242,125 @@ jobs:
           assert r.returncode != 0, f'Expected ImportError but process exited 0. stderr={r.stderr.decode()}'
           print('OK: WsClient raises ImportError on bare install')
           "
+
+  # --------------------------------------------------------------------------
+  # floor — the declared minimums are real, tested where they are declared
+  # --------------------------------------------------------------------------
+  floor:
+    name: Dependency floor (Python 3.11)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: false
+
+      - name: Install the declared floors
+        run: |
+          uv venv
+          uv pip install "lauren==1.7.0" "anyio==4.0" "jsonschema==4.20.0" pytest pytest-asyncio
+
+      - name: Run unit tests on the floor
+        run: uv run pytest tests/unit -q
+
+  # --------------------------------------------------------------------------
+  # ceiling — "no upper bound" is a tested claim, not an assumption
+  # --------------------------------------------------------------------------
+  ceiling:
+    name: Dependency ceiling (Python 3.14)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: false
+
+      - name: Install latest dependencies
+        run: uv sync --dev --active
+
+      - name: Run unit tests against the latest
+        run: uv run pytest tests/unit -q
+
+  # --------------------------------------------------------------------------
+  # prerelease — early warning, never blocking
+  # --------------------------------------------------------------------------
+  prerelease:
+    name: Prerelease dependencies (Python 3.13)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: false
+
+      - name: Install with --pre
+        run: |
+          uv venv
+          uv pip install --prerelease=allow --editable . --prerelease=allow \
+            "lauren>=1.7.0" "anyio>=4.0" pytest pytest-asyncio
+
+      - name: Run unit tests on prereleases
+        run: uv run pytest tests/unit -q
+
+  # --------------------------------------------------------------------------
+  # wheel-contents — what actually ships in the distribution
+  # --------------------------------------------------------------------------
+  wheel-contents:
+    name: Wheel contents
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: false
+
+      - name: Build wheel and sdist
+        run: uv build --wheel --sdist --out-dir dist
+
+      - name: Assert the wheel contents
+        run: |
+          python - <<'PY'
+          import glob, zipfile
+          wheel = glob.glob("dist/lauren_mcp-*.whl")[0]
+          names = zipfile.ZipFile(wheel).namelist()
+          assert any(n.endswith("lauren_mcp/py.typed") for n in names), "py.typed missing"
+          assert any(n.endswith("lauren_mcp/llms-full.txt") for n in names), "llms-full.txt missing"
+          assert not any(n.endswith("lauren_mcp/llms.txt") for n in names), "llms.txt must not ship"
+          assert not any(n.startswith("prds/") for n in names), "prds/ must not ship"
+          print("wheel contents OK:", len(names), "entries")
+          PY
