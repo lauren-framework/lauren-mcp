@@ -684,6 +684,7 @@ def mcp_streamable_http_controller(
                 sampling=raw_caps.get("sampling"),
                 elicitation=raw_caps.get("elicitation"),
                 experimental=raw_caps.get("experimental"),
+                extensions=raw_caps.get("extensions"),
             )
             response = await self._dispatcher.dispatch(msg)
             return _json_response(

@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from lauren import Scope, injectable, module, post_construct, pre_destruct
 
+from lauren_mcp._extensions import TASKS_EXTENSION, ExtensionRegistry
 from lauren_mcp._mcp_version import SUPPORTED
 from lauren_mcp._server._auth import resolve_enforcement
 from lauren_mcp._server._catalog import McpCatalogManager
@@ -17,7 +18,7 @@ from lauren_mcp._server._discover import (
     build_discover_result,
     capabilities_to_dict,
 )
-from lauren_mcp._server._dispatcher import McpDispatcher
+from lauren_mcp._server._dispatcher import McpDispatcher, McpInvalidParamsError
 from lauren_mcp._server._envelope import EnvelopePolicy
 from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import build_initialize_result
@@ -39,6 +40,7 @@ from lauren_mcp._server._streamable import (
     mcp_streamable_http_controller,
 )
 from lauren_mcp._server._subscriptions import ResourceSubscriptionManager
+from lauren_mcp._server._tasks import TaskManager
 from lauren_mcp._server._transport_security import TransportSecuritySettings
 from lauren_mcp._server._ws import mcp_ws_controller
 from lauren_mcp._types import (
@@ -381,6 +383,9 @@ class McpServerModule:
                 resources={"listChanged": True, "subscribe": True} if resources else None,
                 prompts={"listChanged": True} if prompts else None,
                 logging={},
+                # Declared so a peer can negotiate; only routable once the client
+                # declares it back (see ``ExtensionRegistry``).
+                extensions={TASKS_EXTENSION: {}} if any(t.task for t in tools) else None,
             )
         else:
             resolved_caps = capabilities
@@ -530,11 +535,17 @@ class McpServerModule:
                 self._lifespan_ctx: dict[str, Any] = {}
                 self._log_state = LogLevelState(_log_level)
                 self._container: Any = None  # populated at @post_construct time via gc
+                #: The tasks extension, its registry and its process-local store.
+                self._task_manager = TaskManager()
+                self._extensions = ExtensionRegistry()
 
             @post_construct
             async def _register_handlers(self) -> None:
                 """Run the lifespan hook and wire all MCP handlers."""
                 dispatcher = self._dispatcher
+                task_manager = self._task_manager
+                extensions = self._extensions
+                dispatcher.extensions = extensions
                 dispatcher.served_revisions = _served
                 dispatcher.envelope = EnvelopePolicy.from_declared(_declared_cache)
                 srv = self._server_instance
@@ -618,6 +629,7 @@ class McpServerModule:
                         sampling=client_caps_raw.get("sampling"),
                         elicitation=client_caps_raw.get("elicitation"),
                         experimental=client_caps_raw.get("experimental"),
+                        extensions=client_caps_raw.get("extensions"),
                     )
                     client_info = Implementation(
                         name=client_info_raw.get("name", "unknown"),
@@ -692,6 +704,7 @@ class McpServerModule:
                     owning_module=_McpModule,
                     server_metadata=_server_metadata,
                     mrtr_codec=mrtr_codec,
+                    task_manager=task_manager,
                 )
 
                 async def _tools_list(params: dict[str, Any] | None) -> dict[str, Any]:
@@ -702,6 +715,48 @@ class McpServerModule:
 
                 dispatcher.register("tools/list", _tools_list)
                 dispatcher.register("tools/call", _tools_call)
+
+                # --- tasks extension (only routable when the peer negotiated it) ---
+                for _method, _spec in (
+                    ("tasks/get", "get"),
+                    ("tasks/list", "list"),
+                    ("tasks/cancel", "cancel"),
+                    ("tasks/result", "result"),
+                ):
+                    extensions.register_method(_method, TASKS_EXTENSION)
+
+                async def _tasks_get(params: dict[str, Any] | None) -> dict[str, Any]:
+                    params = params or {}
+                    record = task_manager.get(str(params.get("taskId", "")))
+                    if record is None:
+                        raise McpInvalidParamsError("taskId", "no such task")
+                    return record.as_wire()
+
+                async def _tasks_list(params: dict[str, Any] | None) -> dict[str, Any]:
+                    return {"tasks": [r.as_wire() for r in task_manager.list()]}
+
+                async def _tasks_cancel(params: dict[str, Any] | None) -> dict[str, Any]:
+                    params = params or {}
+                    record = task_manager.cancel(str(params.get("taskId", "")))
+                    if record is None:
+                        raise McpInvalidParamsError("taskId", "no such task")
+                    return record.as_wire()
+
+                async def _tasks_result(params: dict[str, Any] | None) -> dict[str, Any]:
+                    params = params or {}
+                    record = task_manager.get(str(params.get("taskId", "")))
+                    if record is None:
+                        raise McpInvalidParamsError("taskId", "no such task")
+                    return {
+                        "taskId": record.task_id,
+                        "state": record.state.value,
+                        "result": record.result,
+                    }
+
+                dispatcher.register("tasks/get", _tasks_get)
+                dispatcher.register("tasks/list", _tasks_list)
+                dispatcher.register("tasks/cancel", _tasks_cancel)
+                dispatcher.register("tasks/result", _tasks_result)
 
                 # --- resources ---
                 _rl_inner = make_resources_list_handler(catalog.list_resources)

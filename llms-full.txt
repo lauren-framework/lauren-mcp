@@ -873,6 +873,88 @@ client = McpServer.streamable_http(url, era="modern")  # fails fast on a 2025 se
 ```
 
 ---
+### TaskHandle / TaskState / TaskRecord / TaskStore
+
+```python
+class TaskState(StrEnum):
+    WORKING = "working"; INPUT_REQUIRED = "input_required"
+    COMPLETED = "completed"; FAILED = "failed"
+    CANCELLED = "cancelled"; EXPIRED = "expired"
+
+@dataclass(frozen=True)
+class TaskHandle:          # what tools/call returns on a task-capable call
+    task_id: str
+    state: TaskState = TaskState.WORKING
+    def as_wire(self) -> dict   # {"taskId": ..., "state": ...}
+
+@dataclass
+class TaskRecord:          # what tasks/get reports
+    task_id: str; tool: str; state: TaskState
+    revision: int; created_at: float; updated_at: float
+    result: Any = None; error: str | None = None
+    def as_wire(self) -> dict
+```
+
+`TaskStore` is a protocol (`put`, `get`, `all`, `delete`); `InMemoryTaskStore` is the
+default and survives a transport drop and a client restart within the process, not a
+process restart. `TaskManager(store=...)` accepts another implementation.
+
+### ExtensionDeclaration / ExtensionRegistry
+
+```python
+@dataclass(frozen=True)
+class ExtensionDeclaration:
+    id: str
+    version: str | None = None
+    @classmethod
+    def from_map(cls, extension_id: str, payload: Any) -> ExtensionDeclaration  # tolerant
+
+registry = ExtensionRegistry()
+registry.declare(TASKS_EXTENSION)            # what we offer
+registry.observe_client({"io.modelcontextprotocol/tasks": {}})   # what the peer offered
+registry.is_negotiated(TASKS_EXTENSION)      # -> True
+registry.register_method("tasks/get", TASKS_EXTENSION)
+registry.owner_of("tasks/get")               # -> the extension id
+registry.as_map()                            # wire shape, or None
+```
+
+The reader accepts `{}`, `{"version": "..."}` and a bare `true`, so a peer is never
+rejected over how it spelled its declaration.
+
+---
+### Tasks extension (`io.modelcontextprotocol/tasks`)
+
+A tool that takes minutes should not hold one JSON-RPC request open. Declare it with
+`@mcp_tool(task=True)`; when the peer negotiates the extension the call returns a handle
+immediately and the work continues off the request path.
+
+```python
+from lauren_mcp import TASKS_EXTENSION, McpServerModule
+
+@mcp_tool(task=True)
+async def reindex(self, path: str) -> str: ...
+
+McpServerModule.for_root(Server, extensions=[TASKS_EXTENSION])
+```
+
+- The declaration rides on the capability object (`extensions` on both
+  `ClientCapabilities` and `ServerCapabilities`), so it works in both eras.
+- `tools/call` returns `{"task": {"taskId": "task-…", "state": "working"}}`.
+- `tasks/get` polls (`state`, `revision`, timestamps, `result` when terminal);
+  `tasks/list` enumerates newest first, which is how a reconnected client re-discovers its
+  work now that sessions are gone; `tasks/cancel` is idempotent; `tasks/result` returns the
+  accumulated content.
+- **A client that did not negotiate gets today's blocking behaviour** — same result,
+  `isError` semantics unchanged, no task envelope. Calling a `tasks/*` method without the
+  extension is `-32601` with `data.notSupported = true` and `data.extension`, so "not
+  supported" is distinguishable from a typo.
+- Failure is recorded, not raised: an exception becomes `state: "failed"` with an
+  `error` string, so a poller never hangs on a dead `working`.
+- `TaskManager(store=...)` takes any `TaskStore`; the default `InMemoryTaskStore`
+  survives a transport drop and a client restart **within the process**, not a process
+  restart. That is the honest promise; inject a store for more.
+
+---
 ### McpToolsetDigestMismatch / McpUntrustedRedirectError
 
 Both subclass `McpCallError`.

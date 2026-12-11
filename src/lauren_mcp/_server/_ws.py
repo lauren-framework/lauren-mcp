@@ -349,6 +349,7 @@ def mcp_ws_controller(
                 sampling=raw_caps.get("sampling"),
                 elicitation=raw_caps.get("elicitation"),
                 experimental=raw_caps.get("experimental"),
+                extensions=raw_caps.get("extensions"),
             )
             self._client_capabilities = caps
             binding = getattr(self, "_binding", None)
