@@ -115,6 +115,7 @@ def inspect_cmd(
                 record=record,
                 diff=diff,
                 transcript=transcript,
+                interactive=interactive,
                 allow_exec=allow_exec,
                 call=call,
                 args=args,
@@ -136,6 +137,56 @@ async def _inspect_v2(
     record: str | None,
     diff: str | None,
     transcript: bool,
+    interactive: bool,
+    allow_exec: bool,
+    call: str | None,
+    args: str | None,
+    raw: bool,
+) -> int:
+    import json as _json  # noqa: PLC0415
+
+    from lauren_mcp.cli._inspect import EXIT_TARGET_NEEDS_OPT_IN  # noqa: PLC0415
+    from lauren_mcp.cli._inspect._transcript import FrameRecorder  # noqa: PLC0415
+
+    remote = file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://"))
+    if (script is not None or call is not None) and not remote and not allow_exec:
+        typer.echo("refusing to spawn a local server without --allow-exec", err=True)
+        return EXIT_TARGET_NEEDS_OPT_IN
+
+    client = _make_inspect_client(file_spec_or_url, transport)
+    recorder = FrameRecorder(client)
+    with recorder:
+        await client.connect()
+        try:
+            code = await _inspect_drive(
+                client,
+                as_json=as_json,
+                script=script,
+                record=record,
+                diff=diff,
+                interactive=interactive,
+                allow_exec=allow_exec,
+                call=call,
+                args=args,
+                raw=raw,
+            )
+        finally:
+            await client.close()
+    if transcript:
+        typer.echo(
+            _json.dumps({"schemaVersion": 1, "frames": recorder.frames}, indent=2, default=str)
+        )
+    return code
+
+
+async def _inspect_drive(
+    client: Any,
+    *,
+    as_json: bool,
+    script: str | None,
+    record: str | None,
+    diff: str | None,
+    interactive: bool,
     allow_exec: bool,
     call: str | None,
     args: str | None,
@@ -147,71 +198,97 @@ async def _inspect_v2(
     from lauren_mcp.cli._inspect import (  # noqa: PLC0415
         EXIT_ASSERTION_FAILED,
         EXIT_OK,
-        EXIT_TARGET_NEEDS_OPT_IN,
         catalogue_document,
         render_catalogue,
         run_scenario,
     )
     from lauren_mcp.cli._inspect._scenario import load_scenario  # noqa: PLC0415
 
-    # Fail closed: a local file target is a process, so it needs an explicit opt-in
-    # when a scenario or an explicit call drives it.
-    remote = file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://"))
-    if (script is not None or call is not None) and not remote and not allow_exec:
-        typer.echo("refusing to spawn a local server without --allow-exec", err=True)
-        return EXIT_TARGET_NEEDS_OPT_IN
+    if interactive:
+        return await _inspect_repl(client, as_json=as_json)
 
-    client = _make_inspect_client(file_spec_or_url, transport)
-    await client.connect()
-    try:
-        if script is not None:
-            document = load_scenario(script)
-            code, steps = await run_scenario(client, document, allow_exec=allow_exec)
-            if record is not None:
-                _Path(record).write_text(
-                    _json.dumps({"scenario": document, "steps": steps}, indent=2),
-                    encoding="utf-8",
-                )
-            if as_json:
-                typer.echo(_json.dumps({"schemaVersion": 1, "steps": steps}, indent=2, default=str))
-            elif code != EXIT_OK:
-                failed = next((s for s in steps if s.get("passed") is False), {})
-                typer.echo(f"assertion failed: {failed.get('assert')}", err=True)
-            return code
-
-        if diff is not None:
-            recorded = _json.loads(_Path(diff).read_text(encoding="utf-8"))
-            document = recorded.get("scenario") or {}
-            _, steps = await run_scenario(client, document, allow_exec=allow_exec)
-            before = recorded.get("steps") or []
-            if _json.dumps(before, sort_keys=True, default=str) != _json.dumps(
-                steps, sort_keys=True, default=str
-            ):
-                typer.echo("diff: the replay differs from the recording", err=True)
-                return EXIT_ASSERTION_FAILED
-            typer.echo("diff: clean")
-            return EXIT_OK
-
-        if call is not None:
-            parsed = _json.loads(args) if args else {}
-            result = await client.call_tool(call, parsed)
-            if raw:
-                typer.echo(_json.dumps(result, indent=2, default=str))
-            else:
-                typer.echo(_json.dumps({"tool": call, "result": result}, indent=2, default=str))
-            return EXIT_OK
-
-        tools = await client.list_tools()
-        resources = await client.list_resources()
-        prompts = await client.list_prompts()
-        document = catalogue_document(tools, resources, prompts)
+    if script is not None:
+        document = load_scenario(script)
+        code, steps = await run_scenario(client, document, allow_exec=allow_exec)
+        if record is not None:
+            _Path(record).write_text(
+                _json.dumps({"scenario": document, "steps": steps}, indent=2),
+                encoding="utf-8",
+            )
         if as_json:
-            typer.echo(_json.dumps(document, indent=2, default=str))
-        else:
-            typer.echo(render_catalogue(document))
+            typer.echo(_json.dumps({"schemaVersion": 1, "steps": steps}, indent=2, default=str))
+        elif code != EXIT_OK:
+            failed = next((s for s in steps if s.get("passed") is False), {})
+            typer.echo(f"assertion failed: {failed.get('assert')}", err=True)
+        return code
+
+    if diff is not None:
+        recorded = _json.loads(_Path(diff).read_text(encoding="utf-8"))
+        _, steps = await run_scenario(client, recorded.get("scenario") or {}, allow_exec=allow_exec)
+        if _json.dumps(recorded.get("steps") or [], sort_keys=True, default=str) != _json.dumps(
+            steps, sort_keys=True, default=str
+        ):
+            typer.echo("diff: the replay differs from the recording", err=True)
+            return EXIT_ASSERTION_FAILED
+        typer.echo("diff: clean")
         return EXIT_OK
-    finally:
-        await client.close()
+
+    if call is not None:
+        parsed = _json.loads(args) if args else {}
+        result = await client.call_tool(call, parsed)
+        if raw:
+            typer.echo(_json.dumps(result, indent=2, default=str))
+        else:
+            typer.echo(_json.dumps({"tool": call, "result": result}, indent=2, default=str))
+        return EXIT_OK
+
+    tools = await client.list_tools()
+    resources = await client.list_resources()
+    prompts = await client.list_prompts()
+    document = catalogue_document(tools, resources, prompts)
+    if as_json:
+        typer.echo(_json.dumps(document, indent=2, default=str))
+    else:
+        typer.echo(render_catalogue(document))
+    return EXIT_OK
+
+
+async def _inspect_repl(client: Any, *, as_json: bool) -> int:
+    """Read ``:command`` lines from stdin; answers on the next line when asked."""
+    import json as _json  # noqa: PLC0415
+
+    from lauren_mcp.cli._inspect import EXIT_OK  # noqa: PLC0415
+
+    steps: list[dict[str, Any]] = []
+    pending: str | None = None
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        if pending is not None:
+            steps.append({"op": pending, "answer": _json.loads(line)})
+            pending = None
+            continue
+        if not line.startswith(":"):
+            continue
+        name, _, rest = line[1:].partition(" ")
+        if name in ("quit", "q"):
+            break
+        if name == "call":
+            payload = _json.loads(rest) if rest.strip() else {}
+            steps.append({"op": "call_tool", "request": payload})
+        elif name == "tools":
+            steps.append(
+                {"op": "list_tools", "result": [t.name for t in await client.list_tools()]}
+            )
+        elif name == "ping":
+            await client.ping()
+            steps.append({"op": "ping", "result": None})
+        else:
+            pending = name
+    if as_json:
+        typer.echo(_json.dumps({"schemaVersion": 1, "steps": steps}, indent=2, default=str))
+    return EXIT_OK
 
 
 def _make_inspect_client(file_spec_or_url: str, transport: str) -> Any:
