@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The bundled clients stamp the modern per-request `_meta` envelope
+  (`io.modelcontextprotocol/protocolVersion`, `clientInfo` and, when configured,
+  `clientCapabilities`) on every request once a connection has negotiated `2026-07-28`.
+  Legacy connections are unchanged byte for byte. This is what makes the server's
+  modern results (`resultType`, `ttlMs`, `subscriptions/listen`) reachable from
+  `McpServer.stdio/ws/http/streamable`, and it completes the MRTR round trip through
+  the bundled clients: `call_tool_with_mrtr` now works end to end against a modern
+  server. A caller-supplied `_meta` is preserved, but the negotiated revision cannot
+  be overridden.
+
 - Toolset digest (PRD #6): every `tools/list` result carries
   `_meta["lauren-mcp/toolsetDigest"]`, a canonical `sha256:` over the name, title,
   description, input/output schemas, annotations and tags. `list_changed` notifications
