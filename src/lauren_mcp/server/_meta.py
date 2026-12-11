@@ -15,6 +15,15 @@ if TYPE_CHECKING:
 
     from lauren_mcp._server._envelope import CachePolicy
     from lauren_mcp._types import ResourceAnnotations
+    from lauren_mcp.server._presentation import PresentationHint
+
+
+def _hint() -> PresentationHint:
+    """Default :class:`PresentationHint`, imported lazily to avoid a cycle."""
+    from lauren_mcp.server._presentation import PresentationHint
+
+    return PresentationHint()
+
 
 # Attribute names used to store metadata on decorated objects
 MCP_SERVER_META = "__mcp_server_meta__"
@@ -67,6 +76,8 @@ class McpToolMeta:
     timeout: float | None = None
     tags: frozenset[str] = field(default_factory=frozenset)
     meta: dict[str, Any] = field(default_factory=dict)
+    #: Per-tool presentation: summary, description cap, verbatim.
+    presentation: PresentationHint = field(default_factory=lambda: _hint())
     param_descriptions: dict[str, str] = field(default_factory=dict)
     structured_output: bool | None = None
     #: Schema spelling policy this tool was built with (``None`` = default/env).

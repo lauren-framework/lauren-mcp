@@ -873,6 +873,46 @@ client = McpServer.streamable_http(url, era="modern")  # fails fast on a 2025 se
 ```
 
 ---
+### PresentationPolicy / PresentationHint
+
+A host that defers tool definitions keeps names and short summaries in context and
+searches the rest; a host that loads everything needs the full record. One server
+serves both from the data the decorators already carry.
+
+```python
+from lauren_mcp import McpServerModule, PresentationPolicy, mcp_tool
+
+McpServerModule.for_root(Server, presentation_policy=PresentationPolicy(mode="compact"))
+
+@mcp_tool(summarise="Search documents.", max_tokens=120, verbatim=False)
+async def search(self, q: str) -> str: ...
+```
+
+- `mode="compact"` replaces each description with its `summarise=` stub (or the first
+  sentence, cut at a word), drops `outputSchema` and per-parameter descriptions, and
+  keeps `name`, `title`, `tags`, `annotations`, schema types/required/enum/defaults.
+  The record is the same shape minus prose, so no client can fail on it.
+- `mode="full"` caps each description at `description_max_tokens` (default 800,
+  `max_tokens=` per tool), cutting at a word with `…`.
+- `verbatim=True` is absolute: no summarising, no cap, no output clamp (use it for UI
+  payloads).
+- Mode selection is deterministic: request `_meta["lauren-mcp/presentation"]` >
+  `presentation_policy` > `LAUREN_MCP_PRESENTATION` env. There is no MCP capability for
+  deferral, so this never claims to negotiate.
+- `tools/list` `_meta["lauren-mcp/toolset"]` carries `{digest, count, bytes, estTokens,
+  mode, policy}`; `_meta["lauren-mcp/tools"]` maps each name to its own digest, so a
+  host can invalidate one entry. The digest is computed over the **post-presentation**
+  bytes and includes the policy.
+- `tools/call` output over `output_max_tokens` (default 20,000) is cut at the single
+  result choke point: text blocks are shortened, a marker block naming the shown/total
+  bytes and the full-payload digest is appended, `_meta["lauren-mcp/truncated"]` records
+  it, and binary/UI blocks are never cut.
+- Estimation is `chars / 3.6` (conservative), monotone, and injectable via
+  `PresentationPolicy(estimator=...)`; truncation decides against 85% of each cap.
+  `lmcp inspect --presentation [--mode] [--chars-per-token] [--json]` prints exact
+  bytes beside estimated tokens.
+
+---
 ### McpToolsetDigestMismatch / McpUntrustedRedirectError
 
 Both subclass `McpCallError`.

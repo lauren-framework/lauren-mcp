@@ -37,6 +37,7 @@ from ._meta import (
     McpServerMeta,
     McpToolMeta,
 )
+from ._presentation import PresentationHint
 from ._schema import SchemaBuilder
 from ._validate import resolve_validation_mode
 
@@ -861,6 +862,10 @@ def mcp_tool(
     timeout: float | None = None,
     tags: frozenset[str] | set[str] | None = None,
     meta: dict[str, Any] | None = None,
+    summarise: str | None = None,
+    max_tokens: int | None = None,
+    verbatim: bool = False,
+    always_load: bool = False,
     output_schema: Any = None,
     structured_output: bool | None = None,
     strict: bool = True,
@@ -974,6 +979,12 @@ def mcp_tool(
             timeout=timeout,
             tags=frozenset(tags) if tags else frozenset(),
             meta=dict(meta) if meta else {},
+            presentation=PresentationHint(
+                summary=summarise,
+                max_tokens=max_tokens,
+                verbatim=verbatim,
+                always_load=always_load,
+            ),
             param_descriptions=param_descs,
             structured_output=structured_output,
             schema_policy=schema_policy,
