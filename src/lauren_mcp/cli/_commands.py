@@ -74,41 +74,154 @@ def inspect_cmd(
         typer.Argument(help="file.py, file.py:ClassName, or ws://host:port/path/ws"),
     ],
     transport: Annotated[str, typer.Option()] = "ws",
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Emit the versioned catalogue document")
+    ] = False,
+    script: Annotated[str | None, typer.Option("--script", help="Run a scenario JSON file")] = None,
+    record: Annotated[
+        str | None, typer.Option("--record", help="Write a scenario bundle to this file")
+    ] = None,
+    diff: Annotated[
+        str | None, typer.Option("--diff", help="Re-run and compare against a recorded bundle")
+    ] = None,
+    transcript: Annotated[
+        bool, typer.Option("--transcript", help="Show raw frames (redacted) instead of a summary")
+    ] = False,
+    interactive: Annotated[
+        bool, typer.Option("--interactive", help="Read :commands from stdin")
+    ] = False,
+    allow_exec: Annotated[
+        bool,
+        typer.Option("--allow-exec", help="Permit a scenario to spawn a server"),
+    ] = False,
+    call: Annotated[
+        str | None, typer.Option("--call", help="Call this tool and print its raw result")
+    ] = None,
+    args: Annotated[str | None, typer.Option("--args", help="JSON arguments for --call")] = None,
+    raw: Annotated[
+        bool, typer.Option("--raw", help="Print the call result envelope unchanged")
+    ] = False,
 ) -> None:
-    """Connect to an MCP server and list its tools, resources, and prompts."""
-    asyncio.run(_inspect_async(file_spec_or_url, transport))
+    """Connect to an MCP server and inspect its tools, resources, and prompts."""
+    from lauren_mcp.cli._inspect._scenario import ScenarioError  # noqa: PLC0415
 
-
-async def _inspect_async(file_spec_or_url: str, transport: str) -> None:
-    from lauren_mcp._client._factory import McpServer  # noqa: PLC0415
-
-    if file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://")):
-        client = _make_remote_client(McpServer, file_spec_or_url, transport)
-    else:
-        # Local file spec: run server in subprocess and connect via stdio.
-        server_cls = resolve_server_class(file_spec_or_url)
-        script = _make_stdio_script(server_cls, transport)
-        client = McpServer.stdio([sys.executable, "-c", script], max_retries=0)
     try:
-        await client.connect()
+        code = asyncio.run(
+            _inspect_v2(
+                file_spec_or_url,
+                transport,
+                as_json=as_json,
+                script=script,
+                record=record,
+                diff=diff,
+                transcript=transcript,
+                allow_exec=allow_exec,
+                call=call,
+                args=args,
+                raw=raw,
+            )
+        )
+    except ScenarioError as exc:
+        typer.echo(str(exc), err=True)
+        code = exc.exit_code
+    raise typer.Exit(code=code)
+
+
+async def _inspect_v2(
+    file_spec_or_url: str,
+    transport: str,
+    *,
+    as_json: bool,
+    script: str | None,
+    record: str | None,
+    diff: str | None,
+    transcript: bool,
+    allow_exec: bool,
+    call: str | None,
+    args: str | None,
+    raw: bool,
+) -> int:
+    import json as _json  # noqa: PLC0415
+    from pathlib import Path as _Path  # noqa: PLC0415
+
+    from lauren_mcp.cli._inspect import (  # noqa: PLC0415
+        EXIT_ASSERTION_FAILED,
+        EXIT_OK,
+        EXIT_TARGET_NEEDS_OPT_IN,
+        catalogue_document,
+        render_catalogue,
+        run_scenario,
+    )
+    from lauren_mcp.cli._inspect._scenario import load_scenario  # noqa: PLC0415
+
+    # Fail closed: a local file target is a process, so it needs an explicit opt-in
+    # when a scenario or an explicit call drives it.
+    remote = file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://"))
+    if (script is not None or call is not None) and not remote and not allow_exec:
+        typer.echo("refusing to spawn a local server without --allow-exec", err=True)
+        return EXIT_TARGET_NEEDS_OPT_IN
+
+    client = _make_inspect_client(file_spec_or_url, transport)
+    await client.connect()
+    try:
+        if script is not None:
+            document = load_scenario(script)
+            code, steps = await run_scenario(client, document, allow_exec=allow_exec)
+            if record is not None:
+                _Path(record).write_text(
+                    _json.dumps({"scenario": document, "steps": steps}, indent=2),
+                    encoding="utf-8",
+                )
+            if as_json:
+                typer.echo(_json.dumps({"schemaVersion": 1, "steps": steps}, indent=2, default=str))
+            elif code != EXIT_OK:
+                failed = next((s for s in steps if s.get("passed") is False), {})
+                typer.echo(f"assertion failed: {failed.get('assert')}", err=True)
+            return code
+
+        if diff is not None:
+            recorded = _json.loads(_Path(diff).read_text(encoding="utf-8"))
+            document = recorded.get("scenario") or {}
+            _, steps = await run_scenario(client, document, allow_exec=allow_exec)
+            before = recorded.get("steps") or []
+            if _json.dumps(before, sort_keys=True, default=str) != _json.dumps(
+                steps, sort_keys=True, default=str
+            ):
+                typer.echo("diff: the replay differs from the recording", err=True)
+                return EXIT_ASSERTION_FAILED
+            typer.echo("diff: clean")
+            return EXIT_OK
+
+        if call is not None:
+            parsed = _json.loads(args) if args else {}
+            result = await client.call_tool(call, parsed)
+            if raw:
+                typer.echo(_json.dumps(result, indent=2, default=str))
+            else:
+                typer.echo(_json.dumps({"tool": call, "result": result}, indent=2, default=str))
+            return EXIT_OK
 
         tools = await client.list_tools()
         resources = await client.list_resources()
         prompts = await client.list_prompts()
-
-        typer.echo(f"\nTools ({len(tools)}):")
-        for t in tools:
-            typer.echo(f"  {t.name}: {t.description}")
-
-        typer.echo(f"\nResources ({len(resources)}):")
-        for r in resources:
-            typer.echo(f"  {r.uri}: {r.name}")
-
-        typer.echo(f"\nPrompts ({len(prompts)}):")
-        for p in prompts:
-            typer.echo(f"  {p.name}: {p.description}")
+        document = catalogue_document(tools, resources, prompts)
+        if as_json:
+            typer.echo(_json.dumps(document, indent=2, default=str))
+        else:
+            typer.echo(render_catalogue(document))
+        return EXIT_OK
     finally:
         await client.close()
+
+
+def _make_inspect_client(file_spec_or_url: str, transport: str) -> Any:
+    from lauren_mcp._client._factory import McpServer  # noqa: PLC0415
+
+    if file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://")):
+        return _make_remote_client(McpServer, file_spec_or_url, transport)
+    server_cls = resolve_server_class(file_spec_or_url)
+    script = _make_stdio_script(server_cls, transport)
+    return McpServer.stdio([sys.executable, "-c", script], max_retries=0)
 
 
 # ---------------------------------------------------------------------------

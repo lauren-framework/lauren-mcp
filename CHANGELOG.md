@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `lmcp inspect` is a developer tool rather than a lister (PRD #20): it prints each
+  tool's `inputSchema`, resource `uri`/`mimeType` and prompt arguments; `--json`
+  emits a versioned document (`schemaVersion: 1`) on stdout with logs on stderr;
+  `--call NAME --args JSON` invokes one tool and `--raw` prints the envelope
+  unchanged; `--script` runs a JSON scenario with assertions and a stable exit-code
+  contract (0 pass, 1 assertion, 2 refused, 3 local target needs `--allow-exec`);
+  `--record`/`--diff` capture and replay a scenario; and nothing spawns a local
+  server without `--allow-exec`.
+
 - Toolset digest (PRD #6): every `tools/list` result carries
   `_meta["lauren-mcp/toolsetDigest"]`, a canonical `sha256:` over the name, title,
   description, input/output schemas, annotations and tags. `list_changed` notifications

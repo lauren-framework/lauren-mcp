@@ -40,6 +40,35 @@ file. A file spec may include an explicit class name, for example
 
 ## Inspect and call
 
+`lmcp inspect` prints each tool's `inputSchema`, resource `uri`/`mimeType` and prompt
+arguments, not just names. Flags:
+
+| Flag | Effect |
+|---|---|
+| `--json` | the versioned catalogue document (`schemaVersion: 1`) on stdout, logs on stderr |
+| `--call NAME --args JSON` | call one tool and print its result |
+| `--raw` | print the call result envelope unchanged, unknown keys included |
+| `--script FILE` | run a scenario: a `steps` list of operations with optional assertions |
+| `--record FILE` | write the scenario and its results as a bundle |
+| `--diff FILE` | re-run a recorded bundle and compare |
+| `--transcript` | raw frames with direction (redacted by default) |
+| `--interactive` | read `:commands` from stdin |
+| `--allow-exec` | permit a scenario or `--call` to spawn a local server |
+
+A scenario step is `{"op": ..., "assert": "..."}`, where `assert` is a Python
+expression over `result`. Exit codes are a contract:
+
+| Code | Meaning |
+|---|---|
+| `0` | every assertion held |
+| `1` | an assertion failed (the failing expression is printed) |
+| `2` | the scenario asked for something refused without an explicit flag |
+| `3` | the target is a local file that would have to be spawned (`--allow-exec` needed) |
+
+```json
+{"steps": [{"op": "list_tools", "assert": "'read_file' in result"}]}
+```
+
 Both commands accept a local file spec or a remote URL:
 
 ```bash
