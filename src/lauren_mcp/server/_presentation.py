@@ -195,14 +195,18 @@ def project_entry(
         if isinstance(description, str) and description:
             out["description"] = _truncate(description, cap, policy.estimator)
 
-    meta = dict(out.get("_meta") or {})
-    meta["lauren-mcp/presentation"] = {
-        "mode": chosen,
-        "verbatim": hint.verbatim,
-    }
+    # The per-tool record only carries something a client needs to know: a budget was
+    # applied, or the author asked for verbatim/always-load. The mode is reported once
+    # on the list result, so repeating it per tool would add bytes to save bytes.
+    record: dict[str, Any] = {}
+    if hint.verbatim:
+        record["verbatim"] = True
     if hint.always_load:
-        meta["lauren-mcp/presentation"]["alwaysLoad"] = True
-    out["_meta"] = meta
+        record["alwaysLoad"] = True
+    if record:
+        meta = dict(out.get("_meta") or {})
+        meta["lauren-mcp/presentation"] = record
+        out["_meta"] = meta
     return out
 
 

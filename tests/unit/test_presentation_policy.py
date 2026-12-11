@@ -67,11 +67,12 @@ def test_compact_drops_prose_but_keeps_validation() -> None:
     assert out["annotations"] == {"readOnlyHint": True}
 
 
-def test_full_mode_keeps_everything_and_records_mode() -> None:
-    out = project_entry(_entry(), PresentationHint(), PresentationPolicy(), mode="full")
-    assert "outputSchema" in out
-    assert out["inputSchema"]["properties"]["q"]["description"] == "the query text"
-    assert out["_meta"]["lauren-mcp/presentation"]["mode"] == "full"
+def test_full_mode_is_todays_record_exactly() -> None:
+    """Full mode with a default hint adds no key a strict host could reject."""
+    entry = _entry()
+    out = project_entry(entry, PresentationHint(), PresentationPolicy(), mode="full")
+    assert out == entry
+    assert "_meta" not in out
 
 
 def test_verbatim_is_absolute() -> None:
