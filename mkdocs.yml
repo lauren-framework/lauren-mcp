@@ -91,6 +91,7 @@ nav:
     - Error Handling: guides/error-handling.md
     - Testing: guides/testing.md
     - Transport Security: guides/transport-security.md
+    - Host compatibility: guides/host-compatibility.md
     - Authorization: guides/authorization.md
     - MCP Server (full): guides/mcp-server.md
     - MCP Client (full): guides/mcp-client.md
