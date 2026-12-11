@@ -92,6 +92,7 @@ nav:
     - Testing: guides/testing.md
     - Transport Security: guides/transport-security.md
     - Authorization: guides/authorization.md
+    - Observability: guides/observability.md
     - MCP Server (full): guides/mcp-server.md
     - MCP Client (full): guides/mcp-client.md
     - Agent Tools: guides/mcp-agent-tools.md

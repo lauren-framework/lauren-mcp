@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OpenTelemetry semantic-convention alignment (PRD #18, refs #78). Spans now carry
+  the canonical `mcp.*` attributes (`mcp.method.name`, `mcp.tool.name`,
+  `mcp.protocol.version`, `mcp.resource.uri`, `mcp.prompt.name`) plus the
+  namespaced `lauren_mcp.request.id`; server spans are `SERVER` kind and named
+  `<method> <target>`. Clients emit `CLIENT` spans and the
+  `mcp.client.operation.duration` histogram (seconds) with an explicit label
+  allow-list. Inbound `traceparent`/`tracestate` is read from `params._meta` or the
+  transport headers over Streamable HTTP, SSE and WebSocket, and stdio context
+  rides in `_meta`. `for_root(otel_semconv=...)` / `LAUREN_MCP_OTEL_SEMCONV`
+  selects `"legacy"`, `"dual"` (default) or `"stable"`.
+  **Migration:** dual emission keeps the old `mcp.method`, `mcp.tool_name` and
+  `mcp.request_id` names working in 1.1.0; the span name changes to
+  `tools/call <target>` (query `span.name LIKE 'tools/call %'`), and **the old
+  attribute names are deprecated and will be removed in 1.3.0**.
 - Toolset digest (PRD #6): every `tools/list` result carries
   `_meta["lauren-mcp/toolsetDigest"]`, a canonical `sha256:` over the name, title,
   description, input/output schemas, annotations and tags. `list_changed` notifications

@@ -10,6 +10,7 @@ from typing import Any
 from lauren_mcp._types import Implementation
 
 from ._base_remote import _McpBaseRemoteClient
+from ._otel_client import _inject_carrier
 from ._stdio import McpCallError
 
 _logger = logging.getLogger(__name__)
@@ -116,9 +117,25 @@ class McpWebSocketClient(_McpBaseRemoteClient):
             self._ws = None
 
     async def _send_raw(self, obj: dict[str, Any]) -> None:
-        """Serialise *obj* to JSON and send it as a WebSocket text frame."""
+        """Serialise *obj* to JSON and send it as a WebSocket text frame.
+
+        The ``initialize`` frame carries the W3C trace context in ``params._meta``:
+        a WebSocket upgrade happens once per connection, so the handshake headers
+        cannot carry context on later requests.
+        """
         if self._ws is None:
             raise McpCallError("WebSocket not connected", code=-32000)
+        if obj.get("method") == "initialize" and "params" in obj:
+            carrier = _inject_carrier()
+            if carrier:
+                params = obj["params"]
+                if isinstance(params, dict):
+                    meta = params.get("_meta")
+                    if not isinstance(meta, dict):
+                        meta = {}
+                        params["_meta"] = meta
+                    for key, value in carrier.items():
+                        meta.setdefault(key, value)
         await self._ws.send(json.dumps(obj))
 
     async def _read_loop(self) -> None:

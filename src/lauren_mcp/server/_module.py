@@ -121,6 +121,7 @@ class McpServerModule:
         mounts: list[tuple[type, str]] | None = None,
         proxies: list[tuple[Any, str]] | None = None,
         instrument_otel: bool | None = None,
+        otel_semconv: Literal["legacy", "dual", "stable"] | None = None,
         transport_security: TransportSecuritySettings
         | Literal["auto", "warn"]
         | bool
@@ -225,6 +226,13 @@ class McpServerModule:
             ``False`` — never instrument.
             ``None``  — auto-detect: instrument if ``opentelemetry-api`` is
             installed (default).
+        otel_semconv:
+            Which attribute dialect the spans emit.  ``"legacy"`` keeps only the
+            pre-migration names and span naming; ``"dual"`` emits both dialects
+            (the default during the migration window); ``"stable"`` emits the
+            canonical ``mcp.*`` names only.  ``None`` resolves from
+            ``LAUREN_MCP_OTEL_SEMCONV``, then ``"dual"``.  Ignored when OTel is
+            not enabled.
         transport_security:
             ``Host``/``Origin`` (DNS-rebinding / cross-site) validation for the
             WebSocket, SSE and Streamable HTTP endpoints.
@@ -481,6 +489,7 @@ class McpServerModule:
         _log_level = log_level
         _instructions = instructions
         _instrument_otel = instrument_otel
+        _otel_semconv = otel_semconv
         if protocol_eras is None:
             _served = SUPPORTED
         else:
@@ -836,6 +845,7 @@ class McpServerModule:
                 from lauren_mcp._server._otel import (  # noqa: PLC0415
                     instrument_dispatcher,
                     is_otel_available,
+                    resolve_semconv_mode,
                 )
 
                 effective_otel = _instrument_otel
@@ -848,7 +858,7 @@ class McpServerModule:
                             "instrument_otel=True requires the otel extra (opentelemetry-api): "
                             "pip install 'lauren-mcp[otel]'"
                         )
-                    instrument_dispatcher(dispatcher)
+                    instrument_dispatcher(dispatcher, semconv=resolve_semconv_mode(_otel_semconv))
 
             @pre_destruct
             async def _shutdown(self) -> None:
