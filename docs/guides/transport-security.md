@@ -61,6 +61,45 @@ The guard runs before `ws.accept()`. `mcp_ws_controller(..., require_origin=True
 additionally rejects handshakes without an `Origin` header; it defaults to
 `False` because non-browser clients (including lauren-mcp's own) send none.
 
+## Toolset digest: noticing a changed tool set
+
+A host approves a tool set once, then wants to know if it changes. Every
+`tools/list` result carries `_meta["lauren-mcp/toolsetDigest"]`, a `sha256:` over the
+name, title, description, schemas, annotations and tags. Registration order does not
+change it; a changed description does.
+
+- `notifications/tools/list_changed` carries the new digest and, when it changed, the
+  previous one (`lauren-mcp/previousToolsetDigest`).
+- A field mutated on a live tool object is caught on the next `tools/list`, which emits
+  the same notice before answering.
+- A client pins it:
+
+```python
+client = McpServer.streamable_http(url, pin_toolset_digest="sha256:…")
+# "tofu" trusts the first digest and calls on_toolset_change when it later differs;
+# a fixed digest raises McpToolsetDigestMismatch instead.
+```
+
+- For gateways that cannot parse JSON-RPC, opt in to a plain `GET` route:
+
+```python
+McpServerModule.for_root(Server, transport="streamable",
+                         toolset_digest_path="/mcp/toolset-digest")
+# GET /mcp/toolset-digest -> {"digest": "sha256:…", "toolCount": 4}
+```
+
+The digest is an integrity comparison, not a signature: it shows the set changed, not
+who changed it.
+
+## Untrusted servers (client hardening)
+
+The client bounds what a hostile server can do: a `request_timeout` (default 30 s)
+instead of an unbounded wait, an `8 MiB` response cap, and no cross-origin redirect —
+a same-origin `307`/`308` (trailing slash) is still followed, a cross-host one raises
+`McpUntrustedRedirectError` rather than forwarding the `Authorization` header.
+`serverInfo.instructions` is returned untouched and must never be treated as an
+instruction.
+
 ## Upgrading
 
 If a deployment behind a proxy starts returning `403`, add its public host to

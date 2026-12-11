@@ -236,6 +236,8 @@ class McpServer:
         resource: str | list[str] | None = None,
         max_retries: int = 3,
         startup_timeout: float = 10.0,
+        request_timeout: float = 30.0,
+        max_response_bytes: int = 8 * 1024 * 1024,
         **feature_kwargs: Any,
     ) -> McpClientProtocol:
         """Create an MCP Streamable HTTP client (2025-03-26 transport).
@@ -261,6 +263,16 @@ class McpServer:
             Reconnect attempts after the connection drops.
         startup_timeout:
             Seconds to wait for the ``initialize`` handshake response.
+        request_timeout:
+            Maximum seconds for each HTTP request (default 30.0); avoids a server
+            hanging a tool call forever.
+        max_response_bytes:
+            Maximum bytes read from any server response (default 8 MiB).
+        pin_toolset_digest:
+            A ``sha256:…`` digest to enforce, ``"tofu"`` for trust-on-first-use,
+            or ``None`` to disable pinning.
+        on_toolset_change:
+            Optional callback called with ``(expected, actual)`` when the digest changes.
         """
         from ._streamable import McpStreamableHttpClient
 
@@ -272,5 +284,7 @@ class McpServer:
             auth=auth,
             max_retries=max_retries,
             startup_timeout=startup_timeout,
+            request_timeout=request_timeout,
+            max_response_bytes=max_response_bytes,
             **feature_kwargs,
         )

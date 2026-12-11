@@ -909,8 +909,13 @@ Every successful result sent to a `2026-07-28` peer carries `resultType: "comple
 The four list results (`tools/list`, `resources/list`, `resources/templates/list`,
 `prompts/list`) also carry `ttlMs` and `cacheScope`. The shaping happens once, in
 `McpDispatcher.dispatch`, after the handler returns and keyed on the request's era.
-**Legacy peers receive the handler's result unchanged, byte for byte**: no `resultType`,
+**Legacy peers receive the handler's result without the envelope**: no `resultType`,
 `ttlMs` or `cacheScope`. JSON-RPC errors are never stamped.
+
+One deliberate exception crosses eras: `tools/list` always carries
+`_meta["lauren-mcp/toolsetDigest"]`, a canonical `sha256:` of the tool set (see
+[transport security](../guides/transport-security.md#toolset-digest-noticing-a-changed-tool-set)).
+`_meta` is base protocol, so no client should reject it.
 
 ```json
 {"jsonrpc": "2.0", "id": 7, "result": {

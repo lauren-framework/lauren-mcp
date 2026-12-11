@@ -57,6 +57,9 @@ class McpConnectionRegistry:
             if isinstance(result, Exception):
                 _logger.warning("MCP broadcast: send failed — %s", result)
 
-    async def broadcast_method(self, method: str) -> None:
-        """Broadcast a parameter-less notification with *method*."""
-        await self.broadcast({"jsonrpc": "2.0", "method": method})
+    async def broadcast_method(self, method: str, params: dict[str, Any] | None = None) -> None:
+        """Broadcast a notification with *method* and optional *params*."""
+        payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            payload["params"] = params
+        await self.broadcast(payload)

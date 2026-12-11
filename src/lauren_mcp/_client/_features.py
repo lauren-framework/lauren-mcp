@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from lauren_mcp._client._cache import ListCache
 from lauren_mcp._mcp_version import LATEST, MODERN, MODERN_REVISIONS, SUPPORTED
+from lauren_mcp._toolset_digest import DIGEST_META_KEY
 from lauren_mcp._types import (
     JsonRpcNotification,
     JsonRpcRequest,
@@ -84,6 +85,8 @@ class _ClientFeaturesMixin:
         elicitation_handler: ServerRequestHandler | None = None,
         sampling_tools: bool = False,
         era: Era = "legacy",
+        pin_toolset_digest: str | None = None,
+        on_toolset_change: Callable[[str | None, str], Any] | None = None,
     ) -> None:
         if era not in ("legacy", "modern", "auto"):
             raise ValueError(f"era must be 'legacy', 'modern' or 'auto'; got {era!r}")
@@ -94,6 +97,9 @@ class _ClientFeaturesMixin:
             )
         self._era = era
         self._negotiated_era = None
+        self._toolset_digest_pin = pin_toolset_digest
+        self._on_toolset_change = on_toolset_change
+        self._observed_toolset_digest: str | None = None
         self._requested_protocol_version: str = protocol_version or (
             MODERN if era == "modern" else LATEST
         )
@@ -117,6 +123,43 @@ class _ClientFeaturesMixin:
         self._sampling_tools: bool = sampling_tools
         self._list_cache = ListCache()
 
+    def _check_toolset_digest(self, result: dict[str, Any]) -> None:
+        """Compare a tools/list digest to the pin, or apply trust-on-first-use.
+
+        ``"tofu"`` records the first digest. A later change invokes the callback but
+        does not silently replace the pin; the application must explicitly approve it.
+        A fixed digest raises on any mismatch.
+        """
+        from lauren_mcp._client._protocol import McpToolsetDigestMismatch  # noqa: PLC0415
+
+        meta = result.get("_meta")
+        actual = meta.get(DIGEST_META_KEY) if isinstance(meta, dict) else None
+        expected = self._toolset_digest_pin
+        if not isinstance(actual, str):
+            # A server that sends no digest cannot be pinned to one; only a fixed pin
+            # treats that as a mismatch.
+            if expected is not None and expected != "tofu":
+                raise McpToolsetDigestMismatch(expected, None)
+            return
+        if expected is None:
+            self._observed_toolset_digest = actual
+            return
+        if expected == "tofu":
+            previous = self._observed_toolset_digest
+            self._observed_toolset_digest = actual
+            if previous is not None and actual != previous and self._on_toolset_change is not None:
+                result = self._on_toolset_change(previous, actual)
+                if inspect.isawaitable(result):
+                    asyncio.ensure_future(result)
+            return
+        if actual != expected:
+            if self._on_toolset_change is not None:
+                result = self._on_toolset_change(expected, actual)
+                if inspect.isawaitable(result):
+                    asyncio.ensure_future(result)
+            raise McpToolsetDigestMismatch(expected, actual)
+        self._observed_toolset_digest = actual
+
     async def _cached_list(
         self,
         method: str,
@@ -130,6 +173,8 @@ class _ClientFeaturesMixin:
             if cached is not None:
                 return cached
         result = await fetch()
+        if method == "tools/list":
+            self._check_toolset_digest(result)
         items = build(result)
         self._list_cache.put(method, items, result)
         return items

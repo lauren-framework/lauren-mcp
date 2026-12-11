@@ -5,7 +5,13 @@ from __future__ import annotations
 from ._cimd import CimdDocument, CimdError, fetch_client_metadata
 from ._factory import McpServer
 from ._oauth import ClientCredentialsProvider
-from ._protocol import McpClientProtocol, McpEraMismatch, McpRequestCancelled
+from ._protocol import (
+    McpClientProtocol,
+    McpEraMismatch,
+    McpRequestCancelled,
+    McpToolsetDigestMismatch,
+    McpUntrustedRedirectError,
+)
 from ._stdio import McpCallError, McpStdioClient
 
 __all__ = [
@@ -15,6 +21,8 @@ __all__ = [
     "fetch_client_metadata",
     "McpClientProtocol",
     "McpRequestCancelled",
+    "McpToolsetDigestMismatch",
+    "McpUntrustedRedirectError",
     "McpEraMismatch",
     "McpStdioClient",
     "McpCallError",

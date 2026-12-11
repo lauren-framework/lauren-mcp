@@ -68,6 +68,8 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
         elicitation_handler: ServerRequestHandler | None = None,
         sampling_tools: bool = False,
         era: Any = "legacy",
+        pin_toolset_digest: str | None = None,
+        on_toolset_change: Callable[[str | None, str], Any] | None = None,
         cancel_on_cancel: bool = True,
         discover_timeout: float = 2.0,
     ) -> None:
@@ -91,6 +93,8 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
             era=era,
+            pin_toolset_digest=pin_toolset_digest,
+            on_toolset_change=on_toolset_change,
         )
 
         # Shared state
