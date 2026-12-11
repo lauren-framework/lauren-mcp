@@ -65,6 +65,33 @@ class ConformanceServer:
         )
         return f"booked {destination}" if answer["confirm"] else "not booked"
 
+    @mcp_tool()
+    async def survey(self, ctx: McpToolContext) -> str:
+        """Ask two questions in one round trip (multi-question input_required)."""
+        answers = await ctx.request_inputs(
+            [
+                {
+                    "key": "name",
+                    "message": "Name?",
+                    "schema": {
+                        "type": "object",
+                        "properties": {"v": {"type": "string"}},
+                        "required": ["v"],
+                    },
+                },
+                {
+                    "key": "city",
+                    "message": "City?",
+                    "schema": {
+                        "type": "object",
+                        "properties": {"v": {"type": "string"}},
+                        "required": ["v"],
+                    },
+                },
+            ]
+        )
+        return "|".join(a["v"] for a in answers)
+
     @mcp_resource("mem://note/1")
     async def note(self) -> str:
         """A fixed text resource."""
