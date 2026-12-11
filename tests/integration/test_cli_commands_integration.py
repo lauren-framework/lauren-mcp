@@ -162,6 +162,12 @@ class TestDevCli:
 
 
 class TestInspectCli:
+    def test_inspect_features_prints_the_lifecycle_table(self) -> None:
+        result = runner.invoke(app, ["inspect", "--features"])
+        assert result.exit_code == 0
+        assert result.output.count("deprecated since 2026-07-28") >= 6
+        assert "transport.http_sse" in result.output
+
     def test_inspect_ws_url(self) -> None:
         mock_client = AsyncMock()
         mock_client.list_tools = AsyncMock(return_value=[])

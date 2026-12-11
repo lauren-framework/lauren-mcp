@@ -71,11 +71,29 @@ def dev(
 def inspect_cmd(
     file_spec_or_url: Annotated[
         str,
-        typer.Argument(help="file.py, file.py:ClassName, or ws://host:port/path/ws"),
-    ],
+        typer.Argument(
+            help="file.py, file.py:ClassName, or ws://host:port/path/ws (omit with --features)"
+        ),
+    ] = "",
     transport: Annotated[str, typer.Option()] = "ws",
+    features: Annotated[
+        bool,
+        typer.Option("--features", help="Print the feature lifecycle table and exit"),
+    ] = False,
 ) -> None:
     """Connect to an MCP server and list its tools, resources, and prompts."""
+    if features:
+        from lauren_mcp.lifecycle import FEATURES  # noqa: PLC0415
+
+        typer.echo("Feature lifecycle (deprecated features keep working):")
+        for record in sorted(FEATURES.values(), key=lambda r: r.key):
+            state = record.status.value
+            if record.is_deprecated:
+                state = f"deprecated since {record.deprecated_in}"
+            typer.echo(f"  {record.key}: {state} — {record.title}")
+        return
+    if not file_spec_or_url:
+        raise typer.BadParameter("a server file or URL is required unless --features is given")
     asyncio.run(_inspect_async(file_spec_or_url, transport))
 
 

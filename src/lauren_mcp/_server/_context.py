@@ -39,6 +39,7 @@ from lauren_mcp._types import (
     SamplingMessage,
     TextContent,
 )
+from lauren_mcp.lifecycle import warn_feature
 
 _logger = logging.getLogger(__name__)
 
@@ -461,6 +462,7 @@ class McpToolContext:
         Dropped silently when below the server's minimum level or when the
         transport has no notification channel.
         """
+        warn_feature("logging.setLevel", stacklevel=3)
         if level not in _MCP_TO_PYTHON_LEVEL:
             raise ValueError(f"Unsupported MCP log level: {level!r}")
         if self._log_level_state is not None and not self._log_level_state.allows(level):
@@ -663,6 +665,7 @@ class McpToolContext:
                 if allowed is False:
                     raise McpSamplingPolicyError("Sampling request rejected by application policy")
             await emit("requested")
+            warn_feature("sampling", stacklevel=3)
             request = self._client_rpc("sampling/createMessage", params_dict)
             raw = (
                 await asyncio.wait_for(request, timeout=timeout)
@@ -737,6 +740,7 @@ class McpToolContext:
                 allowed = await allowed
             if allowed is False:
                 raise McpElicitationPolicyError("Elicitation rejected by application policy")
+        warn_feature("elicitation", stacklevel=3)
         request = self._client_rpc("elicitation/create", params)
         raw = (
             await asyncio.wait_for(request, timeout=timeout)

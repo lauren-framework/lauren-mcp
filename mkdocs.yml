@@ -105,6 +105,7 @@ nav:
     - Client API: reference/client.md
     - CLI: reference/cli.md
     - Conformance: reference/conformance.md
+    - Feature lifecycle: reference/deprecation-lifecycle.md
     - Wire Types: reference/types.md
   - Generated Reference:
     - Server: generated-reference/server.md

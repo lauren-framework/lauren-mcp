@@ -873,6 +873,25 @@ client = McpServer.streamable_http(url, era="modern")  # fails fast on a 2025 se
 ```
 
 ---
+### Feature lifecycle (`lauren_mcp.lifecycle`)
+
+Every MCP feature lauren-mcp implements, whether it is active or deprecated, and what
+replaces it. `2026-07-28` deprecated six legacy mechanisms; none is scheduled for
+removal, and the 12-month window puts the earliest at `2027-07-28`.
+
+```python
+from lauren_mcp.lifecycle import FEATURES, deprecated_features, warn_feature
+
+deprecated_features()   # six FeatureRecord rows, each with .replacement
+warn_feature("sampling")  # warns once per process; a no-op for an active key
+```
+
+`LAUREN_MCP_LIFECYCLE_WARNINGS=0` silences the runtime warnings. `lmcp inspect
+--features` prints the table; `docs/reference/deprecation-lifecycle.md` is generated
+from it.
+
+---
+
 ### McpToolsetDigestMismatch / McpUntrustedRedirectError
 
 Both subclass `McpCallError`.
