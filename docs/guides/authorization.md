@@ -117,7 +117,7 @@ it with a `ws`, `sse`, `both` or `all` transport rather than leave those endpoin
 
 | Check | Rule |
 |---|---|
-| signature | the `TokenVerifier` (default `HmacTokenVerifier`: HS256 only, key of at least 32 bytes, constant-time compare, signature checked before the payload is parsed; `alg: none` and every other algorithm rejected) |
+| signature | the `TokenVerifier` (`HmacTokenVerifier` by default, or `JwksTokenVerifier` from the `jwt` extra; `HmacTokenVerifier` is HS256 only, key of at least 32 bytes, constant-time compare, signature checked before the payload is parsed; `alg: none` and every other algorithm rejected) |
 | audience | `aud` (string or list) and an RFC 8707 `resource` echo must contain this server's canonical URI, compared exactly: no prefix match, trailing slash significant, entries that are not valid resource URIs (a bare client id) never match |
 | missing audience | rejected (`require_audience=True`, the default); accepted only with `require_audience=False`, and even then a token that names *another* resource is rejected |
 | issuer | `iss` must equal `ResourcePolicy.issuer` exactly when one is configured; a missing `iss` is rejected then |
@@ -132,9 +132,26 @@ is reflected, and nothing about them is logged.
 
 ### Your own verifier (RS256, JWKS, introspection)
 
-`HmacTokenVerifier` is the dependency-free default. `lauren-mcp` ships no asymmetric
-signature verification (it would add a runtime dependency), so for RS256/JWKS tokens
-either verify at a gateway in front of the server, or implement `TokenVerifier`. It only
+`HmacTokenVerifier` is the dependency-free default. For RS256/ES256 tokens use
+`JwksTokenVerifier`, which verifies against a JWKS document; it lives behind the `jwt`
+extra (`pip install 'lauren-mcp[jwt]'`) because it needs `cryptography`, so the runtime
+dependencies stay `lauren`/`anyio`/`jsonschema`. Without that extra it raises
+`ImportError` from its constructor, so a missing dependency is a startup error rather
+than a silently skipped check.
+
+```python
+from lauren_mcp import JwksTokenVerifier
+
+verifier = JwksTokenVerifier(
+    "https://auth.example.com/jwks.json", issuer="https://auth.example.com"
+)
+```
+
+It accepts only RS256 (RSA >= 2048) and ES256 (P-256), selects the key by `kid`
+(rejecting an unknown one rather than trying every key), verifies before parsing the
+payload, requires an https `jwks_uri`, and caches the key set.
+
+For anything else (introspection, a vendor SDK) implement `TokenVerifier`. It only
 establishes authenticity; the audience, issuer, expiry and scope checks always run after
 it, so a custom verifier cannot forget them:
 

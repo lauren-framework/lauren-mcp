@@ -20,6 +20,7 @@ from ._mcp_version import LATEST, STABLE, SUPPORTED
 from ._resource import canonicalize_resource
 from ._server._auth import (
     HmacTokenVerifier,
+    JwksTokenVerifier,
     OAuthSettings,
     ResourcePolicy,
     TokenRejected,
@@ -143,6 +144,7 @@ __all__ = [
     "TokenVerifier",
     "TokenRejected",
     "HmacTokenVerifier",
+    "JwksTokenVerifier",
     "canonicalize_resource",
     "ClientCredentialsProvider",
     "CimdDocument",

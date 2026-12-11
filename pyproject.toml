@@ -40,7 +40,8 @@ otel     = ["opentelemetry-api>=1.27"]
 # Deprecated alias for ``http``: older releases printed ``pip install 'lauren-mcp[sse]'``.
 # Kept so those instructions work; scheduled for removal at 2.0.0.
 sse      = ["lauren-mcp[http]"]
-all      = ["lauren-mcp[ws,http,pydantic,msgspec,cli,otel]"]
+jwt      = ["cryptography>=42"]
+all      = ["lauren-mcp[ws,http,pydantic,msgspec,cli,otel,jwt]"]
 cli      = [
     "lauren-mcp[ws,http]",
     "typer>=0.12",

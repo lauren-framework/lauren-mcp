@@ -1106,6 +1106,30 @@ class ResourcePolicy:
 exactly (canonicalised; no prefix match).  A token naming another resource is rejected
 even when `require_audience=False`.
 
+### JwksTokenVerifier
+
+Asymmetric token verification (RS256 / ES256) against a JWKS document. It is
+**optional**: the constructor raises `ImportError` unless `cryptography` is
+installed (the `jwt` extra), so the runtime dependencies stay
+`lauren`/`anyio`/`jsonschema`.
+
+```python
+from lauren_mcp import JwksTokenVerifier, OAuthSettings, ResourcePolicy
+
+settings = OAuthSettings(
+    verifier=JwksTokenVerifier("https://auth.example.com/jwks.json",
+                               issuer="https://auth.example.com"),
+    resource_policy=ResourcePolicy(canonical_uri="https://tools.example.com/mcp"),
+)
+```
+
+Only `RS256` (RSA >= 2048) and `ES256` (P-256) are accepted; `alg: none`, `HS*` and
+every other algorithm are rejected. The key is chosen by `kid` (an unknown `kid` is
+rejected, never tried against every key), the signature is checked before the payload
+is parsed, the URI must be https, and the key set is cached for `max_age` seconds.
+Audience, expiry and scope are still checked afterwards by `check_claims`.
+
+---
 ### TokenVerifier
 
 ```python

@@ -36,12 +36,14 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
+from urllib.parse import urlparse
 
 from lauren_mcp._resource import canonicalize_resource
 
 __all__ = [
     "AuthDecision",
     "HmacTokenVerifier",
+    "JwksTokenVerifier",
     "OAuthSettings",
     "ResourcePolicy",
     "TokenRejected",
@@ -301,6 +303,184 @@ class HmacTokenVerifier:
         if not isinstance(claims, dict):
             raise TokenRejected("malformed token")
         return claims
+
+
+class JwksTokenVerifier:
+    """Verify RS256/ES256 JWTs against a JWKS document, in-process.
+
+    The asymmetric counterpart of :class:`HmacTokenVerifier`.  It is **optional**:
+    signature verification needs ``cryptography``, so this class raises
+    :class:`ImportError` from its constructor unless the ``[jwt]`` extra is
+    installed.  Nothing else in lauren-mcp depends on it, and the runtime
+    dependencies stay ``lauren``/``anyio``/``jsonschema``.
+
+    Security properties, in the same spirit as the HMAC verifier:
+
+    * only ``RS256`` (RSA/2048 minimum) and ``ES256`` (P-256) are accepted;
+      ``alg: none``, HS* and every other algorithm are rejected;
+    * the key is selected by ``kid`` when the token carries one, and a token with an
+      unknown ``kid`` is rejected rather than tried against every key;
+    * the signature is verified *before* the payload is parsed;
+    * ``jwks_uri`` must be https, and the document is fetched once and cached for
+      ``max_age`` seconds (no per-request network call).
+
+    Parameters
+    ----------
+    jwks_uri:
+        The authorization server's ``jwks_uri`` (https only).
+    max_age:
+        Seconds the fetched key set may be reused before refetching.
+    issuer:
+        Optional ``iss`` to require.  Audience/expiry stay in
+        :func:`check_claims` with the :class:`ResourcePolicy`.
+    """
+
+    _ALGORITHMS = {"RS256": "RSA", "ES256": "EC"}
+    _MIN_RSA_BITS = 2048
+
+    def __init__(
+        self,
+        jwks_uri: str,
+        *,
+        max_age: float = 3600.0,
+        issuer: str | None = None,
+        fetcher: Any | None = None,
+    ) -> None:
+        try:
+            from cryptography.hazmat.primitives import hashes, serialization  # noqa: F401, PLC0415
+            from cryptography.hazmat.primitives.asymmetric import (  # noqa: F401, PLC0415
+                ec,
+                padding,
+                rsa,
+            )
+        except ImportError as exc:  # pragma: no cover - optional extra
+            raise ImportError(
+                "JWKS verification needs the 'jwt' extra: pip install 'lauren-mcp[jwt]'"
+            ) from exc
+        parsed = urlparse(jwks_uri)
+        if parsed.scheme != "https":
+            raise ValueError("jwks_uri must be https")
+        self._jwks_uri = jwks_uri
+        self._max_age = max_age
+        self._issuer = issuer
+        self._fetcher = fetcher or _fetch_json
+        self._keys: dict[str, Any] = {}
+        self._fetched_at = 0.0
+
+    def __repr__(self) -> str:
+        return f"JwksTokenVerifier(jwks_uri={self._jwks_uri!r})"
+
+    def _key_set(self) -> dict[str, Any]:
+        now = time.monotonic()
+        if self._keys and now - self._fetched_at < self._max_age:
+            return self._keys
+        document = self._fetcher(self._jwks_uri)
+        if not isinstance(document, Mapping):
+            raise TokenRejected("jwks document is not an object")
+        keys: dict[str, Any] = {}
+        for entry in document.get("keys", []):
+            if not isinstance(entry, Mapping):
+                continue
+            kid = entry.get("kid")
+            if isinstance(kid, str):
+                keys[kid] = entry
+        self._keys, self._fetched_at = keys, now
+        return keys
+
+    def verify(self, token: str) -> dict[str, Any]:
+        if len(token) > _MAX_TOKEN_LEN:
+            raise TokenRejected("malformed token")
+        parts = token.split(".")
+        if len(parts) != 3:
+            raise TokenRejected("malformed token")
+        header_b64, payload_b64, sig_b64 = parts
+        try:
+            header = json.loads(_b64url_decode(header_b64))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise TokenRejected("malformed token") from exc
+        if not isinstance(header, dict):
+            raise TokenRejected("malformed token")
+        alg = header.get("alg")
+        if alg not in self._ALGORITHMS:
+            raise TokenRejected(f"unsupported signing algorithm: {alg!r}")
+        if "crit" in header:
+            raise TokenRejected("unsupported critical header")
+        kid = header.get("kid")
+        key_set = self._key_set()
+        if isinstance(kid, str):
+            jwk = key_set.get(kid)
+            if jwk is None:
+                raise TokenRejected("no key for this token's kid")
+        elif len(key_set) == 1:
+            jwk = next(iter(key_set.values()))
+        else:
+            raise TokenRejected("token carries no kid and the key set has several keys")
+        public_key = _jwk_to_public_key(jwk, alg)
+        if not _verify_signature(
+            public_key, alg, f"{header_b64}.{payload_b64}".encode("ascii"), _b64url_decode(sig_b64)
+        ):
+            raise TokenRejected("invalid signature")
+        try:
+            claims = json.loads(_b64url_decode(payload_b64))
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise TokenRejected("malformed token") from exc
+        if not isinstance(claims, dict):
+            raise TokenRejected("malformed token")
+        if self._issuer is not None and claims.get("iss") != self._issuer:
+            raise TokenRejected("wrong issuer")
+        return claims
+
+
+def _jwk_to_public_key(jwk: Mapping[str, Any], alg: str) -> Any:
+    """Build a public key from one JWK entry, or reject it."""
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa  # noqa: PLC0415
+
+    kty = jwk.get("kty")
+    if alg == "RS256" and kty == "RSA":
+        n = int.from_bytes(_b64url_decode(str(jwk.get("n", ""))), "big")
+        e = int.from_bytes(_b64url_decode(str(jwk.get("e", ""))), "big")
+        key = rsa.RSAPublicNumbers(e, n).public_key()
+        if key.key_size < JwksTokenVerifier._MIN_RSA_BITS:
+            raise TokenRejected("RSA key too small")
+        return key
+    if alg == "ES256" and kty == "EC":
+        if jwk.get("crv") != "P-256":
+            raise TokenRejected("unsupported EC curve")
+        x = int.from_bytes(_b64url_decode(str(jwk.get("x", ""))), "big")
+        y = int.from_bytes(_b64url_decode(str(jwk.get("y", ""))), "big")
+        return ec.EllipticCurvePublicNumbers(x, y, ec.SECP256R1()).public_key()
+    raise TokenRejected("key type does not match the token's algorithm")
+
+
+def _verify_signature(public_key: Any, alg: str, signing_input: bytes, signature: bytes) -> bool:
+    from cryptography.exceptions import InvalidSignature  # noqa: PLC0415
+    from cryptography.hazmat.primitives import hashes  # noqa: PLC0415
+    from cryptography.hazmat.primitives.asymmetric import ec, padding  # noqa: PLC0415
+    from cryptography.hazmat.primitives.asymmetric.utils import (  # noqa: PLC0415
+        encode_dss_signature,
+    )
+
+    try:
+        if alg == "RS256":
+            public_key.verify(signature, signing_input, padding.PKCS1v15(), hashes.SHA256())
+            return True
+        if len(signature) == 64:  # JWS ES256 is raw r||s, not DER
+            signature = encode_dss_signature(
+                int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big")
+            )
+        public_key.verify(signature, signing_input, ec.ECDSA(hashes.SHA256()))
+        return True
+    except InvalidSignature:
+        return False
+
+
+def _fetch_json(url: str) -> Any:
+    """Fetch and decode a JSON document over https (stdlib, bounded)."""
+    import urllib.request  # noqa: PLC0415
+
+    with urllib.request.urlopen(url, timeout=10.0) as response:  # noqa: S310 - https checked
+        raw = response.read(_MAX_TOKEN_LEN * 64)
+    return json.loads(raw)
 
 
 @dataclass(frozen=True)
