@@ -128,6 +128,24 @@ def inspect_cmd(
     raise typer.Exit(code=code)
 
 
+async def _inspect_async(file_spec_or_url: str, transport: str) -> None:
+    """Catalogue listing, the pre-#80 entry point (kept for its callers and tests)."""
+    await _inspect_v2(
+        file_spec_or_url,
+        transport,
+        as_json=False,
+        script=None,
+        record=None,
+        diff=None,
+        transcript=False,
+        interactive=False,
+        allow_exec=False,
+        call=None,
+        args=None,
+        raw=False,
+    )
+
+
 async def _inspect_v2(
     file_spec_or_url: str,
     transport: str,
