@@ -68,7 +68,7 @@ class TestTaskStore:
         record = TaskRecord(task_id="t1", tool="x")
         record.touch(TaskState.COMPLETED)
         wire = record.as_wire()
-        assert wire["state"] == "completed"
+        assert wire["status"] == "completed"
         assert wire["revision"] == 1
         assert "result" not in wire
 
