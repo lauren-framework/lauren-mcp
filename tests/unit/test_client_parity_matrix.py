@@ -82,3 +82,30 @@ def test_out_of_scope_methods_stay_out_of_scope() -> None:
 def test_no_lsp_cancel_alias_on_the_client() -> None:
     """The client speaks ``notifications/cancelled``, never the LSP ``$/cancelRequest``."""
     assert _hits(_client_files(), '"$/cancelRequest"') == 0
+
+
+class TestFactorySignatures:
+    """The four `McpServer` factories must advertise the features they forward.
+
+    They used to take `**feature_kwargs`, so `era=`, `roots=`, `sampling_handler=`
+    and the rest were invisible to help(), to an IDE and to a type checker — while
+    every doc example used them.
+    """
+
+    FEATURES = (
+        "protocol_version", "roots", "progress_handler", "log_handler",
+        "list_changed_handler", "resource_updated_handler", "sampling_handler",
+        "elicitation_handler", "sampling_tools", "era", "pin_toolset_digest",
+        "on_toolset_change", "cancel_on_cancel", "discover_timeout",
+    )
+
+    def test_every_factory_names_its_features(self) -> None:
+        import inspect
+
+        from lauren_mcp._client._factory import McpServer
+
+        for name in ("stdio", "ws", "http", "streamable_http"):
+            params = set(inspect.signature(getattr(McpServer, name)).parameters)
+            missing = [f for f in self.FEATURES if f not in params]
+            assert not missing, f"{name} hides {missing}"
+            assert "feature_kwargs" not in params, f"{name} still uses **feature_kwargs"
