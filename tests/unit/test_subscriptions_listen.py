@@ -510,5 +510,5 @@ async def test_dispatcher_rejects_bad_envelope_before_the_handler() -> None:
     )
     out = await dispatcher.open_stream(req, era=ProtocolEra.MODERN)
     assert isinstance(out, JsonRpcErrorResponse)
-    assert out.error.code == McpErrorCode.INVALID_PARAMS
+    assert out.error.code == McpErrorCode.UNSUPPORTED_PROTOCOL_VERSION
     assert called is False

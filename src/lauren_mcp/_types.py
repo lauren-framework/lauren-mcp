@@ -122,6 +122,15 @@ class McpErrorCode(IntEnum):
     #: URL-mode elicitation is required before this request can be retried
     #: (spec: ``URLElicitationRequiredError``).
     URL_ELICITATION_REQUIRED = -32042
+    #: HTTP headers do not match the request body, or a required one is missing or
+    #: malformed (spec: ``HEADER_MISMATCH``; HTTP status MUST be 400).
+    HEADER_MISMATCH = -32020
+    #: The request needs a client capability the client did not declare
+    #: (spec: ``MISSING_REQUIRED_CLIENT_CAPABILITY``).
+    MISSING_REQUIRED_CLIENT_CAPABILITY = -32021
+    #: The request's protocol version is not supported by the server
+    #: (spec: ``UNSUPPORTED_PROTOCOL_VERSION``).
+    UNSUPPORTED_PROTOCOL_VERSION = -32022
 
 
 # ---------------------------------------------------------------------------

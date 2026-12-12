@@ -203,7 +203,7 @@ kind = "modern"
 method = "tools/list"
 params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2099-01-01" } }
 pins = "spec"
-assert = "error.code == -32602 and '2026-07-28' in error.data.supported"
+assert = "error.code == -32022 and '2026-07-28' in error.data.supported"
 
 [[scenario]]
 id = "modern/tools-list-envelope-stdio"
@@ -446,7 +446,7 @@ method = "tools/list"
 params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
 headers = { "mcp-protocol-version" = "2025-11-25" }
 pins = "spec"
-assert = "status == 400 and body.error.code == -32602"
+assert = "status == 400 and body.error.code == -32020"
 
 [[scenario]]
 id = "modern/http-protocol-header-unsupported-400"
@@ -457,7 +457,7 @@ method = "tools/list"
 params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
 headers = { "mcp-protocol-version" = "1999-01-01" }
 pins = "spec"
-assert = "status == 400 and body.error.code == -32602 and '2026-07-28' in body.error.data.supported"
+assert = "status == 400 and body.error.code == -32022 and '2026-07-28' in body.error.data.supported"
 
 [[scenario]]
 id = "modern/initialize-removed-stdio"

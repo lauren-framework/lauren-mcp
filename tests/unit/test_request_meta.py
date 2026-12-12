@@ -139,7 +139,7 @@ async def test_unserved_revision_is_rejected_with_supported_list() -> None:
     d = _dispatcher()
     d.served_revisions = frozenset(LEGACY_REVISIONS)
     resp = await d.dispatch(_req("probe", {META_REVISION_KEY: MODERN}))
-    assert resp.error.code == -32602  # type: ignore[union-attr]
+    assert resp.error.code == -32022  # type: ignore[union-attr]
     assert MODERN not in resp.error.data["supported"]  # type: ignore[union-attr]
 
 
