@@ -525,9 +525,8 @@ async def reindex(self, path: str) -> str:
 ```
 
 The response is `{"task": {"taskId": "task-…", "state": "working"}}`. The peer
-then polls the four methods. Declare the extension where the dispatcher reads
-it — `clientCapabilities.extensions` in the modern per-request `_meta` (the
-handshake `capabilities.extensions` is also what the `tools/call` gate reads):
+declares the extension in the capabilities of the request that calls the tool —
+`clientCapabilities.extensions` in the modern per-request `_meta`:
 
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -540,8 +539,17 @@ handshake `capabilities.extensions` is also what the `tools/call` gate reads):
      }}}}
 ```
 
-A caller that did not declare it gets `-32601` with
-`data.extension == "io.modelcontextprotocol/tasks"` and `data.notSupported`:
+A request that does not carry the declaration blocks and returns its normal
+result. Two caveats worth knowing:
+
+- The **gate** reads the current request's capabilities and falls back to the
+  connection's; a legacy client that declared the extension at `initialize`
+  therefore gets a task handle, and a modern client that stops declaring it
+  goes back to blocking.
+- The four **methods** are gated by a process-wide registry that only the
+  `_meta` observation feeds, so a caller whose declaration never appeared in a
+  modern `_meta` — including a purely legacy client — gets `-32601` with
+  `data.extension == "io.modelcontextprotocol/tasks"` and `data.notSupported`.
 
 | Method | params | result |
 |---|---|---|
@@ -669,7 +677,9 @@ URIs). The response is a `text/event-stream` that stays open:
 1. first frame — `notifications/subscriptions/acknowledged`, whose
    `params.notifications` is the subset the server honours (nothing is sent
    before it). For `2026-07-28` the request must name the revision in `_meta` or
-   in `Mcp-Protocol-Version`; the header alone is enough.
+   in `Mcp-Protocol-Version`; the header alone is enough. A request without
+   `Accept: text/event-stream` gets `406`; more open streams than
+   `ListenConfig.max_streams` gets `503` + `Retry-After`.
 2. then one `message` event per change, e.g.
    `notifications/resources/updated`, `notifications/tools/list_changed`. Each
    carries `params._meta["io.modelcontextprotocol/subscriptionId"]` (the

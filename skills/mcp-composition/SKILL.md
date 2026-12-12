@@ -140,13 +140,17 @@ proxied `tools/call` with a multi round-trip result:
 the dict **untouched** — it is not reshaped into a `ToolOutput`, which would
 silently drop `resultType` and `requestState`. `_coerce_tool_result()` in
 `_handlers.py` has the matching short-circuit, so the envelope reaches the
-proxy's caller intact. On the caller side,
-`call_tool_with_mrtr(client, "search_x", args, on_input=...)` drives the loop:
-it echoes `requestState` and sends `inputResponses` verbatim on the retry. The
-proxy cannot answer the questions on the caller's behalf, so the tool's method
-must simply return the envelope (a locally-declared `input_required` is
-produced by `ctx.request_input()` and carries the *local* tool's signed state,
-not the remote one).
+proxy's caller intact instead of being reported as a tool error.
+
+The proxy cannot answer the questions on the caller's behalf, so the tool's
+method must simply return the envelope. Note the round trip does **not** resume
+transparently through the proxy: `_RemoteToolTarget.call()` calls
+`client.call_tool(self._remote_name, kwargs)` with only the JSON arguments, so
+the outer `requestState` / `inputResponses` are not forwarded and the remote
+asks again (with a fresh token). A client-side loop such as
+`call_tool_with_mrtr(client, "search_x", args, on_input=...)` is what echoes
+`requestState` and sends `inputResponses` verbatim — that is the client's
+protocol behaviour, not something the proxy adds.
 
 ---
 

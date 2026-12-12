@@ -94,8 +94,9 @@ tools = await client.list_tools()
 await client.close()
 ```
 
-This is the only transport with `listen()` (below) and the only one that can
-speak the modern `2026-07-28` era end to end.
+Every transport accepts `era=` (see below). `streamable_http` is the only one
+with `listen()`, because `subscriptions/listen` rides a POST-response stream that
+only that transport has.
 
 ## Transport 3: WebSocket
 
@@ -253,6 +254,8 @@ a request sends `notifications/cancelled` (reason `"caller cancelled"`) for you,
 then re-raises `asyncio.CancelledError` unchanged:
 
 ```python
+import asyncio, pytest
+
 task = asyncio.create_task(client.call_tool("slow_tool", {}))
 task.cancel()
 with pytest.raises(asyncio.CancelledError):
@@ -379,9 +382,8 @@ the stream is level-triggered, so `snapshot=True` (the default) tells you once t
 re-read each subscribed key. Closing the iterator (or leaving the `async for`)
 closes the subscription.
 
-`notifications={}` is invalid for a modern server only in the sense that the ack
-reports the subset it honours; a server that does not support a type omits it
-from the ack rather than erroring.
+A type the server does not support is omitted from the acknowledgment rather
+than rejected; a malformed filter is a JSON-RPC `-32602` error.
 
 > `listen()` lives on `McpStreamableHttpClient`, not on the `McpClientProtocol`
 > ABC, and the factory is typed to return the ABC. Import the concrete class (as

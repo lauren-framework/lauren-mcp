@@ -384,10 +384,11 @@ try:
         if "result" in frame:
             continue                       # the acknowledgment frame
         if frame["method"] == "notifications/tools/list_changed":
-            # Re-read the catalogue and re-register it through whatever registry
-            # your agent uses (the bridge's `registry` above, lauren_ai's, ...).
+            # Re-read the catalogue and hand it to whatever registry your agent
+            # uses; McpToolBridge's registry API is:
+            #   registry.register_mcp_server(alias, tools, client)
             tools = await client.list_tools(force_refresh=True)
-            re_register_tools("kb", tools, client)
+            my_registry.register_mcp_server("kb", tools, client)
 finally:
     await client.close()
 ```
@@ -420,8 +421,8 @@ task is recorded as `cancelled`/`failed`, never left dangling as `working`).
 
 ## Startup log output
 
-The bridge lives in `lauren_mcp._bridge` (`lauren-ai` reuses it), so the logger
-name is `lauren_mcp._bridge`:
+The bridge lives in `lauren_mcp._bridge` and its logger is
+`getLogger("lauren_mcp._bridge")`, so in this package the lines are:
 
 ```
 INFO lauren_mcp._bridge: MCP bridge: loaded 3 tools from 'fs'

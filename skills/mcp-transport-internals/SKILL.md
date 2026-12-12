@@ -273,13 +273,16 @@ capability is, and per-URI subscriptions only when `resources.subscribe` is.
 ## Tasks extension (`_extensions.py`, `_server/_tasks.py`)
 
 `ExtensionRegistry` declares what *we* offer, records what the *peer* declared,
-and answers `is_negotiated()` / `owner_of()`. Per **request** the dispatcher
-calls `_observe_extensions()`, which reads `RequestMeta.client_capabilities`
-from the modern `_meta` (`.../clientCapabilities.extensions`); the legacy
-handshake's `capabilities.extensions` reaches the tool-context path through
-`TransportBinding.client_capabilities`. A declaration only counts on the
-request that carries it, which is why a peer must repeat it per modern request.
-`TASKS_EXTENSION == "io.modelcontextprotocol/tasks"`.
+and answers `is_negotiated()` / `owner_of()`. It is per-process: the dispatcher
+calls `_observe_extensions()` on each request, reading
+`RequestMeta.client_capabilities` from the modern `_meta`
+(`.../clientCapabilities.extensions`), and observations accumulate and are
+never cleared — once any peer declares an extension, its methods become
+routable for the process. The **`task=True` gate is separate and stricter**: it
+reads the current request's capabilities (the tool context's, else
+`current_request_meta().client_capabilities`), so it follows a legacy
+`initialize` declaration but not an earlier peer's. `TASKS_EXTENSION ==
+"io.modelcontextprotocol/tasks"`.
 
 ```python
 from lauren_mcp import TASKS_EXTENSION, TaskManager, InMemoryTaskStore, TaskRecord, TaskState
