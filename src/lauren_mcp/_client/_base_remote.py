@@ -31,6 +31,7 @@ from ._features import (
     ServerRequestHandler,
     _ClientFeaturesMixin,
 )
+from ._otel_client import inject_trace_context, instrument_send_raw
 from ._protocol import _METHOD_CANCELLED, _METHOD_DISCOVER, McpClientProtocol
 from ._stdio import McpCallError  # reuse the same error class
 
@@ -107,6 +108,7 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
         self._next_id: int = 0
         self._initialized: bool = False
         self._retry_count: int = 0
+        instrument_send_raw(self)
 
     # ------------------------------------------------------------------
     # Abstract transport hooks
@@ -193,16 +195,18 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
         self._pending[req_id] = fut
         try:
             await self._send_raw(
-                {
-                    "jsonrpc": "2.0",
-                    "method": method,
-                    "id": req_id,
-                    **(
-                        {"params": self._with_meta(params)}
-                        if self._needs_meta() or params is not None
-                        else {}
-                    ),
-                }
+                inject_trace_context(
+                    {
+                        "jsonrpc": "2.0",
+                        "method": method,
+                        "id": req_id,
+                        **(
+                            {"params": self._with_meta(params)}
+                            if self._needs_meta() or params is not None
+                            else {}
+                        ),
+                    }
+                )
             )
             return await fut
         except asyncio.CancelledError:

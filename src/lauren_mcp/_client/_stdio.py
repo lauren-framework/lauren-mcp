@@ -25,6 +25,7 @@ from lauren_mcp._types import (
 )
 
 from ._features import _VALID_LOG_LEVELS, _ClientFeaturesMixin
+from ._otel_client import inject_trace_context, instrument_send_raw
 from ._protocol import _METHOD_CANCELLED, _METHOD_DISCOVER, McpCallError, McpClientProtocol
 
 __all__ = ["McpCallError", "McpStdioClient"]
@@ -123,6 +124,7 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         self._next_id: int = 0
         self._initialized: bool = False
         self._retry_count: int = 0
+        instrument_send_raw(self)
 
     # ------------------------------------------------------------------
     # Public lifecycle
@@ -293,16 +295,18 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         self._pending[req_id] = fut
         try:
             await self._send_raw(
-                {
-                    "jsonrpc": "2.0",
-                    "method": method,
-                    "id": req_id,
-                    **(
-                        {"params": self._with_meta(params)}
-                        if params is not None or self._needs_meta()
-                        else {}
-                    ),
-                }
+                inject_trace_context(
+                    {
+                        "jsonrpc": "2.0",
+                        "method": method,
+                        "id": req_id,
+                        **(
+                            {"params": self._with_meta(params)}
+                            if self._needs_meta() or params is not None
+                            else {}
+                        ),
+                    }
+                )
             )
             return await fut
         except asyncio.CancelledError:
