@@ -46,6 +46,14 @@ from lauren_mcp._types import (
     ToolOutput,
     ToolStream,
 )
+from lauren_mcp.server._presentation import (
+    PresentationHint,
+    PresentationPolicy,
+    clamp_result,
+    project_entry,
+    resolve_mode,
+    toolset_digest,
+)
 
 from ._meta import (
     _HEADER_NO_DEFAULT,
@@ -619,6 +627,8 @@ def make_tools_list_handler(
     tools: list[McpToolMeta] | Callable[[], list[McpToolMeta]],
     *,
     ensure_digest_current: Callable[[], Any] | None = None,
+    presentation_policy: PresentationPolicy | None = None,
+    host_defers: bool | None = None,
 ) -> _Handler:
     """Return an async handler for tools/list.
 
@@ -630,12 +640,40 @@ def make_tools_list_handler(
     async def handler(req: JsonRpcRequest) -> dict[str, Any]:
         if ensure_digest_current is not None:
             ensure_digest_current()
-        entries = [_tool_list_entry(t) for t in get_tools()]
-        # The digest a host stores with its approval: the same canonicaliser the client
-        # re-runs, so an unreviewed change to any covered field is detectable.
+        params = req.params if isinstance(req.params, dict) else {}
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        hint = meta.get("lauren-mcp/presentation") if isinstance(meta, dict) else None
+        policy = presentation_policy or PresentationPolicy()
+        mode = resolve_mode(
+            request_hint=hint,
+            policy=policy,
+            host_defers=host_defers,
+        )
+        raw = [_tool_list_entry(t) for t in get_tools()]
+        hints = {t.name: t.presentation for t in get_tools()}
+        entries = [
+            project_entry(entry, hints.get(entry["name"], PresentationHint()), policy, mode=mode)
+            for entry in raw
+        ]
+        digest = compute_toolset_digest(entries)
+        payload = json.dumps(entries, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        # The host's approval digest (``lauren-mcp/toolsetDigest``) and the presentation
+        # record (``lauren-mcp/toolset``) are the same canonicaliser, so a host and a
+        # budget check cannot disagree about what was emitted.
         return {
             "tools": entries,
-            "_meta": {DIGEST_META_KEY: compute_toolset_digest(entries)},
+            "_meta": {
+                DIGEST_META_KEY: digest,
+                "lauren-mcp/toolset": {
+                    "digest": toolset_digest(entries, policy=policy),
+                    "count": len(entries),
+                    "bytes": len(payload.encode()),
+                    "estTokens": policy.estimator(payload),
+                    "mode": mode,
+                    "policy": policy.describe(),
+                },
+                "lauren-mcp/tools": {entry["name"]: toolset_digest([entry]) for entry in entries},
+            },
         }
 
     return handler
@@ -829,6 +867,7 @@ def make_tools_call_handler(
     owning_module: type | None = None,
     server_metadata: dict[str, Any] | None = None,
     mrtr_codec: MrtrStateCodec | None = None,
+    presentation_policy: PresentationPolicy | None = None,
     task_manager: Any | None = None,
 ) -> _Handler:
     """Return an async handler for tools/call.
@@ -1147,6 +1186,10 @@ def make_tools_call_handler(
 
             if out.get("resultType") != RESULT_TYPE_INPUT_REQUIRED:
                 _validate_output(out.get("structuredContent"), meta)
+            if presentation_policy is not None:
+                # Bound the payload here, at the single result choke point, with a
+                # visible marker; ``verbatim`` tools and binary blocks are untouched.
+                out = clamp_result(out, meta.presentation, presentation_policy)
             return out
 
         finally:

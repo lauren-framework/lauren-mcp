@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Budget-aware tool presentation (PRD #14): `@mcp_tool(summarise=, max_tokens=,
+  verbatim=, always_load=)` and a server-level `PresentationPolicy`. `compact` mode
+  emits name, title, a one-sentence summary, tags, annotations and the validation
+  subset of the schema — no prose, no `outputSchema` — for hosts that defer and
+  search; `full` mode caps each description at `description_max_tokens`. `verbatim`
+  tools are never rewritten. Mode selection is request `_meta` hint > policy >
+  `LAUREN_MCP_PRESENTATION`, since no MCP capability describes deferral.
+  `tools/list` `_meta` gains `lauren-mcp/toolset` (digest, count, bytes, estTokens,
+  mode, policy) and per-tool digests; `tools/call` output over `output_max_tokens`
+  is cut with a marker naming shown/total bytes and the payload digest, never cutting
+  binary blocks. Token counts are estimated at `chars/3.6` and injectable;
+  `lmcp inspect --presentation` shows the bytes a host would receive.
 - `TokenVerifierChain` (PRD #10): try several token verifiers in order, so an issuer
   or algorithm migration does not need a flag day. The first verifier that
   authenticates the token wins; one that raises a non-`TokenRejected` error is treated

@@ -86,6 +86,17 @@ def inspect_cmd(
         bool,
         typer.Option("--features", help="Print the feature lifecycle table and exit"),
     ] = False,
+    presentation: Annotated[
+        bool,
+        typer.Option(
+            "--presentation", help="Show the bytes and estimated tokens a host would receive"
+        ),
+    ] = False,
+    mode: Annotated[str | None, typer.Option("--mode", help="full | compact")] = None,
+    chars_per_token: Annotated[
+        float, typer.Option("--chars-per-token", help="Estimator ratio (default 3.6)")
+    ] = 3.6,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit the presentation as JSON")] = False,
 ) -> None:
     """Connect to an MCP server and list its tools, resources, and prompts."""
     if features:
@@ -97,6 +108,17 @@ def inspect_cmd(
             if record.is_deprecated:
                 state = f"deprecated since {record.deprecated_in}"
             typer.echo(f"  {record.key}: {state} — {record.title}")
+        return
+    if presentation:
+        asyncio.run(
+            _inspect_presentation(
+                file_spec_or_url,
+                transport,
+                mode=mode,
+                chars_per_token=chars_per_token,
+                as_json=as_json,
+            )
+        )
         return
     if not file_spec_or_url:
         raise typer.BadParameter("a server file or URL is required unless --features is given")
@@ -413,6 +435,87 @@ def conformance(
             update_baseline=update_baseline,
             list_only=list_only,
         )
+    )
+
+
+async def _inspect_presentation(
+    file_spec_or_url: str,
+    transport: str,
+    *,
+    mode: str | None,
+    chars_per_token: float,
+    as_json: bool,
+) -> None:
+    """Render the catalogue as a host would receive it, with byte/token totals."""
+    import json as _json  # noqa: PLC0415
+
+    from lauren_mcp._client._factory import McpServer  # noqa: PLC0415
+    from lauren_mcp.server._presentation import (  # noqa: PLC0415
+        PresentationHint,
+        PresentationPolicy,
+        chars_over_four,
+        project_entry,
+        toolset_digest,
+    )
+
+    policy = PresentationPolicy(
+        mode="compact" if mode == "compact" else "full",
+        chars_per_token=chars_per_token,
+        estimator=lambda text: chars_over_four(text, chars_per_token),
+    )
+    if file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://")):
+        client = _make_remote_client(McpServer, file_spec_or_url, transport)
+    else:
+        server_cls = resolve_server_class(file_spec_or_url)
+        script = _make_stdio_script(server_cls, transport)
+        client = McpServer.stdio([sys.executable, "-c", script], max_retries=0)
+
+    await client.connect()
+    try:
+        tools = await client.list_tools()
+    finally:
+        await client.close()
+
+    rows: list[dict[str, Any]] = []
+    entries: list[dict[str, Any]] = []
+    for tool in tools:
+        entry = {
+            "name": tool.name,
+            "description": tool.description,
+            "inputSchema": tool.inputSchema,
+        }
+        projected = project_entry(entry, PresentationHint(), policy, mode=policy.mode)
+        text = _json.dumps(projected, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        entries.append(projected)
+        rows.append(
+            {
+                "name": tool.name,
+                "bytes": len(text.encode()),
+                "est_tokens": policy.estimator(text),
+                "desc_chars": len(str(projected.get("description") or "")),
+            }
+        )
+    payload = _json.dumps(entries, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    summary = {
+        "mode": policy.mode,
+        "tools": rows,
+        "total_bytes": len(payload.encode()),
+        "total_est_tokens": policy.estimator(payload),
+        "digest": toolset_digest(entries, policy=policy),
+    }
+    if as_json:
+        typer.echo(_json.dumps(summary, indent=2))
+        return
+    typer.echo(f"mode    {summary['mode']}")
+    typer.echo("tool                 bytes  est_tokens  desc_chars")
+    for row in rows:
+        typer.echo(
+            f"{row['name']:<20} {row['bytes']:>6} {row['est_tokens']:>11} {row['desc_chars']:>11}"
+        )
+    typer.echo(f"tools/list total     {summary['total_bytes']:,} bytes  digest {summary['digest']}")
+    typer.echo(
+        f"footnote: est_tokens is chars/{chars_per_token} - approximate, "
+        "+/-20% on mixed prose/JSON."
     )
 
 
