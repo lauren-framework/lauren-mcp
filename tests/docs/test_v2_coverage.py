@@ -43,10 +43,7 @@ def test_every_guide_and_reference_page_is_in_the_nav() -> None:
         for p in _DOCS.rglob("*.md")
         if p.relative_to(_DOCS).as_posix().startswith(("guides/", "reference/"))
     }
-    # json-schema.md predates this work and is linked from decorators.md; it is a
-    # known nav omission, not a regression, so it is named rather than silently absent.
-    known_missing = {"guides/json-schema.md"}
-    missing = {p for p in pages - known_missing if p not in _NAV}
+    missing = {p for p in pages if p not in _NAV}
     assert not missing, f"pages not in mkdocs nav: {sorted(missing)}"
 
 

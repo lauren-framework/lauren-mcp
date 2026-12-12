@@ -91,6 +91,7 @@ nav:
     - Error Handling: guides/error-handling.md
     - Testing: guides/testing.md
     - Transport Security: guides/transport-security.md
+    - JSON Schema: guides/json-schema.md
     - Host compatibility: guides/host-compatibility.md
     - Authorization: guides/authorization.md
     - Observability: guides/observability.md
