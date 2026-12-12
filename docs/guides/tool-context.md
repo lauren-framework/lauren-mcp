@@ -497,6 +497,13 @@ result = await ctx.elicit_url(
 # result.url: the final redirect URL including query params (code, state, etc.)
 ```
 
+On the wire this is `elicitation/create` with `mode: "url"`, `message`, an
+`elicitationId` (auto-generated as a UUID4 hex string when you do not pass one) and
+`url` — the field names of the schema's `ElicitRequestURLParams`. It is distinct from
+form elicitation, which sends `mode: "form"` with `requestedSchema` and no `url`. The
+client must advertise `{"elicitation": {"urlElicitation": true}}`; otherwise the call
+raises `McpUrlElicitationNotAvailable`.
+
 ```python
 from lauren_mcp import McpElicitationNotAvailable
 

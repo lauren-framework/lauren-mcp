@@ -297,9 +297,11 @@ class TestElicitUrl:
         assert len(sent) == 1
         method, params = sent[0]
         assert method == "elicitation/create"
+        assert params["mode"] == "url"   # the schema's discriminator
         assert params["message"] == "Login with GitHub"
-        assert params["requestedUrl"] == "https://github.com/login/oauth/authorize?state=abc"
+        assert params["url"] == "https://github.com/login/oauth/authorize?state=abc"
         assert params["elicitationId"] == "id-123"
+        assert "requestedUrl" not in params   # the pre-final draft's spelling
         assert "requestedSchema" not in params
 
     async def test_auto_generates_elicitation_id(self):

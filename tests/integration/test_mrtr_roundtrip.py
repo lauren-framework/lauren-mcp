@@ -338,7 +338,8 @@ async def test_legacy_peer_still_gets_elicitation_create() -> None:
             if msg.get("method") == "elicitation/create":
                 seen.append(msg["params"]["message"])
                 assert msg["params"]["requestedSchema"] in (_NAME_SCHEMA, _CONFIRM_SCHEMA)
-                assert set(msg["params"]) == {"message", "requestedSchema"}
+                # `mode` is the schema's discriminator between form and URL elicitation.
+                assert msg["params"]["mode"] == "form"
                 content = (
                     {"name": "Ada"}
                     if msg["params"]["message"] == "Your name?"

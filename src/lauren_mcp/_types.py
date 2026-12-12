@@ -862,12 +862,20 @@ class ElicitParams:
         if self.requested_url is not None and not self.elicitation_id:
             raise ValueError("URL elicitation requires an elicitation_id")
 
+    @property
+    def mode(self) -> str:
+        """``"url"`` when a URL is requested, else ``"form"`` (the schema's discriminator)."""
+        return "url" if self.requested_url is not None else "form"
+
     def to_dict(self) -> dict[str, Any]:
-        params: dict[str, Any] = {"message": self.message}
+        # The wire shape is `ElicitRequestFormParams | ElicitRequestURLParams`
+        # (schema.ts): `mode` discriminates them, and the URL variant's field is `url` —
+        # `requestedUrl` was the pre-final draft's spelling.
+        params: dict[str, Any] = {"mode": self.mode, "message": self.message}
         if self.requested_schema is not None:
             params["requestedSchema"] = self.requested_schema
         if self.requested_url is not None:
-            params["requestedUrl"] = self.requested_url
+            params["url"] = self.requested_url
         if self.elicitation_id is not None:
             params["elicitationId"] = self.elicitation_id
         return params

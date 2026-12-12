@@ -281,7 +281,10 @@ async def test_request_input_legacy_falls_back_to_elicit() -> None:
 
     ctx = _ctx(modern=False, caps=ClientCapabilities(elicitation={}), rpc=rpc)
     assert await ctx.request_input(key="who", message="Name?", schema=SCHEMA) == {"a": "legacy"}
-    assert calls == [("elicitation/create", {"message": "Name?", "requestedSchema": SCHEMA})]
+    # `mode` is the schema's discriminator and must be on the wire.
+    assert calls == [
+        ("elicitation/create", {"mode": "form", "message": "Name?", "requestedSchema": SCHEMA})
+    ]
 
 
 async def test_request_input_legacy_unavailable_messages_unchanged() -> None:
