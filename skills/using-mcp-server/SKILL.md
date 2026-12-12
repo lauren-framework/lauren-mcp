@@ -733,7 +733,10 @@ process, like the other server singletons.
   `ctx: McpToolContext` (any name) in any position.
 - `@mcp_resource(uri_template)` — URI template variables are extracted and
   passed as **strings** unless the method has an explicit type annotation, in
-  which case they are coerced (e.g. `item_id: int` receives an `int`).
+  which case they are coerced (e.g. `item_id: int` receives an `int`). A URI with a
+  `{placeholder}` is advertised by `resources/templates/list` (as `uriTemplate`,
+  unrendered), not by `resources/list`; `resources/read` still accepts a rendered URI
+  such as `/items/7`.
 - `@mcp_prompt()` — returns `str` (single user message) or `list[dict]`
   (multi-turn messages).
 - Call `TestClient(app)` after `LaurenFactory.create(app)` to trigger

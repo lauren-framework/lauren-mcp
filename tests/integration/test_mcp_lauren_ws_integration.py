@@ -16,7 +16,7 @@ Coverage:
   - WebSocket handshake (initialize + notifications/initialized)
   - tools/list returns all @mcp_tool methods with correct schemas
   - tools/call dispatches to the correct method and returns content
-  - resources/list and resources/read via URI template
+  - resources/templates/list advertises a URI template; resources/read renders it
   - prompts/list and prompts/get with argument substitution
   - ping works over WebSocket
   - INVALID_REQUEST returned for requests before handshake
@@ -294,19 +294,24 @@ class TestTools:
 
 
 class TestResources:
-    async def test_resources_list_returns_one_resource(self, ws):
+    async def test_resources_list_advertises_no_template(self, ws):
         async with ws.connect("/mcp/ws") as conn:
             await _handshake(conn)
             await conn.send_json({"jsonrpc": "2.0", "id": 20, "method": "resources/list"})
             resp = await asyncio.wait_for(conn.receive_json(), timeout=3.0)
-            assert len(resp["result"]["resources"]) == 1
+            assert resp["result"]["resources"] == []
 
-    async def test_resources_list_uri_contains_widgets(self, ws):
+    async def test_templates_list_returns_the_template(self, ws):
         async with ws.connect("/mcp/ws") as conn:
             await _handshake(conn)
-            await conn.send_json({"jsonrpc": "2.0", "id": 20, "method": "resources/list"})
+            await conn.send_json(
+                {"jsonrpc": "2.0", "id": 20, "method": "resources/templates/list"}
+            )
             resp = await asyncio.wait_for(conn.receive_json(), timeout=3.0)
-            assert "widgets" in resp["result"]["resources"][0]["uri"]
+            templates = resp["result"]["resourceTemplates"]
+            assert len(templates) == 1
+            assert templates[0]["uriTemplate"] == "/widgets/{widget_id}"
+            assert "{" in templates[0]["uriTemplate"]
 
     async def test_read_resource_widget_1_contains_name(self, ws):
         async with ws.connect("/mcp/ws") as conn:

@@ -383,7 +383,9 @@ class ResourceSchema:
     mimeType: str | None = None
 ```
 
-Descriptor for a single MCP resource as returned by `resources/list`.
+Descriptor for a single MCP resource as returned by `resources/list`; `uri` is a
+concrete URI. Templated resources come from `resources/templates/list` as
+`{"uriTemplate": ..., "name": ...}` instead.
 
 ---
 

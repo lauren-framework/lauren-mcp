@@ -40,7 +40,8 @@ _MATH_SERVER_SCRIPT = textwrap.dedent("""\
     from lauren_mcp.server._meta import MCP_TOOL_META, MCP_RESOURCE_META, MCP_PROMPT_META
     from lauren_mcp.server._handlers import (
         make_tools_list_handler, make_tools_call_handler,
-        make_resources_list_handler, make_resources_read_handler,
+        make_resources_list_handler, make_resource_templates_list_handler,
+        make_resources_read_handler,
         make_prompts_list_handler, make_prompts_get_handler,
     )
     from lauren_mcp._server._dispatcher import McpDispatcher
@@ -63,6 +64,11 @@ _MATH_SERVER_SCRIPT = textwrap.dedent("""\
         async def get_data(self, key: str) -> str:
             "Read a data item by key."
             return f"value_of_{key}"
+
+        @mcp_resource("/data/summary")
+        async def data_summary(self) -> str:
+            "A concrete resource (no URI variables)."
+            return "summary"
 
         @mcp_prompt()
         async def summarise(self, topic: str) -> list:
@@ -104,10 +110,13 @@ _MATH_SERVER_SCRIPT = textwrap.dedent("""\
         dispatcher.register("tools/call", _tc)
 
         rl = make_resources_list_handler(resources)
+        rt = make_resource_templates_list_handler(resources)
         rr = make_resources_read_handler(server, resources)
         async def _rl(p): return await rl(JsonRpcRequest(method="resources/list", params=p))
+        async def _rt(p): return await rt(JsonRpcRequest(method="resources/templates/list", params=p))
         async def _rr(p): return await rr(JsonRpcRequest(method="resources/read", params=p))
         dispatcher.register("resources/list", _rl)
+        dispatcher.register("resources/templates/list", _rt)
         dispatcher.register("resources/read", _rr)
 
         pl = make_prompts_list_handler(prompts)
@@ -286,9 +295,9 @@ class TestToolInvocation:
 
 
 class TestResources:
-    async def test_list_resources_returns_one_resource(self, math_client):
+    async def test_list_resources_returns_concrete_only(self, math_client):
         resources = await asyncio.wait_for(math_client.list_resources(), timeout=5.0)
-        assert len(resources) == 1
+        assert [r.uri for r in resources] == ["/data/summary"]
 
     async def test_list_resources_returns_resource_schema_instances(self, math_client):
         resources = await asyncio.wait_for(math_client.list_resources(), timeout=5.0)

@@ -66,6 +66,11 @@ _SERVER = textwrap.dedent("""\
             b = next((b for b in BOOKS if b["id"] == int(book_id)), None)
             return f"{b[\'title\']} by {b[\'author\']}" if b else f"Not found: {book_id}"
 
+        @mcp_resource("/books/catalogue")
+        async def book_catalogue(self) -> str:
+            "A concrete resource (no URI variables)."
+            return ", ".join(b["title"] for b in BOOKS)
+
         @mcp_prompt()
         async def reading_list(self, topic: str) -> str:
             "Reading list prompt."
@@ -257,9 +262,11 @@ class TestCallTool:
 
 
 class TestResources:
-    async def test_list_resources_nonempty(self, client):
+    async def test_list_resources_returns_concrete_only(self, client):
         resources = await asyncio.wait_for(client.list_resources(), timeout=5.0)
-        assert len(resources) >= 1
+        uris = [r.uri for r in resources]
+        assert "/books/catalogue" in uris
+        assert all("{" not in uri for uri in uris)
 
     async def test_resource_has_uri_and_name(self, client):
         resources = await asyncio.wait_for(client.list_resources(), timeout=5.0)

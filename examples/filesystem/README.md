@@ -171,7 +171,8 @@ Add to your `claude_desktop_config.json`:
 ## Resource
 
 `file://{path}` — exposes any file in the sandbox as a readable MCP resource
-with MIME type `text/plain`.
+with MIME type `text/plain`. As a URI template it is advertised by
+`resources/templates/list` (`uriTemplate`), not by `resources/list`.
 
 ## Prompt
 
