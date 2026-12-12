@@ -83,6 +83,8 @@ class McpToolMeta:
     #: Schema spelling policy this tool was built with (``None`` = default/env).
     schema_policy: SchemaPolicy | None = None
     title: str | None = None
+    #: The tool runs as a task when the peer negotiated the tasks extension.
+    task: bool = False
     # --- Feature: pipe chains / FieldDescriptor validation ---
     #: Per-parameter pipe chains collected at decoration time.
     pipe_chains: dict[str, list[Any]] = field(default_factory=dict)

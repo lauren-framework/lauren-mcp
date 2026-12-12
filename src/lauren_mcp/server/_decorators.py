@@ -872,6 +872,7 @@ def mcp_tool(
     structured_output: bool | None = None,
     strict: bool = True,
     schema_policy: SchemaPolicy | None = None,
+    task: bool = False,
 ) -> Callable[[_F], _F]:
     """Method decorator that exposes a coroutine as an MCP tool.
 
@@ -987,6 +988,7 @@ def mcp_tool(
                 verbatim=verbatim,
                 always_load=always_load,
             ),
+            task=task,
             param_descriptions=param_descs,
             structured_output=structured_output,
             schema_policy=schema_policy,
