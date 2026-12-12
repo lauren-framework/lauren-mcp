@@ -31,10 +31,10 @@ before making requests and `await client.close()` when done.
 
 ---
 
-## Protocol version
+## Protocol version and era
 
 The default protocol version requested during the `initialize` handshake is
-`"2025-03-26"` (the current `LATEST`). You can override it per factory call:
+`"2025-11-25"` (the current `LATEST`). You can override it per factory call:
 
 ```python
 client = McpServer.ws(url, protocol_version="2024-11-05")
@@ -45,8 +45,29 @@ server actually negotiated. Accessing it before `connect()` raises `RuntimeError
 
 ```python
 await client.connect()
-print(client.protocol_version)  # e.g. "2025-03-26"
+print(client.protocol_version)  # e.g. "2025-11-25"
 ```
+
+`era=` chooses which dialect to speak:
+
+| `era` | First frame | Notes |
+|---|---|---|
+| `"legacy"` (default) | `initialize` | unchanged, byte for byte |
+| `"auto"` | `server/discover` | falls back to `initialize` on a legacy server |
+| `"modern"` | `server/discover` | `McpEraMismatch` if the server is not modern |
+
+```python
+client = McpServer.streamable_http(url, era="modern")
+await client.connect()
+print(client.negotiated_era)  # "modern"
+```
+
+On a modern connection every request carries the per-request `_meta` envelope
+(`protocolVersion`, `clientInfo`, and `clientCapabilities` when a handler is
+configured), so the server's modern results — `resultType`, `ttlMs`, and the
+`subscriptions/listen` stream — are reachable from the bundled clients. A caller
+cannot override the negotiated revision, and a legacy connection sends exactly the
+same frames it always did.
 
 ---
 

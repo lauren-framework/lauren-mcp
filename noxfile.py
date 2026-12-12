@@ -270,6 +270,11 @@ def _docs_prev(session: nox.Session) -> None:
     dest_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy(src, dest_dir / readme_str)
     session.log(f"Copied {src} to {dest_dir / readme_str}")
+    # The lifecycle table is generated from lauren_mcp.lifecycle, so a stale page
+    # fails the docs build rather than drifting silently.
+    session.run(
+        "uv", "run", "--dev", "python", "scripts/generate_deprecation_table.py", external=True
+    )
 
 
 @nox.session(python=PRIMARY_PYTHON, name="docs")

@@ -133,6 +133,7 @@ class McpServerModule:
         event_store: EventStore | None = None,
         listen: ListenConfig | None = None,
         toolset_digest_path: str | None = None,
+        host_profile: str | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -376,10 +377,19 @@ class McpServerModule:
         # 3. Build ServerCapabilities (auto or caller-supplied)
         # ------------------------------------------------------------------
         if capabilities is None:
+            # A host profile may only *subtract*: without one this is exactly the
+            # expression existing callers already get.
+            from lauren_mcp._hosts import capabilities_for  # noqa: PLC0415
+
+            want_res, want_prom, want_sub = capabilities_for(host_profile)
             resolved_caps = ServerCapabilities(
                 tools={"listChanged": True} if tools else None,
-                resources={"listChanged": True, "subscribe": True} if resources else None,
-                prompts={"listChanged": True} if prompts else None,
+                resources=(
+                    {"listChanged": True, **({"subscribe": True} if want_sub else {})}
+                    if resources and want_res
+                    else None
+                ),
+                prompts={"listChanged": True} if prompts and want_prom else None,
                 logging={},
             )
         else:
