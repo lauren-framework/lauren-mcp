@@ -1,0 +1,18 @@
+{
+  "name": "com.acme/weather",
+  "description": "Weather forecasts for Acme customers. Exposes 2 tools: Get Alerts, Get Forecast.",
+  "version": "1.2.3",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://weather.acme.com/mcp"
+    }
+  ],
+  "env": [
+    {
+      "name": "ACME_API_KEY",
+      "isRequired": true,
+      "isSecret": true
+    }
+  ]
+}
