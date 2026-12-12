@@ -223,7 +223,7 @@ class TestElicitationListStr:
 
 class TestElicitUrl:
     async def test_raises_without_client_rpc(self):
-        caps = ClientCapabilities(elicitation={"urlElicitation": True})
+        caps = ClientCapabilities(elicitation={"url": {}})
         ctx = McpToolContext(
             tool_name="t",
             _client_rpc=None,
@@ -266,9 +266,9 @@ class TestElicitUrl:
         ctx = McpToolContext(
             tool_name="t",
             _client_rpc=rpc,
-            _client_capabilities=ClientCapabilities(elicitation={}),  # no urlElicitation
+            _client_capabilities=ClientCapabilities(elicitation={}),  # no url mode
         )
-        with pytest.raises(McpUrlElicitationNotAvailable, match="urlElicitation"):
+        with pytest.raises(McpUrlElicitationNotAvailable, match="URL-mode"):
             await ctx.elicit_url("Login", "https://example.com/auth")
 
     async def test_sends_correct_wire_format(self):
@@ -286,7 +286,7 @@ class TestElicitUrl:
         ctx = McpToolContext(
             tool_name="t",
             _client_rpc=rpc,
-            _client_capabilities=ClientCapabilities(elicitation={"urlElicitation": True}),
+            _client_capabilities=ClientCapabilities(elicitation={"url": {}}),
         )
         result = await ctx.elicit_url(
             "Login with GitHub",
@@ -319,7 +319,7 @@ class TestElicitUrl:
         ctx = McpToolContext(
             tool_name="t",
             _client_rpc=rpc,
-            _client_capabilities=ClientCapabilities(elicitation={"urlElicitation": True}),
+            _client_capabilities=ClientCapabilities(elicitation={"url": {}}),
         )
         await ctx.elicit_url("Login", "https://example.com/auth")
         _, params = sent[0]

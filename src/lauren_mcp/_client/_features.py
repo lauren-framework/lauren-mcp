@@ -126,6 +126,8 @@ class _ClientFeaturesMixin:
             [resource_updated_handler] if resource_updated_handler else []
         )
         self._roots_changed_handlers: list[Callable[[], Awaitable[None] | None]] = []
+        self._elicitation_complete_handlers: list[NotificationHandler] = []
+        self._task_status_handlers: list[NotificationHandler] = []
         self._sampling_handler = sampling_handler
         self._elicitation_handler = elicitation_handler
         self._sampling_tools: bool = sampling_tools
@@ -321,6 +323,28 @@ class _ClientFeaturesMixin:
         self._roots_changed_handlers.append(handler)
         return lambda: self._discard(self._roots_changed_handlers, handler)
 
+    def on_task_status(self, handler: NotificationHandler) -> Unsubscribe:
+        """Register a handler for ``notifications/tasks/status``.
+
+        The argument is the spec's ``Task`` object (``taskId``, ``status``,
+        ``createdAt``, ``lastUpdatedAt``, optional ``statusMessage``). Servers are not
+        required to send these, so treat it as an optimisation over polling
+        ``tasks/get``.
+        """
+        self._task_status_handlers.append(handler)
+        return lambda: self._discard(self._task_status_handlers, handler)
+
+    def on_elicitation_complete(self, handler: NotificationHandler) -> Unsubscribe:
+        """Register a handler for ``notifications/elicitation/complete``.
+
+        The argument is the ``elicitationId`` established by the original
+        ``elicitation/create``. Fires when a URL-mode, out-of-band interaction has
+        actually finished — an ``action: "accept"`` response means consent, not
+        completion.
+        """
+        self._elicitation_complete_handlers.append(handler)
+        return lambda: self._discard(self._elicitation_complete_handlers, handler)
+
     def on_resource_updated(self, handler: ResourceUpdatedHandler) -> Unsubscribe:
         """Register a handler for ``notifications/resources/updated``.
 
@@ -384,6 +408,15 @@ class _ClientFeaturesMixin:
             self._invoke_all(self._resource_updated_handlers, uri)
         elif msg.method == "notifications/roots/list_changed":
             self._invoke_all_no_args(self._roots_changed_handlers)
+        elif msg.method == "notifications/tasks/status":
+            self._invoke_all(self._task_status_handlers, params)
+        elif msg.method == "notifications/elicitation/complete":
+            # "Clients MUST ignore notifications referencing unknown or
+            # already-completed IDs" — the server-side id space is opaque to us, so
+            # route it and let a registered handler decide.
+            eid = params.get("elicitationId")
+            if isinstance(eid, str):
+                self._invoke_all(self._elicitation_complete_handlers, eid)
 
     @staticmethod
     def _invoke_all(handlers: list[Any], arg: Any) -> None:

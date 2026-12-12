@@ -1,6 +1,22 @@
 # AGENTS.md — Agent guidance for lauren-mcp
 
-## Git workflow for agents (read first)
+## Response style for agents (read first)
+
+Keep replies short. The user does not want a narrative of what was tried.
+
+- **Report the outcome, not the process.** What changed, what it fixes, what is
+  still open. One short paragraph, or a compact table.
+- **Do not restate the plan, the diff, or the tool output.** The user can see the
+  tools ran. Summarise the conclusion only.
+- **No play-by-play while working.** Do not narrate between tool calls; batch the work
+  and speak once at the end of it.
+- **Acknowledge a mistake in one sentence** and move on. Do not re-explain it at
+  length.
+- **Ask at most one question**, and only when blocked.
+
+If a change is routine, one or two sentences is the whole reply.
+
+## Git workflow for agents
 
 Every change, however small, goes through a feature branch, a worktree and a pull
 request. Never edit or commit on `main`, and never edit in the shared checkout.

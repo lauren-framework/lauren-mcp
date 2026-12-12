@@ -119,6 +119,9 @@ class McpErrorCode(IntEnum):
     REQUEST_CANCELLED = -32800
     CONTENT_TOO_LARGE = -32801
     RESOURCE_NOT_FOUND = -32002
+    #: URL-mode elicitation is required before this request can be retried
+    #: (spec: ``URLElicitationRequiredError``).
+    URL_ELICITATION_REQUIRED = -32042
 
 
 # ---------------------------------------------------------------------------

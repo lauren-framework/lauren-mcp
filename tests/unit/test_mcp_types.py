@@ -221,9 +221,20 @@ class TestMcpErrorCode:
     def test_content_too_large_value(self):
         assert McpErrorCode.CONTENT_TOO_LARGE == -32801
 
-    def test_all_eight_codes_defined(self):
-        codes = list(McpErrorCode)
-        assert len(codes) == 8
+    def test_every_spec_code_defined(self):
+        """The standard JSON-RPC/MCP codes plus the URL-elicitation-required code."""
+        codes = set(McpErrorCode)
+        assert McpErrorCode.URL_ELICITATION_REQUIRED == -32042
+        assert {
+            McpErrorCode.PARSE_ERROR,
+            McpErrorCode.INVALID_REQUEST,
+            McpErrorCode.METHOD_NOT_FOUND,
+            McpErrorCode.INVALID_PARAMS,
+            McpErrorCode.INTERNAL_ERROR,
+            McpErrorCode.REQUEST_CANCELLED,
+            McpErrorCode.CONTENT_TOO_LARGE,
+            McpErrorCode.RESOURCE_NOT_FOUND,
+        } <= codes
 
 
 # ---------------------------------------------------------------------------
