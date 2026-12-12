@@ -120,6 +120,7 @@ from .server import (
     mcp_tool,
 )
 from .server._handlers import McpCallHandler
+from .server._presentation import PresentationHint, PresentationPolicy
 
 __all__ = [
     "CachePolicy",
@@ -140,6 +141,8 @@ __all__ = [
     "McpServer",
     "McpClientProtocol",
     "McpCallError",
+    "PresentationHint",
+    "PresentationPolicy",
     "TASKS_EXTENSION",
     "TaskHandle",
     "TaskManager",

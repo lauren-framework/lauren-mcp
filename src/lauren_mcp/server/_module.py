@@ -137,6 +137,7 @@ class McpServerModule:
         listen: ListenConfig | None = None,
         toolset_digest_path: str | None = None,
         host_profile: str | None = None,
+        presentation_policy: Any | None = None,
     ) -> type:
         """Build a Lauren ``@module`` that wires *server_cls* into the MCP stack.
 
@@ -516,6 +517,12 @@ class McpServerModule:
                     f"{sorted(SUPPORTED)}; got unsupported {sorted(_unknown)!r}"
                 )
         _declared_cache = server_meta.cache
+        if presentation_policy is None:
+            presentation_policy = getattr(server_cls, "presentation_policy", None)
+        _presentation = presentation_policy
+        # Host-deferral profiles arrive with the host-profile work (#110); until then
+        # the mode comes from the request hint, the policy, or the env override.
+        _host_defers: bool | None = None
         _listen_config = listen if listen is not None else ListenConfig()
         if not isinstance(_listen_config, ListenConfig):
             raise TypeError(f"listen must be a ListenConfig, got {type(listen).__name__}")
@@ -712,7 +719,10 @@ class McpServerModule:
                 # --- tools (catalog-backed; registered even when empty so
                 #     dynamically added tools work) ---
                 _tl_inner = make_tools_list_handler(
-                    catalog.list_tools, ensure_digest_current=catalog.ensure_digest_current
+                    catalog.list_tools,
+                    ensure_digest_current=catalog.ensure_digest_current,
+                    presentation_policy=_presentation,
+                    host_defers=_host_defers,
                 )
                 _tc_inner = make_tools_call_handler(
                     srv,
@@ -723,6 +733,7 @@ class McpServerModule:
                     owning_module=_McpModule,
                     server_metadata=_server_metadata,
                     mrtr_codec=mrtr_codec,
+                    presentation_policy=_presentation,
                     task_manager=task_manager,
                 )
 
