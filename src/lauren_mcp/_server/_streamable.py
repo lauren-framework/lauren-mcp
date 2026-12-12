@@ -687,6 +687,7 @@ def mcp_streamable_http_controller(
                 sampling=raw_caps.get("sampling"),
                 elicitation=raw_caps.get("elicitation"),
                 experimental=raw_caps.get("experimental"),
+                extensions=raw_caps.get("extensions"),
             )
             with use_carrier(carrier_from_headers(request.headers)):
                 response = await self._dispatcher.dispatch(msg)

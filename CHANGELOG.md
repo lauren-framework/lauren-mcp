@@ -31,6 +31,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and caches the key set for `max_age` seconds. Audience, expiry and scope are still
   checked by `check_claims`, so the verifier cannot skip them.
 
+- Generic extension negotiation and the `io.modelcontextprotocol/tasks` extension
+  (PRD #12): both capability objects gain `extensions`, and `@mcp_tool(task=True)`
+  returns `{"task": {"taskId", "state"}}` immediately when the peer declared the
+  extension, running the tool off the request path. `tasks/get` polls,
+  `tasks/list` enumerates (the post-session re-discovery path), `tasks/cancel` is
+  idempotent and `tasks/result` returns the content. A client that did not
+  negotiate falls back to today's blocking call with no envelope change; calling a
+  `tasks/*` method without the extension is `-32601` with `data.notSupported`, so it
+  is distinguishable from a typo. Failures are recorded as `state: "failed"` rather
+  than left hanging. `TaskManager(store=...)` accepts any `TaskStore`; the default
+  in-memory store survives a drop and a client restart within the process, not a
+  process restart. No new runtime dependency.
+
 - OpenTelemetry semantic-convention alignment (PRD #18, refs #78). Spans now carry
   the canonical `mcp.*` attributes (`mcp.method.name`, `mcp.tool.name`,
   `mcp.protocol.version`, `mcp.resource.uri`, `mcp.prompt.name`) plus the
