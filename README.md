@@ -55,6 +55,8 @@
 
 **Source Code**: <a href="https://github.com/lauren-framework/lauren-mcp" target="_blank">https://github.com/lauren-framework/lauren-mcp</a>
 
+mcp-name: io.github.lauren-framework/lauren-mcp
+
 ---
 
 ## For AI Agents & Coding Assistants
@@ -192,6 +194,34 @@ the process from a different working directory:
 lmcp install my_server.py --client claude
 lmcp install my_server.py --client cursor --name my-server
 ```
+
+Generate a manifest for the official MCP Registry (schema revision
+`2025-12-11`) straight from the decorated class, then validate it offline before
+publishing with `mcp-publisher`:
+
+```bash
+lmcp registry-init my_server.py:WeatherServer --url https://weather.acme.com \
+  --env ACME_LOG_LEVEL --env-secret ACME_API_KEY --out server.json
+lmcp registry-init my_server.py:WeatherServer --stdio --package-identifier my-server
+lmcp registry-validate server.json --check-pypi --strict
+```
+
+`registry-init` derives the description from the class docstring and tool titles,
+the version from installed package metadata, and the name from `[project.urls]`
+(`io.github.<owner>/<repo>`); the name must be reverse-DNS with exactly one `/`.
+It emits `remotes[]` for Streamable HTTP and `packages[]` for `--stdio` (never
+both unless `--both`), and `--env` / `--env-secret` declare environment config,
+with `isSecret: true` for secrets so a value can never be inlined. Both commands
+take `--dry-run`, which prints the manifest and the `mcp-publisher` command and
+writes nothing.
+
+`registry-validate` exits `0` (clean) or `1` (errors). Version drift and
+secret-looking env names are warnings, escalated by `--strict`; `--check-pypi`
+requires the `mcp-name: <name>` line in `README.md` (npm uses `mcpName` in
+`package.json`). Ownership of the namespace is proven through `mcp-publisher`
+with one of `dns`, `http`, `github`, `github-oidc`, `github-at` or `anonymous`;
+registry versions are immutable and `isLatest` is server-side, so a bad publish
+cannot be edited in place — validate in CI before every release.
 
 ## Per-tool decorators
 

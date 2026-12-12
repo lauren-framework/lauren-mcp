@@ -19,6 +19,7 @@ from lauren import (
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
+from lauren_mcp._server._otel import carrier_from_headers, use_carrier
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
 from lauren_mcp._server._subscriptions import ResourceSubscriptionManager
@@ -314,9 +315,10 @@ def mcp_ws_controller(
                 if msg.method == "initialize":
                     self._capture_client_capabilities(msg)
 
-                response: JsonRpcResponse | JsonRpcErrorResponse = await self._dispatcher.dispatch(
-                    msg
-                )
+                with use_carrier(carrier_from_headers(getattr(ws, "headers", None))):
+                    response: (
+                        JsonRpcResponse | JsonRpcErrorResponse
+                    ) = await self._dispatcher.dispatch(msg)
                 if self._dispatcher.was_peer_cancelled(
                     msg.id, getattr(self, "_registry_key", None)
                 ):
