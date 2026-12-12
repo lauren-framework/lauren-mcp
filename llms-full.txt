@@ -465,6 +465,16 @@ app = LaurenFactory.create(AppModule)
 
 ---
 
+### McpSamplingLoopError
+
+```python
+class McpSamplingLoopError(RuntimeError): ...
+```
+
+Raised by `ctx.sample(..., max_tool_iterations=N)` when the model keeps asking for
+tools past the limit. Catch it to answer with a graceful message instead of a tool
+error.
+
 ### McpToolContext
 
 ```python
