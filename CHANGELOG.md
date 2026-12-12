@@ -11,6 +11,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.0.2] — 2026-12-12
+
+Closes out the `2026-11` landscape programme: all 196 acceptance criteria across its
+twenty PRDs now verify, and every linked issue (#61–#80) is closed.
+
+### Fixed
+
+- **`mcp-session-id` was not redacted in `--transcript`.** The inspector PRD requires
+  it; the sensitive-key set omitted it, so a session id was printed. Now redacted,
+  alongside `authorization`, `cookie` and token/secret claims, covered by
+  `tests/unit/test_inspect_transcript_redaction.py` in both directions.
+- **`guides/json-schema.md` was unreachable on the website.** The page existed and was
+  in the search index but had no nav entry, so it could only be reached by guessing the
+  URL. Added to `mkdocs.yml`; a docs test now fails when a page is not navigable.
+
+### Added
+
+- `lauren_mcp._mcp_version.MODERN_LATEST` — the name the discovery work uses for the
+  newest modern revision, as an alias of `MODERN`.
+
+### Documentation
+
+- `prds/2026-11-landscape/_research/inspector-surface.md` settles `U-01` against
+  `@modelcontextprotocol/inspector@2.16.0`: fourteen rows pairing Inspector's actual
+  CLI surface with the `lmcp inspect` equivalent and its source line. Three
+  capabilities are recorded as absent rather than glossed — the `--load-*` load-testing
+  flags (a PRD §3 non-goal), `--task-id`, and the OAuth flow flags.
+- The PRD index records the programme as complete.
+
 ## [2.0.1] — 2026-12-12
 
 ### Fixed
