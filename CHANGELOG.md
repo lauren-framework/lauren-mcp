@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Feature lifecycle registry (PRD #8): `lauren_mcp.lifecycle` records every MCP
+  feature lauren-mcp implements, whether it is active or deprecated by
+  `2026-07-28`, and what replaces it. Six legacy mechanisms are deprecated and
+  none is scheduled for removal — the spec's 12-month window puts the earliest at
+  `2027-07-28`. Using `ctx.log` / `ctx.elicit` / `ctx.sample` (the legacy paths)
+  warns once per process, as a `UserWarning` subclass so it is visible; silence it
+  with `LAUREN_MCP_LIFECYCLE_WARNINGS=0`. `lmcp inspect --features` prints the
+  table, and `docs/reference/deprecation-lifecycle.md` is generated from the
+  registry by `scripts/generate_deprecation_table.py --check`, which `nox -s docs`
+  runs and a test re-renders, so the page cannot drift.
+
+- The bundled clients stamp the modern per-request `_meta` envelope
+  (`io.modelcontextprotocol/protocolVersion`, `clientInfo` and, when configured,
+  `clientCapabilities`) on every request once a connection has negotiated `2026-07-28`.
+  Legacy connections are unchanged byte for byte. This is what makes the server's
+  modern results (`resultType`, `ttlMs`, `subscriptions/listen`) reachable from
+  `McpServer.stdio/ws/http/streamable`, and it completes the MRTR round trip through
+  the bundled clients: `call_tool_with_mrtr` now works end to end against a modern
+  server. A caller-supplied `_meta` is preserved, but the negotiated revision cannot
+  be overridden.
+
 - Toolset digest (PRD #6): every `tools/list` result carries
   `_meta["lauren-mcp/toolsetDigest"]`, a canonical `sha256:` over the name, title,
   description, input/output schemas, annotations and tags. `list_changed` notifications

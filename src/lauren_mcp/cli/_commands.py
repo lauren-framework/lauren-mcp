@@ -29,6 +29,10 @@ def run(
     env_file: Annotated[str | None, typer.Option(help=".env file path")] = None,
     reload: Annotated[bool, typer.Option(help="Hot-reload (not yet implemented)")] = False,
     stdio: Annotated[bool, typer.Option(help="Serve MCP over stdin/stdout")] = False,
+    host_profile: Annotated[
+        str | None,
+        typer.Option("--host-profile", help="Host profile id; subtracts unsupported caps"),
+    ] = None,
 ) -> None:
     """Start an MCP server from a Python source file."""
     _load_env(env_file)
@@ -36,9 +40,11 @@ def run(
         typer.echo("Warning: --reload is not yet implemented; running without reload.")
     server_cls = resolve_server_class(file_spec)
     if stdio:
-        _start_stdio_server(server_cls, transport=transport)
+        _start_stdio_server(server_cls, transport=transport, host_profile=host_profile)
     else:
-        _start_server(server_cls, transport=transport, host=host, port=port)
+        _start_server(
+            server_cls, transport=transport, host=host, port=port, host_profile=host_profile
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -71,11 +77,29 @@ def dev(
 def inspect_cmd(
     file_spec_or_url: Annotated[
         str,
-        typer.Argument(help="file.py, file.py:ClassName, or ws://host:port/path/ws"),
-    ],
+        typer.Argument(
+            help="file.py, file.py:ClassName, or ws://host:port/path/ws (omit with --features)"
+        ),
+    ] = "",
     transport: Annotated[str, typer.Option()] = "ws",
+    features: Annotated[
+        bool,
+        typer.Option("--features", help="Print the feature lifecycle table and exit"),
+    ] = False,
 ) -> None:
     """Connect to an MCP server and list its tools, resources, and prompts."""
+    if features:
+        from lauren_mcp.lifecycle import FEATURES  # noqa: PLC0415
+
+        typer.echo("Feature lifecycle (deprecated features keep working):")
+        for record in sorted(FEATURES.values(), key=lambda r: r.key):
+            state = record.status.value
+            if record.is_deprecated:
+                state = f"deprecated since {record.deprecated_in}"
+            typer.echo(f"  {record.key}: {state} — {record.title}")
+        return
+    if not file_spec_or_url:
+        raise typer.BadParameter("a server file or URL is required unless --features is given")
     asyncio.run(_inspect_async(file_spec_or_url, transport))
 
 
@@ -222,6 +246,7 @@ def _start_server(
     host: str,
     port: int,
     log_level: str = "info",
+    host_profile: str | None = None,
 ) -> None:
     try:
         import uvicorn  # noqa: PLC0415
@@ -233,7 +258,11 @@ def _start_server(
 
     from lauren_mcp.server._module import McpServerModule  # noqa: PLC0415
 
-    @module(imports=[McpServerModule.for_root(server_cls, transport=transport)])
+    @module(
+        imports=[
+            McpServerModule.for_root(server_cls, transport=transport, host_profile=host_profile)
+        ]
+    )
     class _AppModule:
         pass
 
@@ -241,7 +270,12 @@ def _start_server(
     uvicorn.run(app, host=host, port=port, log_level=log_level)
 
 
-def _start_stdio_server(server_cls: type, *, transport: str) -> None:  # type: ignore[type-arg]
+def _start_stdio_server(
+    server_cls: type,  # type: ignore[type-arg]
+    *,
+    transport: str,
+    host_profile: str | None = None,
+) -> None:
     """Build a Lauren app and serve it over MCP's stdio protocol."""
 
     from lauren import LaurenFactory, module  # noqa: PLC0415
@@ -249,7 +283,11 @@ def _start_stdio_server(server_cls: type, *, transport: str) -> None:  # type: i
     from lauren_mcp._server._stdio import run_stdio_server  # noqa: PLC0415
     from lauren_mcp.server._module import McpServerModule  # noqa: PLC0415
 
-    @module(imports=[McpServerModule.for_root(server_cls, transport=transport)])
+    @module(
+        imports=[
+            McpServerModule.for_root(server_cls, transport=transport, host_profile=host_profile)
+        ]
+    )
     class _AppModule:
         pass
 
@@ -376,3 +414,115 @@ def conformance(
             list_only=list_only,
         )
     )
+
+
+# ---------------------------------------------------------------------------
+# lmcp hosts
+# ---------------------------------------------------------------------------
+
+
+def hosts_cmd(
+    as_json: Annotated[bool, typer.Option("--json", help="Dump the registry as JSON")] = False,
+    include_unverified: Annotated[
+        bool, typer.Option("--include-unverified", help="Also list hosts with no profile")
+    ] = False,
+) -> None:
+    """List the per-host MCP compatibility profiles."""
+    from dataclasses import asdict  # noqa: PLC0415
+
+    from lauren_mcp._hosts import HOST_PROFILES, matrix  # noqa: PLC0415
+
+    if as_json:
+        typer.echo(json.dumps([asdict(p) for p in matrix()], default=list, indent=2))
+        return
+    for p in matrix():
+        caps = "R" if p.resources else "-"
+        caps += "P" if p.prompts else "-"
+        transports = ",".join(sorted(p.transports))
+        path = p.config_paths[0] if p.config_paths else "(sheet)"
+        typer.echo(
+            f"{p.id:<15} {p.display_name:<22} {path:<48} "
+            f"{p.top_level_key or '-':<17} {transports:<28} {caps} "
+            f"{','.join(p.evidence)}"
+        )
+    if include_unverified:
+        typo = "jetbrains"
+        typer.echo(f"{typo} — no profile: evidence marked [U]", err=False)
+    else:
+        typer.echo("\njetbrains — no profile: evidence marked [U] (E-199b)", err=False)
+    if not HOST_PROFILES:
+        raise typer.Exit(code=1)
+
+
+def init_cmd(
+    file_spec: Annotated[str, typer.Argument(help="file.py or file.py:ClassName")],
+    host: Annotated[str | None, typer.Option("--host", help="Host profile id")] = None,
+    all_hosts: Annotated[
+        bool, typer.Option("--all-hosts", help="Write every host's artefact")
+    ] = False,
+    transport: Annotated[str, typer.Option(help="stdio | http")] = "stdio",
+    name: Annotated[str | None, typer.Option(help="Server name in the config")] = None,
+    print_only: Annotated[bool, typer.Option("--print", help="Print, do not write")] = False,
+    out: Annotated[
+        str | None, typer.Option("--out", help="Directory for --all-hosts trees")
+    ] = None,
+    force: Annotated[bool, typer.Option("--force", help="Overwrite an unparsable file")] = False,
+) -> None:
+    """Emit this server's configuration for one host (or all of them)."""
+    from lauren_mcp._host_emit import render  # noqa: PLC0415
+    from lauren_mcp._hosts import HOST_PROFILES, get, matrix  # noqa: PLC0415
+
+    spec = _absolute_file_spec(file_spec)
+    server_name = name or "filesystem"
+
+    if all_hosts:
+        target = Path(out or ".")
+        target.mkdir(parents=True, exist_ok=True)
+        written = 0
+        for profile in matrix():
+            emitted = render(profile, spec, transport=transport, server_name=server_name)
+            if emitted.path is None:
+                (target / f"{profile.id}.md").write_text(emitted.text)
+                continue
+            relative = emitted.path.lstrip("/").replace("{project}/", "").replace("{home}/", "")
+            dest = target / profile.id / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(emitted.text)
+            written += 1
+        sheets = len(HOST_PROFILES) - written
+        typer.echo(f"Wrote {written} host artefacts and {sheets} sheet(s) to {target}")
+        return
+
+    if not host:
+        typer.echo("Either --host PROFILE or --all-hosts is required", err=True)
+        raise typer.Exit(code=2)
+    profile = get(host)
+    emitted = render(profile, spec, transport=transport, server_name=server_name)
+
+    if print_only or emitted.path is None:
+        typer.echo(emitted.text)
+    else:
+        dest = Path(emitted.path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.exists() and not force:
+            existing = _load_json_object(dest)
+            if existing is None:
+                typer.echo(
+                    f"{dest} exists and does not parse; pass --force to overwrite it", err=True
+                )
+                raise typer.Exit(code=1)
+            existing.update(json.loads(emitted.text))
+            dest.write_text(json.dumps(existing, indent=2))
+        else:
+            dest.write_text(emitted.text)
+        typer.echo(f"Wrote {dest}")
+    for note in emitted.notes:
+        typer.echo(f"note: {note}")
+
+
+def _load_json_object(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text())
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
