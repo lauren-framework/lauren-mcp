@@ -5,9 +5,9 @@
    "reason": "needs a client driver for the suite's client mode"
   }
  },
- "date": "2026-12-11",
+ "date": "2026-12-12",
  "era": {
-  "legacy": 18,
+  "legacy": 21,
   "modern": 31
  },
  "gate": {
@@ -33,6 +33,9 @@
   "legacy/stateless-http-call-without-session": "pass",
   "legacy/stateless-http-get-405": "pass",
   "legacy/stateless-http-initialize-mints-no-session": "pass",
+  "legacy/tasks-no-params-task-blocks": "pass",
+  "legacy/tasks-request-returns-handle": "pass",
+  "legacy/tasks-requests-omits-tools-blocks": "pass",
   "legacy/tools-call-echo": "pass",
   "legacy/tools-call-no-input-required": "pass",
   "legacy/tools-list-no-envelope": "pass",
@@ -74,8 +77,8 @@
   "local": {
    "debt": 0,
    "fail": 0,
-   "pass": 49,
-   "total": 49
+   "pass": 52,
+   "total": 52
   },
   "official": {
    "pass": 24,

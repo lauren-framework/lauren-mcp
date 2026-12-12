@@ -217,9 +217,24 @@ class McpDispatcher:
         Called unconditionally: an empty or absent declaration must clear the
         previous request's, or one client declaring an extension would make its
         methods routable for the next client that declared nothing.
+
+        A ``2025-11-25`` peer negotiates tasks through ``capabilities.tasks`` rather
+        than the ``2026-07-28`` extension map, so that declaration is folded into the
+        same view or its ``tasks/*`` requests would answer ``-32601``.  Legacy peers
+        state their capabilities once at ``initialize``, so when the per-request
+        envelope carries none the binding's copy is used.
         """
+        from lauren_mcp._extensions import TASKS_EXTENSION  # noqa: PLC0415
+
         caps = getattr(meta, "client_capabilities", None)
-        self.extensions.observe_client(getattr(caps, "extensions", None))
+        if caps is None:
+            binding = CURRENT_BINDING.get()
+            caps = binding.client_capabilities if binding is not None else None
+        extensions = dict(getattr(caps, "extensions", None) or {})
+        tasks = getattr(caps, "tasks", None)
+        if isinstance(tasks, dict) and TASKS_EXTENSION not in extensions:
+            extensions[TASKS_EXTENSION] = {}
+        self.extensions.observe_client(extensions or None)
 
     def _missing_capability(
         self, request: JsonRpcRequest, exc: BaseException

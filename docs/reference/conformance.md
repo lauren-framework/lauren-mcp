@@ -17,9 +17,12 @@ Node process cannot reach an in-process app.
 
 Recorded in `tests/conformance/baseline.json`.
 
-**Repo-local scenarios: 46 total, 46 pass, 0 debt, 0 fail** (18 legacy, 28 modern; run with
+**Repo-local scenarios: 52 total, 52 pass, 0 debt, 0 fail** (21 legacy, 31 modern; run with
 `lmcp conformance --era all`, the default is legacy only). Ten of them are new with the
-sessionless Streamable HTTP work (see below).
+sessionless Streamable HTTP work (see below); three pin the tasks negotiation
+(`legacy/tasks-request-returns-handle`, `legacy/tasks-no-params-task-blocks`,
+`legacy/tasks-requests-omits-tools-blocks`), which declare client `capabilities` in the
+`initialize` handshake.
 
 **Official suite 0.1.16, server mode, active suite: 26 of 32 checks pass (81 %); by scenario
 name that is 24 of 30** (a scenario such as `dns-rebinding-protection` runs more than one check;

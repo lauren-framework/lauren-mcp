@@ -68,6 +68,25 @@ def current_request_meta() -> RequestMeta:
     return _current_meta.get()
 
 
+def parse_client_capabilities(raw: Any) -> ClientCapabilities | None:
+    """Build :class:`ClientCapabilities` from a wire ``capabilities`` map.
+
+    Shared by the modern per-request envelope and every legacy ``initialize`` path,
+    so both spellings of task support (``tasks`` and ``extensions``) are read
+    identically no matter which transport carried them.  ``None`` for a non-map.
+    """
+    if not isinstance(raw, Mapping):
+        return None
+    return ClientCapabilities(
+        roots=raw.get("roots"),
+        sampling=raw.get("sampling"),
+        elicitation=raw.get("elicitation"),
+        experimental=raw.get("experimental"),
+        tasks=raw.get("tasks"),
+        extensions=raw.get("extensions"),
+    )
+
+
 def declares_modern_envelope(params: Mapping[str, Any] | None) -> bool:
     """True when ``params["_meta"]`` carries any ``io.modelcontextprotocol/*`` key.
 
@@ -112,15 +131,9 @@ def parse_request_meta(params: Mapping[str, Any] | None) -> RequestMeta:
     client_caps: ClientCapabilities | None = None
     if META_CLIENT_CAPABILITIES in raw:
         caps = raw[META_CLIENT_CAPABILITIES]
-        if not isinstance(caps, Mapping):
+        client_caps = parse_client_capabilities(caps)
+        if client_caps is None:
             raise RequestMetaError("clientCapabilities must be an object")
-        client_caps = ClientCapabilities(
-            roots=caps.get("roots"),
-            sampling=caps.get("sampling"),
-            elicitation=caps.get("elicitation"),
-            experimental=caps.get("experimental"),
-            extensions=caps.get("extensions"),
-        )
 
     log_level = raw.get(META_LOG_LEVEL)
     if log_level is not None and not isinstance(log_level, str):
