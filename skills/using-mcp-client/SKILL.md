@@ -196,11 +196,11 @@ slow) server instead of raising:
 
 ```python
 info = await client.discover(timeout=1.0)
-# {"protocolVersions": ["2026-07-28"], "capabilities": {...}, "serverInfo": {...}}
+# {"supportedVersions": ["2026-07-28"], "capabilities": {...}, "serverInfo": {...}}
 # or None
 ```
 
-A modern era is settled only by a discovery answer whose `protocolVersions`
+A modern era is settled only by a discovery answer whose `supportedVersions`
 contains a modern revision — the mere presence of the `server/discover` method
 does not mean the server serves `2026-07-28`.
 

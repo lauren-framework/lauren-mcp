@@ -255,7 +255,7 @@ class _ClientFeaturesMixin:
         # revision.  We register ``server/discover`` even when ``protocol_eras``
         # narrows the served revisions to legacy, so the method's presence alone
         # says nothing about the era; the version list does.
-        versions = found.get("protocolVersions") if found is not None else None
+        versions = found.get("supportedVersions") if found is not None else None
         modern = isinstance(versions, list) and any(
             isinstance(v, str) and v in MODERN_REVISIONS for v in versions
         )

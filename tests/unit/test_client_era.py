@@ -48,7 +48,7 @@ async def test_auto_falls_back_to_legacy_when_discovery_is_refused() -> None:
 async def test_auto_settles_modern_on_a_discovery_answer() -> None:
     client = _Features(
         {
-            "protocolVersions": [MODERN],
+            "supportedVersions": [MODERN],
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "s", "version": "1"},
         },
@@ -100,7 +100,7 @@ def test_protocol_exposes_era_surface() -> None:
 async def test_auto_does_not_settle_modern_on_a_legacy_only_discovery() -> None:
     """``server/discover`` can be registered by a server that serves only legacy revisions."""
     client = _Features(
-        {"protocolVersions": ["2025-11-25"], "capabilities": {}, "serverInfo": {"name": "s"}},
+        {"supportedVersions": ["2025-11-25"], "capabilities": {}, "serverInfo": {"name": "s"}},
         era="auto",
     )
     assert await _settle(client) == "legacy"

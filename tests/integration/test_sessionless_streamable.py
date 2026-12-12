@@ -175,7 +175,7 @@ class TestFourXx:
     def test_discover_ignores_the_header_check(self) -> None:
         r = _rpc(TestClient(_app()), _req(1, "server/discover", _META), **{_PROTO: "1999-01-01"})
         assert r.status_code == 200
-        assert r.json()["result"]["protocolVersions"][0] == MODERN
+        assert r.json()["result"]["supportedVersions"][0] == MODERN
 
     def test_narrowed_to_legacy_rejects_the_modern_header(self) -> None:
         client = TestClient(_app(protocol_eras=frozenset(LEGACY_REVISIONS)))
