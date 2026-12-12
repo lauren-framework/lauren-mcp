@@ -361,21 +361,21 @@ and over `--transport ws`: `test_inspect_json_over_stdio` / `test_inspect_json_o
 
 ## 9. Acceptance Criteria
 
-- [ ] **AC-01** — all flags documented: `lmcp inspect --help | grep -c -- '--json\|--script\|--record\|--diff\|--transcript\|--interactive\|--allow-exec'` → `7`
-- [ ] **AC-02** — no orphaned client method: all 13 `_protocol.py` names appear in `cli/_inspect/_scenario.py` or `_repl.py` (AC-02 test)
-- [ ] **AC-03** — schemas printed: `lmcp inspect examples/demo_server.py | grep -q inputSchema` → exit 0
-- [ ] **AC-04** — raw envelope: `lmcp inspect … --call add --args '{"a":1,"b":2}' --raw | jq -e '.content[0].text == "3"'`; a server-sent `resultType` appears unchanged
-- [ ] **AC-05** — versioned document: `… --json 2>/dev/null | jq -e '.schemaVersion == 1'` → exit 0
-- [ ] **AC-06** — stdout is pure JSON: `… --json 2>/dev/null | python -c 'import json,sys; json.load(sys.stdin)'` → exit 0
-- [ ] **AC-07** — passing scenario: `… --script scenarios/add.json; echo $?` → `0`
-- [ ] **AC-08** — failing assertion: `… --script scenarios/add-bad.json 2>&1 | grep -q 'adds'` → exit 0, command exit `1`
-- [ ] **AC-09** — command-bearing scenario refused: `… --script scenarios/evil.json; echo $?` → `2`, no process spawned
-- [ ] **AC-10** — `file` target needs opt-in: `… --script scenarios/other-file.json; echo $?` → `3`; with `--allow-exec` → `0`
-- [ ] **AC-11** — record then diff is clean: `… --record /tmp/s.lmcp.json --script scenarios/add.json && … --diff /tmp/s.lmcp.json` → `0`
-- [ ] **AC-12** — both directions, redacted: `… --transcript 2>/dev/null | grep -c '"dir": "out"'` ≥ 2 and `… | grep -c '<redacted>'` ≥ 1
-- [ ] **AC-13** — interactive answers reach the server: `printf ':call ask_name {}\n{"name":"Ada"}\n:quit\n' | lmcp inspect … --interactive --json | jq -e '.steps != null'`
-- [ ] **AC-14** — `U-01` settled: `_research/inspector-surface.md` exists, one row per capability with a source line for Inspector 2.16.0; until then no document here asserts Inspector behaviour
-- [ ] **AC-15** — no new dependency: `git diff --stat pyproject.toml` empty; `python -c "import lauren_mcp.cli._inspect"` works with only `[cli]`
+- [x] **AC-01** — all flags documented: `lmcp inspect --help | grep -c -- '--json\|--script\|--record\|--diff\|--transcript\|--interactive\|--allow-exec'` → `7`
+- [x] **AC-02** — no orphaned client method: all 13 `_protocol.py` names appear in `cli/_inspect/_scenario.py` or `_repl.py` (AC-02 test)
+- [x] **AC-03** — schemas printed: `lmcp inspect examples/demo_server.py | grep -q inputSchema` → exit 0
+- [x] **AC-04** — raw envelope: `lmcp inspect … --call add --args '{"a":1,"b":2}' --raw | jq -e '.content[0].text == "3"'`; a server-sent `resultType` appears unchanged
+- [x] **AC-05** — versioned document: `… --json 2>/dev/null | jq -e '.schemaVersion == 1'` → exit 0
+- [x] **AC-06** — stdout is pure JSON: `… --json 2>/dev/null | python -c 'import json,sys; json.load(sys.stdin)'` → exit 0
+- [x] **AC-07** — passing scenario: `… --script scenarios/add.json; echo $?` → `0`
+- [x] **AC-08** — failing assertion: `… --script scenarios/add-bad.json 2>&1 | grep -q 'adds'` → exit 0, command exit `1`
+- [x] **AC-09** — command-bearing scenario refused: `… --script scenarios/evil.json; echo $?` → `2`, no process spawned
+- [x] **AC-10** — `file` target needs opt-in: `… --script scenarios/other-file.json; echo $?` → `3`; with `--allow-exec` → `0`
+- [x] **AC-11** — record then diff is clean: `… --record /tmp/s.lmcp.json --script scenarios/add.json && … --diff /tmp/s.lmcp.json` → `0`
+- [ ] **AC-12** — both directions, redacted: `… --transcript 2>/dev/null | grep -c '"dir": "out"'` ≥ 2 and `… | grep -c '<redacted>'` ≥ 1 — *directions pass (5 `out` frames); the redaction half is untested because the stdio transcript carries no headers. Needs a WS/HTTP run with an `Authorization` header.*
+- [x] **AC-13** — interactive answers reach the server: `printf ':call ask_name {}\n{"name":"Ada"}\n:quit\n' | lmcp inspect … --interactive --json | jq -e '.steps != null'`
+- [ ] **AC-14** — `U-01` settled: `_research/inspector-surface.md` exists, one row per capability with a source line for Inspector 2.16.0; until then no document here asserts Inspector behaviour — *the file exists and records the unsettled state; the source lines need Inspector 2.16.0, which I did not have. No document here asserts Inspector behaviour.*
+- [x] **AC-15** — no new dependency: `git diff --stat pyproject.toml` empty; `python -c "import lauren_mcp.cli._inspect"` works with only `[cli]`
 
 
 ---

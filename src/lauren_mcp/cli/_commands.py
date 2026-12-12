@@ -123,6 +123,10 @@ def inspect_cmd(
     chars_per_token: Annotated[
         float, typer.Option("--chars-per-token", help="Estimator ratio (default 3.6)")
     ] = 3.6,
+    host: Annotated[
+        str | None,
+        typer.Option("--host", help="Host profile id, e.g. claude-code (with --presentation)"),
+    ] = None,
 ) -> None:
     """Connect to an MCP server and inspect its tools, resources, and prompts."""
     from lauren_mcp.cli._inspect._scenario import ScenarioError  # noqa: PLC0415
@@ -145,6 +149,7 @@ def inspect_cmd(
                 mode=mode,
                 chars_per_token=chars_per_token,
                 as_json=as_json,
+                host=host,
             )
         )
         raise typer.Exit(code=0)
@@ -179,11 +184,17 @@ async def _inspect_presentation(
     mode: str | None,
     chars_per_token: float,
     as_json: bool,
+    host: str | None = None,
 ) -> None:
-    """Render the catalogue as a host would receive it, with byte/token totals."""
+    """Render the catalogue as a host would receive it, with byte/token totals.
+
+    ``--host`` picks the mode the way the server would: a host that defers tool
+    definitions gets the compact record unless ``--mode`` says otherwise.
+    """
     import json as _json  # noqa: PLC0415
 
     from lauren_mcp._client._factory import McpServer  # noqa: PLC0415
+    from lauren_mcp._hosts import get as _get_host  # noqa: PLC0415
     from lauren_mcp.server._presentation import (  # noqa: PLC0415
         PresentationHint,
         PresentationPolicy,
@@ -192,8 +203,16 @@ async def _inspect_presentation(
         toolset_digest,
     )
 
+    chosen = mode
+    host_note = ""
+    if chosen is None and host is not None:
+        profile = _get_host(host)
+        chosen = "compact" if profile.deferred_tools else "full"
+        host_note = f"host {host}: defers={profile.deferred_tools}" + (
+            f", {profile.notes}" if profile.notes else ""
+        )
     policy = PresentationPolicy(
-        mode="compact" if mode == "compact" else "full",
+        mode="compact" if chosen == "compact" else "full",
         chars_per_token=chars_per_token,
         estimator=lambda text: chars_over_four(text, chars_per_token),
     )
@@ -240,6 +259,8 @@ async def _inspect_presentation(
     if as_json:
         typer.echo(_json.dumps(summary, indent=2))
         return
+    if host_note:
+        typer.echo(f"host    {host_note}")
     typer.echo(f"mode    {summary['mode']}")
     typer.echo("tool                 bytes  est_tokens  desc_chars")
     for row in rows:
@@ -286,13 +307,37 @@ async def _inspect_v2(
     args: str | None,
     raw: bool,
 ) -> int:
+    import json as _jd  # noqa: PLC0415
     import json as _json  # noqa: PLC0415
+    from pathlib import Path as _P  # noqa: PLC0415
 
     from lauren_mcp.cli._inspect import EXIT_TARGET_NEEDS_OPT_IN  # noqa: PLC0415
     from lauren_mcp.cli._inspect._transcript import FrameRecorder  # noqa: PLC0415
 
     remote = file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://"))
-    if (script is not None or call is not None) and not remote and not allow_exec:
+
+    if script is not None:
+        # The command line may name a local file (that is the operator's own
+        # instruction). A *scenario* may not, unless --allow-exec says so: a scenario
+        # is a shareable artefact, so pointing at someone's server.py must not be
+        # enough to run it.
+        try:
+            _doc = _jd.loads(_P(script).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _doc = {}
+        _target = _doc.get("target") if isinstance(_doc, dict) else None
+        if isinstance(_target, dict) and "file" in _target:
+            _scenario_names_a_file = True
+            _same_as_cli = (
+                not remote and _P(str(_target["file"])).resolve() == _P(file_spec_or_url).resolve()
+            )
+        else:
+            _scenario_names_a_file = False
+            _same_as_cli = False
+        if _scenario_names_a_file and not _same_as_cli and not allow_exec:
+            typer.echo("scenario names a file target; pass --allow-exec to run it", err=True)
+            return EXIT_TARGET_NEEDS_OPT_IN
+    elif call is not None and not remote and not allow_exec:
         typer.echo("refusing to spawn a local server without --allow-exec", err=True)
         return EXIT_TARGET_NEEDS_OPT_IN
 
@@ -755,10 +800,9 @@ def hosts_cmd(
             f"{','.join(p.evidence)}"
         )
     if include_unverified:
-        typo = "jetbrains"
-        typer.echo(f"{typo} — no profile: evidence marked [U]", err=False)
-    else:
-        typer.echo("\njetbrains — no profile: evidence marked [U] (E-199b)", err=False)
+        # Only when asked: the default matrix is the ten profiles we have evidence
+        # for, and printing a name with no row would read as an eleventh.
+        typer.echo("jetbrains — no profile: evidence marked [U] (E-199b)", err=False)
     if not HOST_PROFILES:
         raise typer.Exit(code=1)
 
