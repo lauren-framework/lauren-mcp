@@ -1,8 +1,8 @@
 ---
 skill: using-mcp-client
-version: 3.0.0
-tags: [mcp, client, transport, stdio, websocket, http, sse, streamable, oauth, roots, sampling, elicitation, lauren-mcp]
-summary: Connect to a remote MCP server over stdio, WebSocket, HTTP+SSE, or Streamable HTTP and call its tools.
+version: 4.0.0
+tags: [mcp, client, transport, stdio, websocket, http, sse, streamable, oauth, roots, sampling, elicitation, cancellation, era, modern, toolset-pinning, subscriptions, mrtr, hardening, lauren-mcp]
+summary: Connect to a remote MCP server over stdio, WebSocket, HTTP+SSE, or Streamable HTTP and call its tools, including era selection, cancellation, toolset pinning, subscriptions/listen, MRTR and client hardening.
 ---
 
 # Skill: Using MCP Client
@@ -15,6 +15,8 @@ Use this skill when you need to:
 - Choose the right transport for your deployment
 - Handle progress/log/list-changed notifications from the server
 - Use OAuth 2.0 client-credentials auth on HTTP transports
+- Cancel in-flight requests, pick a protocol era, pin a toolset, drive
+  multi-round-trip tool calls, or harden a client against a hostile server
 
 ## Transport overview
 
@@ -22,11 +24,18 @@ Use this skill when you need to:
 |---|---|---|
 | `McpServer.stdio(cmd)` | JSON-RPC over stdin/stdout | none |
 | `McpServer.ws(url)` | WebSocket | `lauren-mcp[ws]` |
-| `McpServer.streamable_http(url)` | **Recommended** HTTP (MCP 2025-03-26) | `lauren-mcp[http]` |
+| `McpServer.streamable_http(url)` | **Recommended** HTTP (MCP 2025-03-26 + modern) | `lauren-mcp[http]` |
 | `McpServer.http(url)` | Legacy HTTP+SSE (MCP 2024-11-05) | `lauren-mcp[http]` |
 
 Use `streamable_http` for new deployments. Use `http` only to connect to older
 servers that do not support the 2025-03-26 Streamable HTTP transport.
+
+All four factories accept the shared feature keywords documented under
+[Era selection](#era-selection) and [Toolset pinning](#toolset-pinning):
+`protocol_version=`, `roots=`, `progress_handler=`, `log_handler=`,
+`list_changed_handler=`, `resource_updated_handler=`, `sampling_handler=`,
+`elicitation_handler=`, `sampling_tools=`, `era=`, `pin_toolset_digest=`,
+`on_toolset_change=`, `cancel_on_cancel=`, `discover_timeout=`.
 
 ## Transport 1: stdio (no extra deps)
 
@@ -41,7 +50,7 @@ async def main():
         startup_timeout=10.0,
     )
     await client.connect()
-    print(client.protocol_version)   # e.g. "2025-03-26"
+    print(client.protocol_version)   # e.g. "2025-11-25"
 
     tools = await client.list_tools()
     print([t.name for t in tools])       # list[ToolSchema]
@@ -77,11 +86,17 @@ client = McpServer.streamable_http(
     headers={"X-Api-Key": "secret"},
     max_retries=3,
     startup_timeout=10.0,
+    request_timeout=30.0,            # per-HTTP-request budget (see Hardening)
+    max_response_bytes=8 * 1024 * 1024,
 )
 await client.connect()
 tools = await client.list_tools()
 await client.close()
 ```
+
+Every transport accepts `era=` (see below). `streamable_http` is the only one
+with `listen()`, because `subscriptions/listen` rides a POST-response stream that
+only that transport has.
 
 ## Transport 3: WebSocket
 
@@ -119,7 +134,7 @@ await client.close()
 
 ```python
 client = McpServer.stdio([...])
-await client.connect()        # runs initialize handshake
+await client.connect()        # runs initialize (or server/discover when era != legacy)
 # ... make requests ...
 await client.close()          # graceful shutdown
 ```
@@ -135,14 +150,275 @@ string (e.g. `"2025-03-26"` or `"2025-11-25"`). Accessing it before
 
 ```python
 await client.connect()
-print(client.protocol_version)   # "2025-03-26"
+print(client.protocol_version)   # "2025-11-25"
 ```
 
-To request a specific version pass `protocol_version=` to the factory:
+To request a specific version pass `protocol_version=` to the factory. The value
+must be one of `SUPPORTED` (`"2024-11-05"`, `"2025-03-26"`, `"2025-06-18"`,
+`"2025-11-25"`, `"2026-07-28"`); anything else raises `ValueError`:
 
 ```python
 client = McpServer.streamable_http(url, protocol_version="2025-03-26")
 ```
+
+## Era selection
+
+`era=` chooses which dialect the client speaks. The default is `"legacy"`, so
+2025-era traffic stays byte-for-byte identical to previous releases:
+
+| `era` | First frame | Behaviour |
+|---|---|---|
+| `"legacy"` (default) | `initialize` | never probes; today's frames unchanged |
+| `"auto"` | `server/discover` | falls back to `initialize` on `-32601` or timeout |
+| `"modern"` | `server/discover` | raises `McpEraMismatch` if the server is not modern |
+
+```python
+from lauren_mcp import McpServer, McpEraMismatch
+
+client = McpServer.streamable_http(url, era="auto", discover_timeout=2.0)
+await client.connect()
+print(client.era)              # the requested era: "auto"
+print(client.negotiated_era)   # "legacy" or "modern" — None before connect()
+```
+
+`era="modern"` fails fast against a legacy server:
+
+```python
+client = McpServer.stdio([...], era="modern", discover_timeout=1.0)
+try:
+    await client.connect()
+except McpEraMismatch as exc:
+    print(exc.requested, exc.observed)   # "modern", None
+```
+
+`discover()` is also available directly; it returns `None` for a legacy (or too
+slow) server instead of raising:
+
+```python
+info = await client.discover(timeout=1.0)
+# {"protocolVersions": ["2026-07-28"], "capabilities": {...}, "serverInfo": {...}}
+# or None
+```
+
+A modern era is settled only by a discovery answer whose `protocolVersions`
+contains a modern revision — the mere presence of the `server/discover` method
+does not mean the server serves `2026-07-28`.
+
+## Modern `_meta` envelope
+
+Once a modern era is negotiated (`era="modern"`, or `era="auto"` against a
+modern server), every request automatically carries the per-request `_meta`
+envelope. Nothing in your code changes:
+
+```python
+client = McpServer.streamable_http(url, era="modern")
+await client.connect()
+result = await client.call_tool("add", {"a": 1, "b": 2})
+# on the wire the params also carry:
+# "_meta": {
+#   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+#   "io.modelcontextprotocol/clientInfo": {"name": "...", "version": "..."},
+#   "io.modelcontextprotocol/clientCapabilities": {"elicitation": {}, ...},
+# }
+```
+
+A caller-supplied `_meta` is preserved, but the protocol version, client info
+and capabilities are ours and win. A legacy connection sends exactly what it
+always did (`_with_meta()` returns its input unchanged). Modern results carry
+`resultType: "complete"` and, for list methods, `ttlMs`/`cacheScope`; list
+results are cached client-side until the TTL expires or a `list_changed`
+arrives — bypass that with `list_tools(force_refresh=True)` (same for
+`list_resources` / `list_prompts`).
+
+## Cancellation
+
+`cancel(request_id, *, reason=None)` asks the server to stop work on a request
+id (the JSON-RPC id you used, e.g. the server-side `tool_use_id`). It returns
+`True` when the notification was sent and `False` for an id this client is not
+tracking. It only asks: a client cannot fabricate the response, so the local
+await still has to be stopped separately.
+
+The bundled transports allocate request ids internally (`_next_id`) and do not
+hand them back from `call_tool()`, so `cancel()` is for callers that already know
+the id from their own bookkeeping (for example an inbound `tool_use_id`).
+
+```python
+if await client.cancel(tool_use_id, reason="user aborted"):
+    print("notifications/cancelled sent")
+else:
+    print("that id is not in flight (already answered, or never sent)")
+```
+
+In the common case you do not have the id: cancelling the **task** that awaits
+a request sends `notifications/cancelled` (reason `"caller cancelled"`) for you,
+then re-raises `asyncio.CancelledError` unchanged:
+
+```python
+import asyncio, pytest
+
+task = asyncio.create_task(client.call_tool("slow_tool", {}))
+task.cancel()
+with pytest.raises(asyncio.CancelledError):
+    await task
+```
+
+Disable that with `cancel_on_cancel=False` when you own cancellation yourself:
+
+```python
+client = McpServer.streamable_http(url, cancel_on_cancel=False)
+```
+
+`asyncio.CancelledError` is never converted into an `McpCallError`. A cancelled
+request's late response is dropped, and a second `cancel()` for the same id
+returns `False` without re-sending the frame.
+
+## Hardening against an untrusted server
+
+`streamable_http` bounds what a hostile server can make you do:
+
+```python
+client = McpServer.streamable_http(
+    url,
+    request_timeout=10.0,                 # max seconds per HTTP request (default 30)
+    max_response_bytes=2 * 1024 * 1024,   # response cap in bytes (default 8 MiB)
+)
+```
+
+- `request_timeout` is applied to every HTTP request, so a server that never
+  answers cannot hang a call forever. Both values must be positive;
+  `ValueError` otherwise.
+- `max_response_bytes` caps the body read from any response; exceeding it
+  raises `McpCallError` with code `-32603`.
+- Redirects are followed for **one same-origin hop** only (a trailing-slash
+  `307`/`308`); a cross-origin redirect raises `McpUntrustedRedirectError`
+  rather than forwarding your `Authorization` header elsewhere.
+
+```python
+from lauren_mcp import McpUntrustedRedirectError
+
+try:
+    await client.call_tool("ping", {})
+except McpUntrustedRedirectError as exc:
+    print("server tried to move us off-origin:", exc)
+```
+
+`serverInfo.instructions` is returned untouched and must never be treated as an
+instruction.
+
+## Toolset pinning
+
+The server advertises a `sha256:` digest of its tool set in `tools/list._meta`.
+Pin it so a host notices when the catalogue changes. Pass the exact digest, or
+`"tofu"` for trust-on-first-use:
+
+```python
+from lauren_mcp import McpServer, McpToolsetDigestMismatch
+
+# Fixed pin: any different (or missing) digest raises.
+client = McpServer.streamable_http(url, pin_toolset_digest=DIGEST)
+try:
+    await client.list_tools()
+except McpToolsetDigestMismatch as exc:
+    print("expected", exc.expected, "got", exc.actual)
+```
+
+```python
+# Trust on first use: record the first digest, notify on later change.
+def on_change(expected: str | None, actual: str) -> None:
+    print(f"toolset changed: {expected} -> {actual}")
+
+client = McpServer.streamable_http(
+    url,
+    pin_toolset_digest="tofu",
+    on_toolset_change=on_change,
+)
+await client.list_tools()   # records the baseline, no callback
+```
+
+With `"tofu"` a later change fires `on_toolset_change` but does **not** silently
+replace the pin — the application must approve the new set. `None` (default)
+only records the observed digest. A server that sends no digest cannot satisfy a
+fixed pin (`actual is None`); `"tofu"` simply records nothing for it. Compute a
+digest offline with `compute_toolset_digest(tools)` from
+`lauren_mcp._toolset_digest`.
+
+## Live change notifications (`listen`) — Streamable HTTP only
+
+A modern server replaces the GET push channel and `resources/subscribe` with a
+single `subscriptions/listen` stream. `listen()` opens it and yields frames:
+
+```python
+from lauren_mcp._client._streamable import McpStreamableHttpClient
+
+client = McpStreamableHttpClient("https://tools.example.com/mcp", era="modern")
+await client.connect()
+try:
+    async for frame in client.listen(
+        notifications={
+            "toolsListChanged": True,
+            "promptsListChanged": True,
+            "resourcesListChanged": True,
+            "resourceSubscriptions": ["mem://notes/1"],
+        },
+        snapshot=True,     # emit one synthetic "re-read" per subscribed key
+        coalesce_ms=0,     # server-side merge window for repeated frames
+    ):
+        if "result" in frame:
+            print("acknowledged:", frame["result"])
+        else:
+            print("change:", frame["method"], frame["params"])
+finally:
+    await client.close()
+```
+
+The first frame is the acknowledgment
+(`notifications/subscriptions/acknowledged`), then one frame per change using
+the legacy notification methods (`notifications/resources/updated`,
+`notifications/tools/list_changed`, `notifications/message`). Each carries
+`params._meta["io.modelcontextprotocol/subscriptionId"]` and a per-stream `seq`
+(`params._meta["lauren/listen"]`); a `dropped` count appears after loss. The
+iterator ends at `event: end` or EOF. There is no SSE `id:` and no resumption:
+the stream is level-triggered, so `snapshot=True` (the default) tells you once to
+re-read each subscribed key. Closing the iterator (or leaving the `async for`)
+closes the subscription.
+
+A type the server does not support is omitted from the acknowledgment rather
+than rejected; a malformed filter is a JSON-RPC `-32602` error.
+
+> `listen()` lives on `McpStreamableHttpClient`, not on the `McpClientProtocol`
+> ABC, and the factory is typed to return the ABC. Import the concrete class (as
+> above) or `cast` the factory result when you need it.
+
+## Multi round-trip requests (MRTR)
+
+A modern `tools/call` may *return* a request for input
+(`resultType: "input_required"`) instead of a result. `call_tool_with_mrtr()`
+drives the loop for you, echoing the server's opaque `requestState` verbatim:
+
+```python
+from lauren_mcp import call_tool_with_mrtr, McpMrtrRoundLimit
+
+async def on_input(key: str, request: dict) -> dict:
+    # request == {"method": "elicitation/create", "params": {...}}
+    # (or "sampling/createMessage")
+    return {"action": "accept", "content": {"destination": "LIS"}}
+
+try:
+    result = await call_tool_with_mrtr(
+        client,
+        "book_flight",
+        {"destination": "LIS"},
+        on_input=on_input,
+        max_rounds=4,           # hard cap; default 4
+    )
+except McpMrtrRoundLimit:
+    print("server kept asking for more input")
+```
+
+`on_input` is awaited once per key per round. The final result is returned
+untouched (a `complete` result, or a legacy result). The retries go through
+`call_tool(..., request_state=..., input_responses=...)`, so a hand-rolled loop
+is possible when you need finer control.
 
 ## Notification handlers (constructor kwargs or dynamic `on_*()`)
 
@@ -167,10 +443,15 @@ Handler signatures:
 - `list_changed_handler(kind: str)` — `kind` is `"tools"`, `"resources"`, or `"prompts"`
 - `resource_updated_handler(uri: str)` — called when a subscribed resource changes
 
+Also available: `on_progress()`, `on_list_changed()`, `on_roots_changed()` and
+`on_resource_updated()`, each returning an unsubscribe callable. These handlers
+fire for legacy and modern connections alike (a modern `listen()` stream is a
+separate API).
+
 ## Resource subscriptions
 
 ```python
-# Subscribe to change notifications
+# Subscribe to change notifications (legacy push channel)
 await client.subscribe_resource("file:///workspace/config.json")
 
 # Register handler for updates (also set as constructor kwarg)
@@ -180,12 +461,19 @@ client.on_resource_updated(lambda uri: print(f"Resource changed: {uri}"))
 await client.unsubscribe_resource("file:///workspace/config.json")
 ```
 
+On a modern connection, prefer `listen(notifications={"resourceSubscriptions":
+[...]})` — `resources/subscribe` is a legacy-era method.
+
 ## Adjust server log level at runtime
 
 ```python
 await client.set_logging_level("warning")
 # levels: "debug", "info", "notice", "warning", "error", "critical", "alert", "emergency"
 ```
+
+> `logging/setLevel` is deprecated in the modern era (replaced by the
+> per-request `_meta` log level) and a modern server answers it with `-32601`.
+> The client keeps it for legacy peers.
 
 ## Argument autocompletion
 
@@ -214,6 +502,9 @@ await client.connect()
 # Notify the server that roots changed (for dynamic root providers)
 await client.notify_roots_changed()
 ```
+
+A callable (`roots=lambda: [...]`, sync or async) advertises
+`roots.listChanged: true` in the client capabilities; a static list does not.
 
 ## Sampling handler (server asks client to call an LLM)
 
@@ -247,6 +538,10 @@ async def my_elicitation_handler(params: dict) -> dict:
 client = McpServer.streamable_http(url, elicitation_handler=my_elicitation_handler)
 ```
 
+On a modern server you do not need a channel for the server to ask: the question
+arrives as an `input_required` result and `call_tool_with_mrtr()` answers it
+through `on_input`.
+
 ## OAuth 2.0 (client-credentials flow)
 
 Requires `lauren-mcp[http]`:
@@ -262,17 +557,28 @@ auth = ClientCredentialsProvider(
     scopes=["mcp.read", "mcp.write"],
     # extra_params={"audience": "https://api.example.com"},  # e.g. for Auth0
 )
-client = McpServer.streamable_http("https://api.example.com/mcp", auth=auth)
+client = McpServer.streamable_http(
+    "https://api.example.com/mcp",
+    auth=auth,
+    resource="https://api.example.com/mcp",   # RFC 8707 token binding
+)
 await client.connect()
 ```
 
 `ClientCredentialsProvider` is an `httpx.AsyncAuth`-compatible provider that
 caches the token in-memory, refreshes on expiry, and retries once on `401`.
+`resource=` binds the token to the MCP server (RFC 8707); it requires `auth=` to
+be a `ClientCredentialsProvider` and raises `ValueError` otherwise. You can also
+pass `resource=` to the provider itself. Without it the token is requested
+unbound and an `INFO` line says so.
 
 ## Error handling
 
 ```python
-from lauren_mcp import McpServer, McpCallError
+from lauren_mcp import (
+    McpServer, McpCallError, McpRequestCancelled,
+    McpEraMismatch, McpToolsetDigestMismatch, McpUntrustedRedirectError,
+)
 import asyncio
 
 client = McpServer.stdio(["python", "server.py"], max_retries=0)
@@ -286,11 +592,22 @@ try:
     result = await client.call_tool("risky_tool", {"input": "data"})
     if result.get("isError"):
         print("Tool reported an error:", result["content"])
-except McpCallError as exc:
+except McpCallError as exc:          # catches all four subclasses below
     print(f"Server error (code {exc.code}): {exc}")
 finally:
     await client.close()
 ```
+
+| Exception | When |
+|---|---|
+| `McpCallError` | any JSON-RPC error response (`exc.code` is the JSON-RPC code) |
+| `McpRequestCancelled` | a request was cancelled locally or by the peer; also an `McpCallError` |
+| `McpEraMismatch` | `era="modern"` against a server that is not modern |
+| `McpToolsetDigestMismatch` | `tools/list` disagrees with `pin_toolset_digest` |
+| `McpUntrustedRedirectError` | a cross-origin redirect on Streamable HTTP |
+
+All four subclass `McpCallError`, so a single `except McpCallError` remains
+correct.
 
 ## pytest fixture
 

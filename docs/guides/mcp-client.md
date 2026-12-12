@@ -427,6 +427,41 @@ await client.notify_roots_changed()
 
 ---
 
+## Live change notifications (`listen`)
+
+A `2026-07-28` server replaces the GET push channel and `resources/subscribe` with one
+stream. `McpStreamableHttpClient.listen()` opens it and yields the frames:
+
+```python
+from lauren_mcp._client._streamable import McpStreamableHttpClient
+
+client = McpStreamableHttpClient("https://tools.example.com/mcp", era="modern")
+await client.connect()
+try:
+    async for frame in client.listen(
+        notifications={"toolsListChanged": True, "resourceSubscriptions": ["mem://notes/1"]},
+        snapshot=False,
+    ):
+        if "result" in frame:
+            print("acknowledged:", frame["result"])
+        else:
+            print("change:", frame["method"], frame["params"])
+finally:
+    await client.close()
+```
+
+The first frame is the acknowledgment, then one frame per change using the legacy
+notification methods (`notifications/resources/updated`,
+`notifications/tools/list_changed`, `notifications/message`), each carrying
+`params._meta` with `io.modelcontextprotocol/subscriptionId` and a per-stream `seq`.
+The iterator ends at `event: end` or EOF. There is no SSE `id:` and no resumption: the
+stream is level-triggered, so `snapshot=True` (the default) emits one synthetic change
+per subscribed key and a client converges by re-reading.
+
+Driving the whole loop for a tool that asks questions is
+`call_tool_with_mrtr(client, name, args, on_input=...)`; see
+[tool context](tool-context.md).
+
 ## Error handling
 
 ```python

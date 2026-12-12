@@ -1,8 +1,8 @@
 ---
 skill: mcp-transport-internals
-version: 3.1.0
-tags: [mcp, internals, dispatcher, sse, session-store, streamable-http, binding, catalog, registry, subscriptions, security, guards, interceptors, exec-context, lauren-mcp]
-summary: Understand McpDispatcher routing, CURRENT_BINDING, Streamable HTTP, McpCatalogManager, McpConnectionRegistry, per-tool guard pipeline, and related transport internals.
+version: 4.0.0
+tags: [mcp, internals, dispatcher, sse, session-store, streamable-http, binding, catalog, registry, subscriptions, listen, tasks, era, security, guards, interceptors, exec-context, lauren-mcp]
+summary: Understand McpDispatcher routing, CURRENT_BINDING, Streamable HTTP and its sessionless modern path, subscriptions/listen, the tasks extension, protocol eras, McpCatalogManager, McpConnectionRegistry, per-tool guard pipeline, and related transport internals.
 ---
 
 # Skill: MCP Transport Internals
@@ -12,8 +12,9 @@ summary: Understand McpDispatcher routing, CURRENT_BINDING, Streamable HTTP, Mcp
 Use this skill when you need to:
 - Understand how incoming JSON-RPC messages are routed to handler methods
 - Debug per-call context flow (headers, session id, notification channel)
-- Understand the Streamable HTTP architecture and SSE resumability
+- Understand the Streamable HTTP architecture, the sessionless modern path and SSE resumability
 - Work on the WebSocket or SSE transports
+- Understand the modern-era stream (`subscriptions/listen`) or the tasks extension
 - Add a new transport
 - Understand the dynamic catalog or connection fan-out architecture
 
@@ -28,29 +29,74 @@ connections.
 ```python
 class McpDispatcher:
     _handlers: dict[str, AsyncHandler]
-    _in_flight: dict[str | int, asyncio.Task[Any]]
+    _stream_handlers: dict[str, StreamHandler]   # subscriptions/listen
+    _in_flight: dict[tuple[str | int, str | None], asyncio.Task[Any]]
+    served_revisions: frozenset[str]             # for_root(protocol_eras=...)
+    extensions: ExtensionRegistry                 # tasks negotiation
 
     def register(self, method: str, handler: AsyncHandler) -> None: ...
+    def register_stream(self, method: str, handler: StreamHandler) -> None: ...
+    def has_stream(self, method: str) -> bool: ...
 
     async def dispatch(self, request: JsonRpcRequest) -> JsonRpcResponse | JsonRpcErrorResponse:
         handler = self._handlers.get(request.method)
         if handler is None:
             return build_error_response(request.id, McpErrorCode.METHOD_NOT_FOUND, ...)
         task = asyncio.create_task(handler(params))
-        self._in_flight[request.id] = task
+        self._in_flight[(request.id, connection)] = task
         result = await task
         return JsonRpcResponse(id=request.id, result=result)
 
-    def cancel(self, request_id: str | int) -> bool:
-        task = self._in_flight.pop(request_id, None)
-        if task and not task.done():
-            task.cancel()
-            return True
-        return False
+    async def open_stream(self, request, *, era=None) -> ListenStream | JsonRpcErrorResponse: ...
+
+    def cancel(self, request_id, *, reason=None, connection=None) -> bool: ...
 ```
 
 Routing is body-based (`message.method`), not path-based. All transports
 funnel messages through the same dispatcher instance.
+
+Two things sit beside the method table:
+
+- **Era and the `_meta` envelope.** `dispatch()` and `open_stream()` first
+  resolve the request's era and parse the modern `_meta` envelope. A modern
+  request naming an unserved revision is `-32602` with
+  `error.data.supported`. `ping`, `logging/setLevel` and `initialize` are
+  removed for modern peers. `current_era()` (a ContextVar) exposes the era
+  inside a handler.
+- **Extensions.** `tasks/get|list|cancel|result` are registered against the
+  `io.modelcontextprotocol/tasks` extension. A call from a peer that did not
+  declare it is `-32601` with `error.data.notSupported == true` and
+  `error.data.extension`.
+
+`register_stream` is separate from `register` on purpose: `dispatch()` returns
+one response, while a stream method answers with a frame iterator the transport
+writes for as long as the client stays. Only `open_stream()` serves them, so a
+transport with no streaming response (stdio, WebSocket, legacy HTTP+SSE) gives
+`-32601`.
+
+---
+
+## Protocol eras (`_era.py`)
+
+Era is coarser than revision. `2026-07-28` replaces the handshake, session model
+and result shape instead of extending them, so it is classified as the **modern**
+era and every other served revision as **legacy**. Era is derived *per request*
+(never process-global), so two peers on one process cannot see each other's
+dialect:
+
+```python
+from lauren_mcp._era import resolve_era, era_from_meta, META_REVISION_KEY, MODERN_REMOVED_METHODS
+
+resolve_era(params, header=None, served=SUPPORTED)   # _meta first, then header
+META_REVISION_KEY                                    # "io.modelcontextprotocol/protocolVersion"
+MODERN_REMOVED_METHODS                               # {"ping", "logging/setLevel", "initialize"}
+```
+
+`for_root(protocol_eras=...)` narrows `dispatcher.served_revisions`; a modern
+revision that is not in the served set is classified legacy, so a server
+narrowed to legacy revisions behaves exactly as before. `server/discover` is
+exempt from the envelope-version check: it must answer even for a revision the
+server does not serve, or a peer could never learn what is served.
 
 ---
 
@@ -69,6 +115,7 @@ class TransportBinding:
     headers: Any = None
     execution_context: Any = None   # lauren.ExecutionContext | None
     session_id: str | None = None
+    subscription_key: str | None = None  # opaque identity for subscription/cancel scoping
     send_notification: SendNotification | None = None  # push notif to client
     client_rpc: ClientRpc | None = None                # server-initiated request
     client_capabilities: ClientCapabilities | None = None
@@ -89,6 +136,7 @@ right binding without any locking:
 binding = TransportBinding(
     headers=request.headers,
     session_id=session.session_id,
+    subscription_key=session.session_id,   # cancel/subscription scoping
     send_notification=send_notif,
 )
 token = CURRENT_BINDING.set(binding)
@@ -106,7 +154,7 @@ connection (see `mcp-testing` skill Pattern 4).
 
 ---
 
-## Streamable HTTP transport (MCP 2025-03-26)
+## Streamable HTTP transport (MCP 2025-03-26; serves both eras)
 
 `mcp_streamable_http_controller(base_path)` (`src/lauren_mcp/_server/_streamable.py`)
 exposes a single MCP endpoint per the 2025-03-26 spec:
@@ -118,11 +166,12 @@ DELETE {base_path}/  — explicit session teardown
 ```
 
 **POST semantics:**
-- `initialize` — creates a session, returns `mcp-session-id` header
+- `initialize` — creates a session, returns `mcp-session-id` header (legacy peers only)
 - Requests — dispatch and return either `application/json` (direct) or
   `text/event-stream` (SSE body; notifications stream before the final result)
 - Notifications — return `202 Accepted`
 - Client responses to server-initiated RPCs — resolve the pending future
+- `subscriptions/listen` from a modern peer — an SSE stream that outlives the request
 
 **Sessionless requests** — modern (`2026-07-28`) requests always, and every request when the
 controller is `stateless=True` (`McpServerModule.for_root(..., stateless_http=True)`): no
@@ -133,9 +182,137 @@ contradicting `_meta` -> `400`). `route_request()` in `_streamable.py` is the pu
 that decides it. `event_store` serves legacy sessions only. Cross-replica MRTR needs the same
 `LAUREN_MCP_MRTR_SECRET` on every replica.
 
+`route_request(msg, headers, *, served, stateless)` returns a
+`RequestRoute(era, sessionless, reason)` where `reason` is
+`"stateless-server"`, `"modern-era"`, `"discover"`, `"modern-envelope"` or
+`"session"`. A modern request that also carries `Mcp-Session-Id` is still
+served sessionless (the id is ignored). Only `Mcp-Protocol-Version` can mark
+`GET`/`DELETE` sessionless, since they have no body.
+
 **SSE body mode** — when the client sends `Accept: text/event-stream` on a
 POST, the server streams any notifications generated during the call as SSE
 `message` events, then emits the final JSON-RPC response as the last event.
+
+**`subscriptions/listen` on POST.** A modern request whose method is registered
+with `dispatcher.register_stream()` becomes a response stream instead of one
+result. `_streamable.py` requires `Accept: text/event-stream` (`406` otherwise),
+caps concurrent streams (`503` + `Retry-After` at `ListenConfig.max_streams`),
+calls `dispatcher.open_stream()`, and writes the frames with
+`_listen_events()`:
+
+```text
+event: message
+data: {"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged",
+       "params":{"_meta":{"io.modelcontextprotocol/subscriptionId":7},
+                 "notifications":{"toolsListChanged":true}}}
+
+event: message
+data: {"jsonrpc":"2.0","method":"notifications/tools/list_changed",
+       "params":{"_meta":{..., "lauren/listen":{"seq":3}}}}
+
+event: end
+data: {"reason":"server_shutdown"}
+```
+
+No SSE `id:` is ever written (the revision removed resumability). A disconnect
+watcher (`_watch_disconnect`) closes the stream on `http.disconnect`; a graceful
+server end emits a `resultType: "complete"` result before `event: end`. Legacy
+peers never reach this branch — they fall through to `dispatch`, which has no
+such method (`-32601`).
+
+---
+
+## `subscriptions/listen` and `SubscriptionHub` — one registry, two sinks
+
+`_server/_listen.py` owns the whole feature. `SubscriptionHub`
+(`@injectable(SINGLETON)`) is the *one* registry of who is told about which
+change; `ResourceSubscriptionManager` is now its legacy face, delegating the
+four `resources/subscribe` methods to `subscribe_legacy` /
+`unsubscribe_legacy` / `notify_updated`. `notify_updated(uri)` calls
+`hub.publish(ChangeEvent("resource", uri, ...))`, reaching legacy subscribers
+and every listen stream in one publish.
+
+```python
+from lauren_mcp._server._listen import (
+    ChangeEvent, ListenConfig, ListenFilter, ListenStream, SubscriptionHub,
+    LISTEN_METHOD, ACK_METHOD, SUBSCRIPTION_ID_KEY,
+)
+
+hub = SubscriptionHub()
+hub.configure(ListenConfig(max_streams=512))
+filt = ListenFilter(lists=frozenset({"tools/list"}), uris=("mem://n/1",))
+stream = hub.open(7, filt, snapshot=False, coalesce_ms=0)   # registers when iterated
+async for frame in stream.frames():                          # StreamFrame(data, event)
+    ...                                                      # ack, changes, then event: end
+
+# From another task / request, while the loop above is running:
+hub.publish_nowait(ChangeEvent("list", "tools/list"))        # sync: preserves order
+await hub.publish(ChangeEvent("resource", "mem://n/1", {"uri": "mem://n/1"}))
+hub.close_all()                                              # -> number of open streams
+```
+
+Lifecycle and bounds:
+- A stream registers on **first iteration**, not construction: a response that
+  never starts writing holds nothing. Leaving iteration unregisters.
+- Queues are bounded in frames *and* bytes; `drop_policy="close"` ends the
+  stream on overflow; `drop_policy="drop_oldest"` keeps the newest.
+- `coalesce_ms > 0` merges repeated frames of one key (the client re-reads once).
+- `idle_timeout_s` and a token `expires_at` end a silent stream.
+- Per-stream `seq` is strictly increasing; a jump means coalesced/dropped frames.
+- State is per process: with several workers, a change in one never reaches a
+  listener on another.
+
+Parsing/validation lives in `parse_listen_params(params, config, supported)`,
+which returns `(ListenFilter, snapshot, coalesce_ms)` and raises
+`McpInvalidParamsError` for a malformed filter. `supported` is derived from
+what the server advertises: a list is offered only when its `listChanged`
+capability is, and per-URI subscriptions only when `resources.subscribe` is.
+
+---
+
+## Tasks extension (`_extensions.py`, `_server/_tasks.py`)
+
+`ExtensionRegistry` declares what *we* offer, records what the *peer* declared,
+and answers `is_negotiated()` / `owner_of()`. It is per-process: the dispatcher
+calls `_observe_extensions()` on each request, reading
+`RequestMeta.client_capabilities` from the modern `_meta`
+(`.../clientCapabilities.extensions`), and observations accumulate and are
+never cleared — once any peer declares an extension, its methods become
+routable for the process. The **`task=True` gate is separate and stricter**: it
+reads the current request's capabilities (the tool context's, else
+`current_request_meta().client_capabilities`), so it follows a legacy
+`initialize` declaration but not an earlier peer's. `TASKS_EXTENSION ==
+"io.modelcontextprotocol/tasks"`.
+
+```python
+from lauren_mcp import TASKS_EXTENSION, TaskManager, InMemoryTaskStore, TaskRecord, TaskState
+
+manager = TaskManager()                  # InMemoryTaskStore, max_tasks=1000
+
+async def reindex() -> str:
+    return "done"
+
+handle = manager.submit(tool_name="reindex", work=reindex)  # TaskHandle(task_id, state)
+manager.get(handle.task_id)              # TaskRecord | None  (tasks/get)
+manager.list()                           # newest first        (tasks/list)
+manager.cancel(handle.task_id)           # idempotent          (tasks/cancel)
+manager.result_of(handle.task_id)        #                            (tasks/result)
+manager.enabled_for({"io.modelcontextprotocol/tasks": {}})  # True
+```
+
+A task is an `asyncio.Task` with an externally visible id, started off the
+request path. `TaskRecord.as_wire()` is the `tasks/get` shape; a raised
+exception becomes `state="failed"` with `error`, and cancellation is recorded
+as `cancelled`. `TaskManager` evicts oldest terminal records past `max_tasks`.
+Durability is stated honestly: an in-memory store survives a transport drop and
+a client restart **within the process lifetime**, not a process restart; inject
+another `TaskStore` for that.
+
+`@mcp_tool(task=True)` is consumed in `make_tools_call_handler`: only when
+`meta.task` and the peer's extensions include the id does `tools/call` return
+`{"task": {...}}`; otherwise the call blocks exactly as before. `for_root()`
+advertises the extension in `ServerCapabilities.extensions` only if some tool
+has `task=True`, and registers the four methods against the extension id.
 
 ---
 
@@ -160,6 +337,10 @@ class StreamableSessionStore:
     def remove(self, session_id: str) -> None: ...
     # remove() drains push_queue (puts None sentinel) and fails pending RPCs
 ```
+
+A **sessionless** request never touches this store (`route_request()` decides):
+there is nothing to create, read or remove, so `stateless_http=True` and every
+modern request bypass it entirely.
 
 ---
 
@@ -192,6 +373,12 @@ When configured, every event emitted on the GET channel receives a
 sequential `id:` field (`"{session_id}:{seq}"`). On reconnect the client
 sends `Last-Event-ID`; the controller calls `replay_events_after()` to
 deliver missed events before resuming the normal queue-drain loop.
+
+Legacy sessions only. `2026-07-28` removed SSE resumability, so
+`subscriptions/listen` streams never write an `id:` and have no
+`Last-Event-ID` replay; a reconnecting client re-sends its subscription and,
+with `snapshot=True` (the default), is told once to re-read everything. The
+event store is also ignored (with a warning) when `stateless_http=True`.
 
 ---
 
@@ -237,6 +424,10 @@ POST response codes:
 - Notification → 202 (no queue write)
 - Request → 202 (response JSON queued to SSE stream)
 
+Legacy SSE has no streaming *response*: `subscriptions/listen` is `-32601`
+here and on WebSocket/stdio. A legacy peer keeps `resources/subscribe`, and
+the `GET` stream carries `notifications/resources/updated` bytes unchanged.
+
 ---
 
 ## `SseSessionStore` — legacy SSE session registry
@@ -276,12 +467,25 @@ class McpCatalogManager:
     def list_prompts(self) -> list[Any]: ...
 
     def set_broadcast_fn(self, fn: BroadcastFn | None) -> None: ...
+    def set_sync_notify_hook(self, fn: Callable[[str, dict | None], None] | None) -> None: ...
     # Mutations after set_broadcast_fn fire list_changed notifications
+    @property
+    def toolset_digest(self) -> str: ...       # sha256: of the projected catalogue
+    def ensure_digest_current(self) -> str: ...
 ```
 
-`_McpHandlerRegistrar` seeds the catalog in `@post_construct`, then calls
-`catalog.set_broadcast_fn(registry.broadcast_method)` so subsequent
-mutations push `notifications/*/list_changed` to all connections.
+`_McpHandlerRegistrar` seeds the catalog in `@post_construct`, then wires two
+taps off each mutation:
+
+```python
+catalog.set_sync_notify_hook(_list_changed_nowait)   # -> SubscriptionHub, in order
+catalog.set_broadcast_fn(registry.broadcast_method)  # -> live connections
+```
+
+The synchronous tap hands the change to `subscriptions/listen` streams in the
+order it happened (no task hop to reorder it against a resource update); the
+async one fans out to the legacy transports' connections. A listen stream is
+not in the connection registry, so nothing is delivered twice.
 
 ---
 
@@ -301,30 +505,37 @@ class McpConnectionRegistry:
 
 ---
 
-## `ResourceSubscriptionManager` — per-URI subscriber fan-out
+## `ResourceSubscriptionManager` — per-URI legacy subscriptions (hub-backed)
 
-`ResourceSubscriptionManager` (`_server/_subscriptions.py`) is a
-`@injectable(Singleton)`.
+`ResourceSubscriptionManager` (`_server/_subscriptions.py`) is now the **legacy
+face** of `SubscriptionHub`: the state and fan-out live on the hub, shared with
+`subscriptions/listen` streams. The four methods `resources/subscribe` always
+had are unchanged:
 
 ```python
 class ResourceSubscriptionManager:
+    def __init__(self, hub: SubscriptionHub | None = None) -> None: ...
+    def use_hub(self, hub: SubscriptionHub) -> None: ...   # registrar adopts the DI hub
     def subscribe(self, uri, session_key, send_fn) -> None: ...
     def unsubscribe(self, uri, session_key) -> None: ...
     def unsubscribe_all(self, session_key) -> None: ...   # on disconnect/session termination
     def get_subscribers(self, uri) -> dict[str, SendFn]: ...
     async def notify_updated(self, uri: str) -> None: ...
-    # one best-effort send attempt per subscriber; same-URI updates serialize
+    # delegates to hub.publish(ChangeEvent("resource", uri, {"uri": uri}))
 ```
 
+`notify_updated()` reaches **both** legacy subscribers and every listen stream
+that asked for the URI, so the two paths cannot diverge. Delivery is best-effort:
+one send attempt per subscriber; same-URI updates serialize; repeated calls
+intentionally produce repeated notifications.
 
 Lifecycle rules:
 - WebSocket uses a unique connection key; disconnect removes every subscription.
 - Legacy SSE uses its session ID; closing the stream removes the session's subscriptions.
 - Streamable HTTP uses the MCP session ID; GET event-stream reconnects preserve subscriptions,
   while DELETE terminates the session and removes them.
-- Stateless HTTP and stdio cannot subscribe because they have no persistent push channel.
-- Delivery is in-memory and best-effort: no retry, durable replay, or deduplication. Calls for
-  the same URI are serialized; repeated calls intentionally produce repeated notifications.
+- Stateless HTTP and stdio cannot use `resources/subscribe` because they have no persistent
+  push channel. A modern peer uses `subscriptions/listen` instead (Streamable HTTP only).
 - Keep the protocol `session_id` separate from the internal `subscription_key`; WebSocket
   connections have no MCP HTTP session ID but still need a unique subscription identity.
 
@@ -364,13 +575,18 @@ settings = TransportSecuritySettings(
 
 # Pass to the controller factory
 controller = mcp_streamable_http_controller("/mcp", transport_security=settings)
-# Or via McpServerModule.for_root — currently no direct kwarg; pass via providers
+# Or through for_root (preferred): "auto" | "warn" | TransportSecuritySettings | False
+McpServerModule.for_root(Server, transport="all", transport_security=settings)
 ```
 
 The guard validates:
 - `Host` header on every request (all methods)
 - `Origin` header on POST requests (cross-origin only)
 - `Content-Type: application/json` on POST requests
+
+`for_root(transport_security=...)` defaults to `"auto"` (enforce with safe
+defaults: loopback `Host`, loopback `Origin`, absent `Origin` passes); `"warn"`
+evaluates and logs without blocking; `False`/`None` opts out with a warning.
 
 When `allowed_hosts` is empty, only `localhost` and `127.0.0.1` are allowed.
 
@@ -458,7 +674,19 @@ class McpExecutionContext:
 - `McpExecutionContext` is lightweight and available before the method runs.
   Guards and interceptors receive it.
 - `McpToolContext` is richer (carries `sample()`, `log()`, `report_progress()`,
-  `lifespan_context`, …) and is injected into the tool method itself.
+  `lifespan_context`, `request_input()` / `request_inputs()` for MRTR, …) and
+  is injected into the tool method itself.
+
+### Task-capable tools run before the method call
+
+`make_tools_call_handler` checks `meta.task` **after the guards** and *before*
+invoking the method. If the peer declared the tasks extension, it returns the
+handle immediately; `_execute_with_interceptors` (and therefore the method and
+its interceptors) runs inside the task. Per-tool **exception handlers run on
+the synchronous path only** — code at step 9's `except Exception` wraps the
+`await _execute_with_interceptors(...)`, which on a task call has already
+returned the handle, so a tool that wants its failures visible to a poller
+should record them (the task store records `state="failed"` with `error`).
 
 ### How it differs from transport-level guards
 
@@ -511,3 +739,14 @@ from lauren_mcp import McpExecutionContext, McpForbiddenError
    and raise informative `ImportError` in `__init__` if unavailable.
 7. Add optional extra to `pyproject.toml`.
 8. Update `docs/reference/client.md`, `llms-full.txt`, `llms.txt`, and this skill.
+
+For a **server** transport, the modern-era hooks are opt-in per transport, not
+automatic:
+- resolve the era with `dispatcher.resolve_era(params, header)` and call
+  `dispatcher.dispatch(msg, era=era)` only for modern peers, so the legacy call
+  stays byte-for-byte the same;
+- serve a stream method only if the transport can keep a response body open
+  (`dispatcher.has_stream(method)` + `dispatcher.open_stream(...)`) — otherwise
+  leave it to `dispatch`, which answers `-32601` as designed;
+- set `CURRENT_BINDING` with a `subscription_key` so cancels and subscriptions
+  are scoped to the connection.

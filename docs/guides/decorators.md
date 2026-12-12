@@ -185,6 +185,62 @@ async def search(self, query: str) -> list[dict]:
     ...
 ```
 
+### Presentation (`summarise=`, `max_tokens=`, `verbatim=`)
+
+A host that defers tool definitions keeps only names and short summaries in context
+and searches the rest; one that loads everything needs the full record. Declare it on
+the tool, and let a server-level policy decide how much is sent:
+
+```python
+from lauren_mcp import PresentationPolicy
+
+@mcp_tool(summarise="Search documents by text.", max_tokens=120)
+async def search(self, q: str) -> str:
+    """Full description. Shows in full mode; the summary replaces it in compact mode."""
+    ...
+
+@mcp_tool(verbatim=True)
+async def render_widget(self) -> dict:
+    """A UI payload that must arrive whole."""
+    ...
+```
+
+```python
+McpServerModule.for_root(
+    Server, transport="streamable",
+    presentation_policy=PresentationPolicy(mode="compact", description_max_tokens=800),
+)
+```
+
+- `mode="compact"` emits `name`, `title`, the summary, `tags`, `annotations` and the
+  validation subset of `inputSchema`; it drops `outputSchema` and per-parameter
+  descriptions. `mode="full"` (the default) caps each description at
+  `description_max_tokens`.
+- `verbatim=True` is absolute: no summarising, no cap, no output clamp.
+- Mode selection is a request `_meta` hint, then the policy, then
+  `LAUREN_MCP_PRESENTATION`. There is no MCP capability for deferral, so this never
+  claims to negotiate.
+- Full mode with a default hint produces the same record as before this feature.
+
+See [tool presentation](../reference/server.md) for the digest and output clamp.
+
+### Tasks (`task=True`)
+
+A tool that takes minutes should not hold one request open:
+
+```python
+@mcp_tool(task=True)
+async def reindex(self, path: str) -> str:
+    """Re-index a repository. Returns a task handle to a modern peer."""
+    ...
+```
+
+When the peer negotiated the `io.modelcontextprotocol/tasks` extension, `tools/call`
+returns `{"task": {"taskId": "...", "state": "working"}}` immediately and the work runs
+off the request path; the client polls `tasks/get`, enumerates with `tasks/list`, and
+stops it with `tasks/cancel`. A client that did not negotiate gets today's blocking
+result, unchanged. Failures are recorded as `state: "failed"` rather than hanging.
+
 ### Output schema
 
 Declare the structure of the tool's structured output so clients can parse it

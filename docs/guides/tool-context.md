@@ -591,6 +591,26 @@ Rules to write tools by:
   `CreateMessageResult`. `ctx.elicit()`, `ctx.sample()` and `ctx.elicit_url()` are unchanged and
   stay legacy-only.
 
+### Several questions in one round trip (`request_inputs`)
+
+Asking twice means two round trips: the tool returns `input_required`, the client
+answers, the tool runs again, returns `input_required` for the second question, and so
+on. When the questions are independent, collect them so the client answers them all in
+one retry:
+
+```python
+answers = await ctx.request_inputs([
+    {"key": "name", "message": "Your name?", "schema": NAME_SCHEMA},
+    {"key": "city", "message": "Your city?", "schema": CITY_SCHEMA},
+])
+return f"{answers[0]['name']} / {answers[1]['city']}"
+```
+
+On a modern peer every question still unanswered is returned together in a single
+`input_required` result, and a partial answer re-asks only the keys that are missing.
+On a legacy peer this is the same loop of nested `elicitation/create` requests that
+calling `request_input` twice would produce — nothing changes on the wire there.
+
 ### `requestState` is attacker-controlled
 
 The token is `v1.<zlib JSON>.<HMAC-SHA256>`. The server verifies the signature before it

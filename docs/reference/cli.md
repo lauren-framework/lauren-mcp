@@ -108,6 +108,46 @@ file path, and `python -m lauren_mcp.cli run <file> --stdio`. This makes the
 entry independent of the host application's working directory and gives MCP
 hosts the stdio protocol they expect.
 
+## Host profiles
+
+`hosts` lists the ten evidenced agent hosts and what each can do; `init` writes the
+configuration file that host actually reads.
+
+```bash
+lmcp hosts                    # id, display name, config path, key, transports, R/P
+lmcp hosts --json             # the registry, for tooling
+lmcp init server.py --host vscode --print
+lmcp init server.py --host gemini-cli --transport http
+lmcp init server.py --all-hosts --out ./hosts
+```
+
+- `--host` writes one host's file (`servers` and `"type"` for VS Code,
+  `context_servers` for Zed, `httpUrl` for Gemini CLI, `url` for Devin, YAML for
+  Continue, and a markdown sheet for ChatGPT, which has no local file).
+- `--all-hosts --out DIR` writes every host's artefact under `DIR/<host>/…`, plus
+  `chatgpt.md`.
+- `--transport http` emits the remote block instead of a stdio command.
+- `lmcp install` remains as an alias for the Claude Desktop and Cursor configs.
+
+At runtime, `McpServerModule.for_root(..., host_profile="zed")` subtracts a capability
+the host does not implement before it is advertised. With no profile, nothing changes.
+See [host compatibility](../guides/host-compatibility.md).
+
+## Registry publishing
+
+`registry-init` derives the MCP Registry `server.json` for a decorated server;
+`registry-validate` checks one before publishing. Neither command publishes anything —
+that stays with `mcp-publisher`.
+
+```bash
+lmcp registry-init server.py --out server.json
+lmcp registry-validate server.json --strict --check-pypi README.md
+```
+
+`--strict` turns version drift and secret heuristics into errors. `--check-pypi`
+confirms `README.md` carries the `mcp-name:` ownership marker the registry uses to
+verify that the package belongs to you.
+
 ## Conformance
 
 `conformance` runs the repo's conformance scenarios against a real fixture server and

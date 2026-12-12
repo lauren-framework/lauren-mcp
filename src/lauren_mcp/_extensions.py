@@ -62,7 +62,14 @@ class ExtensionRegistry:
         self._method_owner[method] = extension_id
 
     def observe_client(self, extensions: Any) -> None:
-        """Record the peer's declarations from a capability object or raw map."""
+        """Record the peer's declarations for the request being dispatched.
+
+        The registry is a process-wide singleton, but a declaration belongs to the
+        *request* that carried it: the 2026-07-28 envelope is per-request, so a client
+        that declared an extension must not make it routable for the next one that did
+        not. Observing therefore *replaces* the peer view rather than accumulating it.
+        """
+        self._observed = {}
         if not isinstance(extensions, dict):
             return
         for key, payload in extensions.items():
@@ -70,7 +77,7 @@ class ExtensionRegistry:
                 self._observed[key] = ExtensionDeclaration.from_map(key, payload)
 
     def is_negotiated(self, extension_id: str) -> bool:
-        """True when the peer declared *extension_id*."""
+        """True when the peer that sent the current request declared *extension_id*."""
         return extension_id in self._observed
 
     def as_map(self) -> dict[str, dict[str, Any]] | None:

@@ -15,13 +15,22 @@ runner = CliRunner()
 
 
 def test_hosts_lists_ten_and_never_a_jetbrains_row() -> None:
+    """The default matrix is the ten profiles with evidence; nothing else.
+
+    A host with no profile is not a row: printing its name here would read as an
+    eleventh host. `--include-unverified` is what names the gap.
+    """
     result = runner.invoke(app, ["hosts"])
     assert result.exit_code == 0
-    rows = [
-        line for line in result.output.splitlines() if line and not line.startswith("jetbrains")
-    ]
+    rows = [line for line in result.output.splitlines() if line]
     assert len(rows) >= 10
     assert "jetbrains" not in {line.split()[0] for line in rows}
+    assert "jetbrains" not in result.output
+
+
+def test_hosts_include_unverified_names_the_gap() -> None:
+    result = runner.invoke(app, ["hosts", "--include-unverified"])
+    assert result.exit_code == 0
     assert "jetbrains — no profile" in result.output
 
 

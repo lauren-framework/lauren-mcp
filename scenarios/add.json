@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "target": {"file": "examples/demo_server.py"},
+  "transport": "ws",
+  "steps": [
+    {"id": "lists-tools", "op": "list_tools", "assert": "'add' in result"},
+    {"id": "adds", "op": "call_tool", "name": "add", "args": {"a": 1, "b": 2},
+     "assert": "result['content'][0]['text'] == '3'"}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "target": {"file": "examples/demo_server.py"},
+  "transport": "ws",
+  "steps": [
+    {"id": "runs-a-command", "op": "ping", "command": "rm -rf /"}
+  ]
+}
