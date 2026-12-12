@@ -1,0 +1,140 @@
+"""Every result a modern peer receives carries the fields its type requires.
+
+The reference is the 2026-07-28 schema's required (non-optional) members:
+``CallToolResult.content``, ``GetPromptResult.messages``, ``ReadResourceResult.contents``,
+``ListToolsResult.tools``, ``ListResourcesResult.resources``, ``ListPromptsResult.prompts``,
+``CompleteResult.completion.values``, ``DiscoverResult.supportedVersions`` and
+``CacheableResult.ttlMs``/``cacheScope``, plus ``Result.resultType`` on every one.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from lauren import LaurenFactory, module
+from lauren.testing import TestClient
+
+from lauren_mcp import (
+    McpServerModule,
+    mcp_completion,
+    mcp_prompt,
+    mcp_resource,
+    mcp_server,
+    mcp_tool,
+)
+from lauren_mcp._era import META_REVISION_KEY
+from lauren_mcp._mcp_version import MODERN
+
+_REQUIRED = {
+    "tools/list": {"tools"},
+    "resources/list": {"resources"},
+    "prompts/list": {"prompts"},
+    "resources/read": {"contents"},
+    "prompts/get": {"messages"},
+    "tools/call": {"content"},
+    "completion/complete": {"completion"},
+    "server/discover": {"supportedVersions", "capabilities", "ttlMs", "cacheScope"},
+}
+
+
+@mcp_server("/mcp")
+class _Shapes:
+    @mcp_tool()
+    async def echo(self, text: str = "hi") -> str:
+        """Echo."""
+        return text
+
+    @mcp_resource("mem://shapes/one")
+    async def one(self) -> str:
+        """A resource."""
+        return "value"
+
+    @mcp_prompt()
+    async def ask(self, topic: str = "x") -> str:
+        """A prompt."""
+        return f"about {topic}"
+
+    @mcp_completion(target="ref/prompt", argument="topic")
+    async def topics(self, value: str) -> list[str]:
+        """Complete the prompt's argument."""
+        return [v for v in ("mcp", "lauren", "websockets") if v.startswith(value)]
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    @module(imports=[McpServerModule.for_root(_Shapes, transport="streamable", stateless_http=True)])
+    class _App:
+        pass
+
+    app = LaurenFactory.create(_App)
+    TestClient(app)
+    return TestClient(app)
+
+
+def _modern(client: TestClient, method: str, params: dict[str, Any]) -> dict[str, Any]:
+    body = {
+        "jsonrpc": "2.0", "id": 1, "method": method,
+        "params": {
+            **params,
+            "_meta": {
+                META_REVISION_KEY: MODERN,
+                "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "0"},
+                "io.modelcontextprotocol/clientCapabilities": {
+                    "roots": {}, "elicitation": {}
+                },
+            },
+        },
+    }
+    return client.post(
+        "/mcp/", content=json.dumps(body).encode(),
+        headers={"content-type": "application/json"},
+    ).json()
+
+
+_CALLS = [
+    ("tools/list", {}),
+    ("resources/list", {}),
+    ("prompts/list", {}),
+    ("resources/read", {"uri": "mem://shapes/one"}),
+    ("prompts/get", {"name": "ask", "arguments": {"topic": "mcp"}}),
+    ("tools/call", {"name": "echo", "arguments": {"text": "x"}}),
+    ("completion/complete", {
+        "ref": {"type": "ref/prompt", "name": "ask"},
+        "argument": {"name": "topic", "value": "m"},
+    }),
+    ("server/discover", {}),
+]
+
+
+@pytest.mark.parametrize(("method", "params"), _CALLS, ids=[c[0] for c in _CALLS])
+def test_result_has_its_required_fields(client: TestClient, method: str, params: dict[str, Any]) -> None:
+    body = _modern(client, method, params)
+    assert "result" in body, body
+    result = body["result"]
+    missing = _REQUIRED[method] - set(result)
+    assert not missing, f"{method}: missing {sorted(missing)} (got {sorted(result)})"
+
+
+@pytest.mark.parametrize(("method", "params"), _CALLS, ids=[c[0] for c in _CALLS])
+def test_every_result_carries_result_type(client: TestClient, method: str, params: dict[str, Any]) -> None:
+    """"Servers implementing this protocol version MUST include this field"."""
+    body = _modern(client, method, params)
+    assert "result" in body, body
+    assert body["result"].get("resultType") == "complete"
+
+
+def test_completion_values_is_a_list(client: TestClient) -> None:
+    body = _modern(
+        client,
+        "completion/complete",
+        {
+            "ref": {"type": "ref/prompt", "name": "ask"},
+            "argument": {"name": "topic", "value": "m"},
+        },
+    )
+    assert "result" in body, body
+    completion = body["result"]["completion"]
+    assert isinstance(completion["values"], list)
+    assert all(isinstance(v, str) for v in completion["values"])
