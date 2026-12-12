@@ -152,8 +152,9 @@ def test_content_not_matching_the_schema_is_rejected() -> None:
 def test_url_elicitation_requires_the_sub_capability() -> None:
     """Without `urlElicitation`, the tool fails rather than sending an unsupported request."""
     reply = _call(_client(), "pay")
-    assert reply["result"]["isError"] is True
-    assert "urlElicitation" in reply["result"]["content"][0]["text"]
+    # A missing client capability is a protocol refusal (-32021), not a tool failure.
+    assert reply["error"]["code"] == -32021
+    assert reply["error"]["data"]["requiredCapabilities"]["elicitation"]["url"] == {}
 
 
 @pytest.mark.parametrize(

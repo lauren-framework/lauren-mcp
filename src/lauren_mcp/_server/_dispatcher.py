@@ -37,6 +37,17 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class McpMissingClientCapability(RuntimeError):
+    """A request needs a client capability the client did not declare (-32021)."""
+
+    def __init__(self, cause: BaseException) -> None:
+        super().__init__(str(cause) or type(cause).__name__)
+        self.required_capabilities = getattr(cause, "required_capabilities", {})
+
+
+_MISSING_CAPABILITY = (McpMissingClientCapability,)
+
+
 class _NullExtensions:
     """Stand-in before a registrar attaches the real registry."""
 
@@ -210,6 +221,24 @@ class McpDispatcher:
         caps = getattr(meta, "client_capabilities", None)
         self.extensions.observe_client(getattr(caps, "extensions", None))
 
+    def _missing_capability(
+        self, request: JsonRpcRequest, exc: BaseException
+    ) -> JsonRpcErrorResponse:
+        """Map "the client cannot do this" onto the spec's -32021.
+
+        The spec's ``MissingRequiredClientCapabilityError`` carries
+        ``data.requiredCapabilities``; the example is elicitation, which is exactly the
+        case our ``*NotAvailable`` errors describe. Reporting it as a tool failure
+        (``isError``) hid a protocol mismatch inside a tool message.
+        """
+        needed = getattr(exc, "required_capabilities", None) or {"elicitation": {}}
+        return build_error_response(
+            request.id,
+            McpErrorCode.MISSING_REQUIRED_CLIENT_CAPABILITY,
+            str(exc) or "This request requires a capability the client did not declare",
+            data={"requiredCapabilities": needed},
+        )
+
     def _unknown_method(self, request: JsonRpcRequest) -> JsonRpcErrorResponse:
         return build_error_response(
             id=request.id,
@@ -297,6 +326,8 @@ class McpDispatcher:
             # same `resultType` stamping every other result does.
             stream = await handler(params, request.id)
             return stamp_result(stream, era)  # type: ignore[no-any-return]
+        except _MISSING_CAPABILITY as exc:
+            return self._missing_capability(request, exc)
         except McpInvalidParamsError as exc:
             return build_error_response(
                 id=request.id,
@@ -415,6 +446,8 @@ class McpDispatcher:
                 message=str(exc),
                 data={"type": "FORBIDDEN", "guard": exc.guard_name},
             )
+        except _MISSING_CAPABILITY as exc:
+            return self._missing_capability(request, exc)
         except Exception as exc:  # noqa: BLE001
             return build_error_response(
                 id=request.id,
