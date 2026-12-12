@@ -16,6 +16,32 @@ Keep replies short. The user does not want a narrative of what was tried.
 
 If a change is routine, one or two sentences is the whole reply.
 
+## Documentation is part of the change (read second)
+
+**Every commit that changes behaviour updates the documents that describe it.** A PR that
+alters what `lauren-mcp` does and leaves these files stale is incomplete, however green
+its tests are.
+
+| File | What it must reflect |
+|---|---|
+| `CHANGELOG.md` | One entry under `## [Unreleased]` for every user-visible change. New feature, behaviour change or fix: add it. Nothing user-visible: say so in the PR, do not invent an entry. |
+| `README.md` | The feature list, the extras table and the protocol-version table, when any of them changed. |
+| `docs/` | The guide or reference page for the thing you changed. A new option goes on the page that documents the decorator/factory/command it belongs to; a new symbol gets a reference entry. |
+| `llms-full.txt` and `src/lauren_mcp/llms-full.txt` | **Both copies**, kept identical. Every symbol in `lauren_mcp.__all__` needs a section; `nox -s llms_check` fails otherwise. |
+| `llms.txt` | The one-page summary: the feature bullets and the doc index, when the shape of the package changed. |
+| `skills/*/SKILL.md` and `skills/README.md` | The skill that covers the area you touched. Skills are copy-paste contracts: a snippet that no longer runs is worse than none, so run it. A new skill gets a row in `skills/README.md`. |
+
+Rules that follow from this:
+
+- **Check before you commit**, not after CI: `nox -s llms_check` and
+  `nox -s docs` must pass, and `tests/docs/` must be green.
+- **Run the snippets you write.** Documentation examples are executed by `tests/docs/`;
+  an example that is only plausible will fail there, or worse, be pasted by a user.
+- **If a change genuinely needs no doc edit, say why in the PR description** ("pure
+  refactor, no behaviour change"). Silence reads as an oversight.
+- **Do not restate the changelog in the PR body.** The PR says what changed and why; the
+  changelog is the durable record.
+
 ## Git workflow for agents
 
 Every change, however small, goes through a feature branch, a worktree and a pull
