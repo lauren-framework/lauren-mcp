@@ -93,10 +93,60 @@ class McpInputRequired(BaseException):  # noqa: N818 - control-flow signal, not 
     ``resultType: "input_required"`` result.
     """
 
-    def __init__(self, request: InputRequest, data: dict[str, Any] | None = None) -> None:
-        super().__init__(request.key)
-        self.request = request
+    def __init__(
+        self,
+        request: InputRequest | None = None,
+        data: dict[str, Any] | None = None,
+        *,
+        requests: tuple[InputRequest, ...] | None = None,
+    ) -> None:
+        # ``requests`` carries one round trip for several questions; ``request``
+        # stays the single-question spelling every existing caller uses.
+        if requests is None:
+            requests = (request,) if request is not None else ()
+        if not requests:
+            raise ValueError("McpInputRequired needs at least one InputRequest")
+        super().__init__(requests[0].key)
+        self.requests: tuple[InputRequest, ...] = tuple(requests)
         self.data = data or {}
+
+    @property
+    def request(self) -> InputRequest:
+        """The first pending request (the single-question case, unchanged)."""
+        return self.requests[0]
+
+
+class _InputDeferred(Exception):
+    """Internal: one question was recorded in a batch; skip to the next one.
+
+    Never escapes the tool body — :meth:`McpToolContext.request_inputs` catches it.
+    A plain ``Exception`` so a tool's own ``except Exception`` cannot swallow it
+    before the batch loop sees it would be wrong; the batch loop is the only
+    handler and it is always the caller of ``request_input``.
+    """
+
+
+class InputBatch:
+    """Collects several questions into *one* round trip.
+
+    ``request_inputs()`` installs a batch on the context, runs the questions in
+    order, and raises a single :class:`McpInputRequired` carrying every question
+    that is still unanswered.  Each ``request_input`` inside the batch either
+    returns its already-supplied answer or records itself here.
+    """
+
+    __slots__ = ("data", "pending")
+
+    def __init__(self) -> None:
+        self.pending: list[InputRequest] = []
+        self.data: dict[str, Any] = {}
+
+    def add(self, request: InputRequest) -> None:
+        if all(existing.key != request.key for existing in self.pending):
+            self.pending.append(request)
+
+    def empty(self) -> bool:
+        return not self.pending
 
 
 def _b64(raw: bytes) -> str:
@@ -301,16 +351,17 @@ def build_input_required_result(
     """
     codec = call.codec or default_codec()
     data = {**call.data, **pending.data}
+    requests = pending.requests
     state = codec.encode(
         tool=tool,
         digest=call.digest,
-        pending=[pending.request.key],
+        pending=[r.key for r in requests],
         answers=call.answers,
         data=data,
         method=call.method,
     )
     return {
         "resultType": RESULT_TYPE_INPUT_REQUIRED,
-        "inputRequests": {pending.request.key: pending.request.to_wire()},
+        "inputRequests": {r.key: r.to_wire() for r in requests},
         "requestState": state,
     }

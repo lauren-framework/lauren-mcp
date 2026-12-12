@@ -692,3 +692,31 @@ class TestMakeProxyBinderUnbind:
 
         # Shutdown should not raise even though client.close() raises
         await app.shutdown()  # should not raise
+
+    async def test_input_required_is_forwarded_untouched(self):
+        """A proxied server's ``input_required`` must reach the caller intact."""
+        envelope = {
+            "resultType": "input_required",
+            "inputRequests": {"who": {"method": "elicitation/create", "params": {}}},
+            "requestState": "signed-state",
+        }
+        client = MagicMock()
+        client.call_tool = AsyncMock(return_value=dict(envelope))
+        target = _RemoteToolTarget(client, "remote_tool")
+        result = await target.call()
+        assert result == envelope
+        assert not isinstance(result, ToolOutput)
+
+
+class TestCoerceToolResultPassesMRTR:
+    def test_input_required_envelope_is_not_reshaped(self):
+        from lauren_mcp.server._handlers import _coerce_tool_result
+
+        envelope = {
+            "resultType": "input_required",
+            "inputRequests": {"k": {"method": "elicitation/create", "params": {}}},
+            "requestState": "s",
+        }
+        meta = MagicMock()
+        meta.structured_output = None
+        assert _coerce_tool_result(envelope, meta) == envelope
