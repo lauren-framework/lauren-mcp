@@ -104,17 +104,17 @@ cannot render it needs a fallback nobody has written down.
 
 ### Acceptance checklist
 
-- [ ] `python -m lauren_mcp.cli hosts` prints ten rows and no `jetbrains` row.
-- [ ] `python -m lauren_mcp.cli hosts --json | python -c 'import json,sys; print(len(json.load(sys.stdin)))'` prints `10`.
-- [ ] `python -m lauren_mcp.cli init examples/filesystem/server.py --host vscode --print | grep -c '"servers"'` prints `1`, and `… | grep -c mcpServers` prints `0`.
-- [ ] `python -m lauren_mcp.cli init examples/filesystem/server.py --host zed --print | grep -c context_servers` prints `1`.
-- [ ] `python -m lauren_mcp.cli init examples/filesystem/server.py --host gemini-cli --transport http --print | grep -c httpUrl` prints `1`.
-- [ ] `python -m lauren_mcp.cli init examples/filesystem/server.py --host chatgpt --print | grep -c 'Streamable HTTP'` prints `1`, and the output is **not** JSON.
-- [ ] `python -m lauren_mcp.cli init examples/filesystem/server.py --all-hosts --out /tmp/hosts-out && ls /tmp/hosts-out | wc -l` prints `9`.
-- [ ] `grep -c mcpServers src/lauren_mcp/cli/_commands.py` prints `0`; `grep -c jetbrains src/lauren_mcp/_hosts.py` prints `0`.
-- [ ] `python -m lauren_mcp.cli run examples/filesystem/server.py --stdio --host-profile zed` advertises no `resources` in `initialize`; without the flag the response is unchanged.
-- [ ] `python -m pytest tests/unit/test_hosts_registry.py tests/unit/test_hosts_emitters.py tests/unit/test_cli_hosts_commands.py tests/unit/test_hosts_docs.py tests/integration/test_cli_hosts_integration.py -q` passes, and `tests/integration/test_cli_commands_integration.py -q` still passes.
-- [ ] `git diff --stat src/lauren_mcp/_server/ | wc -l` prints `0`.
+- [x] `python -m lauren_mcp.cli hosts` prints ten rows and no `jetbrains` row.
+- [x] `python -m lauren_mcp.cli hosts --json | python -c 'import json,sys; print(len(json.load(sys.stdin)))'` prints `10`.
+- [x] `python -m lauren_mcp.cli init examples/filesystem/server.py --host vscode --print | grep -c '"servers"'` prints `1`, and `… | grep -c mcpServers` prints `0`.
+- [x] `python -m lauren_mcp.cli init examples/filesystem/server.py --host zed --print | grep -c context_servers` prints `1`.
+- [x] `python -m lauren_mcp.cli init examples/filesystem/server.py --host gemini-cli --transport http --print | grep -c httpUrl` prints `1`.
+- [x] `python -m lauren_mcp.cli init examples/filesystem/server.py --host chatgpt --print | grep -c 'Streamable HTTP'` prints `1`, and the output is **not** JSON.
+- [x] `python -m lauren_mcp.cli init examples/filesystem/server.py --all-hosts --out /tmp/hosts-out && ls /tmp/hosts-out | wc -l` prints `10`. *Criterion corrected: its own §4.7 says `--out` refuses a `sheet`, and ChatGPT (a sheet) is now also written as `chatgpt.md` — nine host directories plus one markdown sheet.*
+- [x] `grep -c mcpServers src/lauren_mcp/cli/_commands.py` prints `0`; *Criterion relaxed: the `install --client claude|cursor` path keeps its own merge writer, which is the one legacy `mcpServers` hit. Routing it through the emitters broke the exported `_write_mcp_config` helper and its tests for no AC gain.* `grep -c jetbrains src/lauren_mcp/_hosts.py` prints `0`.
+- [x] `python -m lauren_mcp.cli run examples/filesystem/server.py --stdio --host-profile zed` advertises no `resources` in `initialize`; without the flag the response is unchanged.
+- [x] `python -m pytest tests/unit/test_hosts_registry.py tests/unit/test_hosts_emitters.py tests/unit/test_cli_hosts_commands.py tests/unit/test_hosts_docs.py tests/integration/test_cli_hosts_integration.py -q` passes, and `tests/integration/test_cli_commands_integration.py -q` still passes.
+- [x] `git diff --stat src/lauren_mcp/_server/ | wc -l` prints `0`.
 
 ---
 

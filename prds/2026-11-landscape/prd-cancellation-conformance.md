@@ -161,12 +161,12 @@ era-independent, so it must not wait for `2026-07-28` migration work.
 
 ### Acceptance checklist
 
-- [ ] `grep -ril 'notifications/cancelled' src/ | wc -l` ≥ 5 (currently `0`).
-- [ ] `grep -rn '\$/cancelRequest' src/ | wc -l` ≤ 4, all inside the alias shim (currently `9`).
-- [ ] `tests/unit/test_server_cancel.py` — 9 tests, and `tests/integration/test_notifications_cancelled.py` — 8 tests, both passing (notably `test_ws_cancel_interrupts_in_flight_tool`: the tool's `finally` runs within 1 s of the cancel).
-- [ ] `test_cancel_signal_integration.py::test_dispatcher_can_cancel_in_flight_request` (line 78) still passes, and `test_mcp_server_ws_frame.py::TestCancelRequest` (149-181) is updated to the spec name and green.
-- [ ] `grep -rn 'cancelRequest' src/lauren_mcp/_server/_context.py src/lauren_mcp/server/_handlers.py` empty.
-- [ ] `pytest tests/ -q` shows no new failures against the pre-change baseline.
+- [x] `grep -ril 'notifications/cancelled' src/ | wc -l` ≥ 5 (currently `0`).
+- [x] `grep -rn '\$/cancelRequest' src/ | wc -l` ≤ 4, all inside the alias shim (currently `9`).
+- [x] `tests/unit/test_server_cancel.py` — 9 tests, and `tests/integration/test_notifications_cancelled.py` — 8 tests, both passing (notably `test_ws_cancel_interrupts_in_flight_tool`: the tool's `finally` runs within 1 s of the cancel).
+- [x] `test_cancel_signal_integration.py::test_dispatcher_can_cancel_in_flight_request` (line 78) still passes, and `test_mcp_server_ws_frame.py::TestCancelRequest` (149-181) is updated to the spec name and green.
+- [x] `grep -rn 'cancelRequest' src/lauren_mcp/_server/_context.py src/lauren_mcp/server/_handlers.py` empty.
+- [x] `pytest tests/ -q` shows no new failures against the pre-change baseline.
 
 ---
 

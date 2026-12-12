@@ -20,6 +20,7 @@ _SENSITIVE = frozenset(
     {
         "authorization",
         "cookie",
+        "mcp-session-id",
         "proxy-authorization",
         "access_token",
         "refresh_token",

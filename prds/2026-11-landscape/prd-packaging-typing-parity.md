@@ -110,19 +110,19 @@ legacy-path behaviour.
 
 Each item is a command with an expected result; together they seed the CI jobs in §4.4.
 
-- [ ] `grep -rn "lauren-mcp\[sse\]\|lauren-mcp\[otel\]" src/ README.md docs/ | wc -l` → `0` (currently `12 + 1 + 1`).
-- [ ] `python -c "import tomllib;print(sorted(tomllib.load(open('pyproject.toml','rb'))['project']['optional-dependencies']))"` → `['all','cli','http','msgspec','otel','pydantic','sse','ws']` (`sse` only as a deprecated alias, §4.3).
-- [ ] For every extra `X` in that list: `pip install --dry-run "lauren-mcp[$X]"` emits no `does not provide the extra`.
-- [ ] `nox -s build` then `python -c "import zipfile,glob;z=zipfile.ZipFile(glob.glob('dist/lauren_mcp-*.whl')[0]);print([n for n in z.namelist() if 'py.typed' in n or 'llms' in n])"` → `lauren_mcp/py.typed` and `lauren_mcp/llms-full.txt`, no `llms.txt`.
-- [ ] `grep -c "llms.txt" pyproject.toml` → `1` (sdist `include` only; today `62` and `73`).
-- [ ] `mypy --strict tests/typing/test_public_api.py` → exit `0`, and `reveal_type(add)` there shows `def (a: int, b: int) -> int`.
-- [ ] `grep -c "TypeVar" src/lauren_mcp/server/_decorators.py` → `≥ 1` (currently `0`).
-- [ ] `grep -c '^## \[Unreleased\]' CHANGELOG.md` → `1`; `grep -c '^## \[1\.' CHANGELOG.md` → `5`.
-- [ ] `test -f SECURITY.md` and it contains `anyio`, `lauren`, `mcp` and a 90-day disclosure window.
-- [ ] `grep -rn "from mcp import\|mcp>=\|mcp==" pyproject.toml src/ | wc -l` → `0` (§4.6).
-- [ ] `.github/workflows/tests.yml` has jobs `floor`, `ceiling`, `prerelease`, `extras`, `typing`, `wheel-contents`, all green on the PR branch.
-- [ ] `README.md:86`–`95` and `docs/getting-started/installation.md:11`–`18` list the same extras in the same order (asserted by `tests/docs/test_reference_docs.py`).
-- [ ] `grep -n 'lauren-mcp Advantages' prds/2026-11-landscape/prd-packaging-typing-parity.md` → hit (§8).
+- [x] `grep -rn "lauren-mcp\[sse\]\|lauren-mcp\[otel\]" src/ README.md docs/ | wc -l` → `0` (currently `12 + 1 + 1`).
+- [x] `python -c "import tomllib;print(sorted(tomllib.load(open('pyproject.toml','rb'))['project']['optional-dependencies']))"` → `['all','cli','http','msgspec','otel','pydantic','sse','ws']` (`sse` only as a deprecated alias, §4.3).
+- [x] For every extra `X` in that list: `pip install --dry-run "lauren-mcp[$X]"` emits no `does not provide the extra`.
+- [x] `nox -s build` then `python -c "import zipfile,glob;z=zipfile.ZipFile(glob.glob('dist/lauren_mcp-*.whl')[0]);print([n for n in z.namelist() if 'py.typed' in n or 'llms' in n])"` → `lauren_mcp/py.typed` and `lauren_mcp/llms-full.txt`, no `llms.txt`.
+- [x] `grep -c "llms.txt" pyproject.toml` → `1` (sdist `include` only; today `62` and `73`).
+- [x] `mypy --strict tests/typing/test_public_api.py` → exit `0`, and `reveal_type(add)` there shows `def (a: int, b: int) -> int`.
+- [x] `grep -c "TypeVar" src/lauren_mcp/server/_decorators.py` → `≥ 1` (currently `0`).
+- [x] `grep -c '^## \[Unreleased\]' CHANGELOG.md` → `1`; `grep -c '^## \[1\.' CHANGELOG.md` → `5`.
+- [x] `test -f SECURITY.md` and it contains `anyio`, `lauren`, `mcp` and a 90-day disclosure window.
+- [x] `grep -rn "from mcp import\|mcp>=\|mcp==" pyproject.toml src/ | wc -l` → `0` (§4.6).
+- [x] `.github/workflows/tests.yml` has jobs `floor`, `ceiling`, `prerelease`, `extras`, `typing`, `wheel-contents`, all green on the PR branch.
+- [x] `README.md:86`–`95` and `docs/getting-started/installation.md:11`–`18` list the same extras in the same order (asserted by `tests/docs/test_reference_docs.py`).
+- [x] `grep -n 'lauren-mcp Advantages' prds/2026-11-landscape/prd-packaging-typing-parity.md` → hit (§8).
 
 ---
 

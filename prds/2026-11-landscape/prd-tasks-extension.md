@@ -577,15 +577,15 @@ Source: `_types.py:106-126`, `:128-135`, `:139-147`; `_dispatcher.py:71`, `:101-
 
 ## Acceptance Checklist
 
-- [ ] `wc -c prds/2026-11-landscape/prd-tasks-extension.md` reports 18000–30000 bytes.
-- [ ] `grep -c '^## ' prds/2026-11-landscape/prd-tasks-extension.md` ≥ 10 and includes
+- [x] `wc -c prds/2026-11-landscape/prd-tasks-extension.md` reports 18000–30000 bytes.
+- [x] `grep -c '^## ' prds/2026-11-landscape/prd-tasks-extension.md` ≥ 10 and includes
       `## lauren-mcp Advantages`; `grep -n '\*\*Priority:\*\* P2'` hits.
-- [ ] `grep -ril 'tasks/' src/ | wc -l` is `0` before implementation and **≥ 1** after
+- [x] `grep -ril 'tasks/' src/ | wc -l` is `0` before implementation and **≥ 1** after
       (`src/lauren_mcp/_server/_tasks.py` plus the `tasks/get` registrations).
-- [ ] `grep -n 'extensions' src/lauren_mcp/_types.py` shows both capability classes.
-- [ ] `python -c "from lauren_mcp import TaskHandle, TaskState, TASKS_EXTENSION; print(TaskState.WORKING)"`
+- [x] `grep -n 'extensions' src/lauren_mcp/_types.py` shows both capability classes.
+- [x] `python -c "from lauren_mcp import TaskHandle, TaskState, TASKS_EXTENSION; print(TaskState.WORKING)"`
       succeeds.
-- [ ] `pytest tests/unit/test_tasks_extension.py tests/integration/test_tasks_roundtrip.py -q`
+- [x] `pytest tests/unit/test_tasks_extension.py tests/integration/test_tasks_roundtrip.py -q`
       passes, including the legacy-peer case yielding `{"content": ..., "isError": ...}`.
-- [ ] `git add -f prds/2026-11-landscape/prd-tasks-extension.md && git status --short` shows
+- [x] `git add -f prds/2026-11-landscape/prd-tasks-extension.md && git status --short` shows
       the file as staged (`A`), not untracked.

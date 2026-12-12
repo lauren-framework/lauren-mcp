@@ -451,17 +451,17 @@ async def test_generated_manifest_matches_published_schema(generated_manifest):
 
 ## Acceptance Criteria
 
-- [ ] `lmcp registry-init tests/fixtures/registry/remote_server.py:RemoteServer --url https://weather.acme.com --env-secret ACME_API_KEY --dry-run` prints JSON with `remotes[0].url == "https://weather.acme.com/mcp"`, `remotes[0].type == "streamable-http"`, no `packages` key, and an `env` entry with `isSecret: true`.
-- [ ] Without `--dry-run` it writes `server.json` and nothing else (`git status --short` shows only `?? server.json`).
-- [ ] `--name acme-weather` fails with exit 1 and "must contain exactly one '/'".
-- [ ] `--stdio --url https://x/mcp` fails unless `--both` is passed.
-- [ ] `lmcp registry-validate server.json` exits 0 on the generated file and 1 on a version-drifted copy (`--strict` differing only in severity for non-schema findings).
-- [ ] `lmcp registry-validate --check-pypi server.json` exits 1 printing `mcp-name: io.github.lauren-framework/lauren-mcp` when `README.md` lacks it, and 0 once added (E-126).
-- [ ] `pytest -q tests/unit/test_registry_manifest.py tests/unit/test_registry_cli.py` passes.
-- [ ] `tests/integration/test_registry_schema_integration.py::test_generated_manifest_matches_published_schema` validates the generated manifest against `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json` with `LMCP_NETWORK_TESTS=1`, and skips cleanly otherwise.
-- [ ] `python -c "import lauren_mcp.cli"` works with only `lauren` + `anyio` installed, and `pytest -q` shows no new failures (E-222).
-- [ ] `pip install .` then `lmcp --help` lists both commands; `pyproject.toml:47-48` still declares exactly one console script (E-224).
-- [ ] `README.md` / `src/lauren_mcp/llms-full.txt` document the publish flow, the six ownership methods (E-125) and the immutable-version rule (E-127).
+- [x] `lmcp registry-init tests/fixtures/registry/remote_server.py:RemoteServer --url https://weather.acme.com --env-secret ACME_API_KEY --dry-run` prints JSON with `remotes[0].url == "https://weather.acme.com/mcp"`, `remotes[0].type == "streamable-http"`, no `packages` key, and an `env` entry with `isSecret: true`.
+- [x] Without `--dry-run` it writes `server.json` and nothing else (`git status --short` shows only `?? server.json`).
+- [x] `--name acme-weather` fails with exit 1 and "must contain exactly one '/'".
+- [x] `--stdio --url https://x/mcp` fails unless `--both` is passed.
+- [x] `lmcp registry-validate server.json` exits 0 on the generated file and 1 on a version-drifted copy (`--strict` differing only in severity for non-schema findings).
+- [x] `lmcp registry-validate --check-pypi server.json` exits 1 printing `mcp-name: io.github.lauren-framework/lauren-mcp` when `README.md` lacks it, and 0 once added (E-126).
+- [x] `pytest -q tests/unit/test_registry_manifest.py tests/unit/test_registry_cli.py` passes.
+- [x] `tests/integration/test_registry_schema_integration.py::test_generated_manifest_matches_published_schema` validates the generated manifest against `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json` with `LMCP_NETWORK_TESTS=1`, and skips cleanly otherwise.
+- [x] `python -c "import lauren_mcp.cli"` works with only `lauren` + `anyio` installed, and `pytest -q` shows no new failures (E-222).
+- [x] `pip install .` then `lmcp --help` lists both commands; `pyproject.toml:47-48` still declares exactly one console script (E-224).
+- [x] `README.md` / `src/lauren_mcp/llms-full.txt` document the publish flow, the six ownership methods (E-125) and the immutable-version rule (E-127).
 
 ## 9. Open Questions
 

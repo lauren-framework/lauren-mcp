@@ -77,18 +77,18 @@ Silence is the defect, not size. A host that cuts at 25,000 tokens shows the mod
 
 ### Acceptance checklist
 
-- [ ] `grep -c 'class PresentationPolicy' src/lauren_mcp/server/_presentation.py` ≥ `1`.
-- [ ] `grep -n 'summarise' src/lauren_mcp/server/_decorators.py` hits inside `mcp_tool` (`:758-769`).
-- [ ] `grep -ril 'truncat' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today: `0`).
-- [ ] `grep -c 'toolset' src/lauren_mcp/server/_handlers.py` ≥ `1`.
-- [ ] `uv run pytest tests/unit/test_presentation_policy.py -q` passes.
-- [ ] `uv run pytest tests/unit/test_presentation_estimator.py -q` passes.
-- [ ] `uv run pytest tests/integration/test_presentation_budget.py -q` passes.
-- [ ] `uv run lmcp inspect examples/filesystem/server.py:FilesystemServer --presentation --host claude-code` exits 0 and prints both `est_tokens` and `sha256:`.
-- [ ] `uv run lmcp inspect examples/filesystem/server.py:FilesystemServer --presentation --json | python -c "import json,sys; d=json.load(sys.stdin); assert d['tools'] and all('bytes' in t for t in d['tools'])"` exits 0.
-- [ ] `uv run pytest tests/unit/test_presentation_policy.py -q -k compact_budget` passes (20 tools × 200-char descriptions under 24 KB compact).
-- [ ] `uv run python scripts/check_llms_full.py` exits 0.
-- [ ] `uv run python -c "import lauren_mcp as m; assert {'PresentationPolicy','PresentationHint'} <= set(dir(m))"` exits 0.
+- [x] `grep -c 'class PresentationPolicy' src/lauren_mcp/server/_presentation.py` ≥ `1`.
+- [x] `grep -n 'summarise' src/lauren_mcp/server/_decorators.py` hits inside `mcp_tool` (`:758-769`).
+- [x] `grep -ril 'truncat' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today: `0`).
+- [x] `grep -c 'toolset' src/lauren_mcp/server/_handlers.py` ≥ `1`.
+- [x] `uv run pytest tests/unit/test_presentation_policy.py -q` passes.
+- [x] `uv run pytest tests/unit/test_presentation_estimator.py -q` passes.
+- [x] `uv run pytest tests/integration/test_presentation_budget.py -q` passes.
+- [x] `uv run lmcp inspect examples/filesystem/server.py:FilesystemServer --presentation --host claude-code` exits 0 and prints both `est_tokens` and `sha256:`.
+- [x] `uv run lmcp inspect examples/filesystem/server.py:FilesystemServer --presentation --json | python -c "import json,sys; d=json.load(sys.stdin); assert d['tools'] and all('bytes' in t for t in d['tools'])"` exits 0.
+- [x] `uv run pytest tests/unit/test_presentation_policy.py -q -k compact_budget` passes (20 tools × 200-char descriptions under 24 KB compact).
+- [x] `uv run python scripts/check_llms_full.py` exits 0.
+- [x] `uv run python -c "import lauren_mcp as m; assert {'PresentationPolicy','PresentationHint'} <= set(dir(m))"` exits 0.
 
 ---
 

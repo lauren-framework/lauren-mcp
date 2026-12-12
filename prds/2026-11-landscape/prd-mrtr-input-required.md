@@ -154,18 +154,18 @@ the definition, not an interpretation.
 
 ### 2.1 Acceptance criteria
 
-- [ ] `grep -rn 'resultType' src/lauren_mcp/ | wc -l` returns ≥ 1.
-- [ ] `grep -rn 'input_required' src/lauren_mcp/ | wc -l` returns ≥ 1.
-- [ ] `grep -rn 'requestState' src/lauren_mcp/ | wc -l` returns ≥ 1.
-- [ ] `pytest tests/unit/test_mrtr.py -q` passes, including `test_codec_rejects_forged_mac`,
+- [x] `grep -rn 'resultType' src/lauren_mcp/ | wc -l` returns ≥ 1.
+- [x] `grep -rn 'input_required' src/lauren_mcp/ | wc -l` returns ≥ 1.
+- [x] `grep -rn 'requestState' src/lauren_mcp/ | wc -l` returns ≥ 1.
+- [x] `pytest tests/unit/test_mrtr.py -q` passes, including `test_codec_rejects_forged_mac`,
       `test_codec_rejects_wrong_tool`, `test_codec_rejects_expired`, and
       `test_request_input_raises_input_required_on_modern_peer`.
-- [ ] `pytest tests/integration/test_mrtr_roundtrip.py -q` passes, including
+- [x] `pytest tests/integration/test_mrtr_roundtrip.py -q` passes, including
       `test_two_round_trip_resume` and `test_legacy_peer_still_gets_elicitation_create`.
-- [ ] A raw `tools/call` over Streamable HTTP returns `resultType == "input_required"` with a
+- [x] A raw `tools/call` over Streamable HTTP returns `resultType == "input_required"` with a
       `requestState` the next `tools/call` accepts (`test_result_shape_matches_schema`).
-- [ ] `python -c "from lauren_mcp import McpInputRequired, MrtrStateCodec"` exits 0.
-- [ ] `pytest tests/ -q` shows no new failures against the pre-change baseline.
+- [x] `python -c "from lauren_mcp import McpInputRequired, MrtrStateCodec"` exits 0.
+- [x] `pytest tests/ -q` shows no new failures against the pre-change baseline.
 
 ---
 

@@ -474,18 +474,18 @@ Run with `nox -s tests_unit`, `nox -s tests_integration`, `nox -s coverage`.
 
 ## 9. Acceptance Criteria
 
-- [ ] public surface present — `python -c "from lauren_mcp.lifecycle import FEATURES, FeatureRecord, LifecycleStatus, deprecated_features, warn_feature; print(len(FEATURES))"`
-- [ ] six deprecated keys, none removed, all naming a replacement — `python -c "from lauren_mcp.lifecycle import deprecated_features as d; assert all(f.removed_in is None and f.replacement for f in d()); print(sorted(f.key for f in d()))"`
-- [ ] no behaviour removed — `git diff --stat HEAD -- src/lauren_mcp/_server/` shows additive hunks only, and
+- [x] public surface present — `python -c "from lauren_mcp.lifecycle import FEATURES, FeatureRecord, LifecycleStatus, deprecated_features, warn_feature; print(len(FEATURES))"`
+- [x] six deprecated keys, none removed, all naming a replacement — `python -c "from lauren_mcp.lifecycle import deprecated_features as d; assert all(f.removed_in is None and f.replacement for f in d()); print(sorted(f.key for f in d()))"`
+- [x] no behaviour removed — `git diff --stat HEAD -- src/lauren_mcp/_server/` shows additive hunks only, and
       `grep -rn "NotImplementedError" src/lauren_mcp/_server/_context.py` is empty
-- [ ] warning fires once per process per feature — `pytest tests/unit/test_lifecycle_registry.py -k warn_once`
-- [ ] warning suppressible — `LAUREN_MCP_LIFECYCLE_WARNINGS=0 pytest tests/unit/test_lifecycle_registry.py -k suppressed`
-- [ ] `ctx.log` still emits `notifications/message` — `pytest tests/integration/test_lifecycle_warnings.py -k legacy_peer`
-- [ ] docs table generated, not hand-written — `python scripts/generate_deprecation_table.py && python scripts/generate_deprecation_table.py --check`
-- [ ] registry/doc drift fails the build — `pytest tests/unit/test_lifecycle_registry.py -k checked_in_table`
-- [ ] CLI surfaces the table — `lmcp inspect --features | grep -c deprecated` ≥ 6
-- [ ] no new runtime dependency — `grep -A4 "^dependencies" pyproject.toml` lists only `lauren` and `anyio`
-- [ ] gates green — `nox -s tests`, `nox -s lint`, `nox -s typecheck`, `nox -s docs`
+- [x] warning fires once per process per feature — `pytest tests/unit/test_lifecycle_registry.py -k warn_once`
+- [x] warning suppressible — `LAUREN_MCP_LIFECYCLE_WARNINGS=0 pytest tests/unit/test_lifecycle_registry.py -k suppressed`
+- [x] `ctx.log` still emits `notifications/message` — `pytest tests/integration/test_lifecycle_warnings.py -k legacy_peer`
+- [x] docs table generated, not hand-written — `python scripts/generate_deprecation_table.py && python scripts/generate_deprecation_table.py --check`
+- [x] registry/doc drift fails the build — `pytest tests/unit/test_lifecycle_registry.py -k checked_in_table`
+- [x] CLI surfaces the table — `lmcp inspect --features | grep -c deprecated` ≥ 6
+- [x] no new runtime dependency — `grep -A4 "^dependencies" pyproject.toml` lists only `lauren` and `anyio`
+- [x] gates green — `nox -s tests`, `nox -s lint`, `nox -s typecheck`, `nox -s docs`
 
 ---
 
