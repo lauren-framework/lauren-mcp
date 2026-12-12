@@ -18,6 +18,7 @@ SCHEMA_VERSION = 1
 SUPPORTED_OPS = (
     "list_tools",
     "list_resources",
+    "list_resource_templates",
     "list_prompts",
     "call_tool",
     "read_resource",
@@ -75,6 +76,7 @@ def catalogue_document(
     tools: list[Any],
     resources: list[Any],
     prompts: list[Any],
+    templates: list[dict[str, Any]] | None = None,
     *,
     steps: list[dict[str, Any]] | None = None,
     server: dict[str, Any] | None = None,
@@ -85,6 +87,15 @@ def catalogue_document(
         "server": server or {},
         "tools": [_tool(t) for t in tools],
         "resources": [_resource(r) for r in resources],
+        "resourceTemplates": [
+            {
+                "uriTemplate": t.get("uriTemplate", ""),
+                "name": t.get("name", t.get("uriTemplate", "")),
+                **({"description": t["description"]} if t.get("description") else {}),
+                **({"mimeType": t["mimeType"]} if t.get("mimeType") else {}),
+            }
+            for t in (templates or [])
+        ],
         "prompts": [_prompt(p) for p in prompts],
     }
     if steps is not None:
@@ -101,11 +112,16 @@ def render_catalogue(doc: dict[str, Any]) -> str:
         schema = json.dumps(tool["inputSchema"], sort_keys=True)
         lines.append(f"  {tool['name']}: {tool['description']}")
         lines.append(f"    inputSchema: {schema}")
+    templates = doc.get("resourceTemplates") or []
     resources = doc["resources"]
     lines.append(f"\nResources ({len(resources)}):")
     for resource in resources:
         mime = f" [{resource.get('mimeType')}]" if resource.get("mimeType") else ""
         lines.append(f"  {resource['uri']}{mime}: {resource['name']}")
+    if templates:
+        lines.append(f"\nResource templates ({len(templates)}):")
+        for template in templates:
+            lines.append(f"  {template['uriTemplate']}: {template['name']}")
     prompts = doc["prompts"]
     lines.append(f"\nPrompts ({len(prompts)}):")
     for prompt in prompts:

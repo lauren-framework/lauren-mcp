@@ -433,7 +433,14 @@ async def _inspect_drive(
     tools = await client.list_tools()
     resources = await client.list_resources()
     prompts = await client.list_prompts()
-    document = catalogue_document(tools, resources, prompts)
+    # A templated resource is a ResourceTemplate, not a Resource: it is served by its
+    # own method. A server that predates it answers -32601, which is not a failure of
+    # inspection — there is simply nothing to show.
+    try:
+        templates = await client.list_resource_templates()
+    except Exception:  # noqa: BLE001
+        templates = []
+    document = catalogue_document(tools, resources, prompts, templates)
     if as_json:
         typer.echo(_json.dumps(document, indent=2, default=str))
     else:
