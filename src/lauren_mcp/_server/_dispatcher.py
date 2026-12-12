@@ -293,7 +293,10 @@ class McpDispatcher:
                 message=f"Method not found: {request.method!r}",
             )
         try:
-            return await handler(params, request.id)
+            # A stream's acknowledgment is a Result as well, so a modern peer gets the
+            # same `resultType` stamping every other result does.
+            stream = await handler(params, request.id)
+            return stamp_result(stream, era)  # type: ignore[no-any-return]
         except McpInvalidParamsError as exc:
             return build_error_response(
                 id=request.id,
