@@ -716,6 +716,66 @@ class ResourcePolicy:
 exactly (canonicalised; no prefix match).  A token naming another resource is rejected
 even when `require_audience=False`.
 
+### JwksTokenVerifier
+
+Asymmetric token verification (RS256 / ES256) against a JWKS document. It is
+**optional**: the constructor raises `ImportError` unless `cryptography` is
+installed (the `jwt` extra), so the runtime dependencies stay
+`lauren`/`anyio`/`jsonschema`.
+
+```python
+from lauren_mcp import JwksTokenVerifier, OAuthSettings, ResourcePolicy
+
+settings = OAuthSettings(
+    verifier=JwksTokenVerifier("https://auth.example.com/jwks.json",
+                               issuer="https://auth.example.com"),
+    resource_policy=ResourcePolicy(canonical_uri="https://tools.example.com/mcp"),
+)
+```
+
+Only `RS256` (RSA >= 2048) and `ES256` (P-256) are accepted; `alg: none`, `HS*` and
+every other algorithm are rejected. The key is chosen by `kid` (an unknown `kid` is
+rejected, never tried against every key), the signature is checked before the payload
+is parsed, the URI must be https, and the key set is cached for `max_age` seconds.
+Audience, expiry and scope are still checked afterwards by `check_claims`.
+
+---
+### TokenVerifierChain
+
+Try several verifiers in order; the first that authenticates the token wins. Useful
+during an issuer or algorithm migration (an old HS256 key while moving to JWKS, or two
+authorization servers).
+
+```python
+from lauren_mcp import JwksTokenVerifier, TokenVerifierChain, HmacTokenVerifier
+
+verifier = TokenVerifierChain([
+    JwksTokenVerifier("https://auth.example.com/jwks.json"),
+    HmacTokenVerifier(legacy_secret),          # tokens still minted by the old issuer
+])
+```
+
+Each verifier raises `TokenRejected` for a token it does not own; a verifier that
+raises anything else is treated as unavailable for that token and the chain moves on,
+so one broken backend neither accepts nor rejects everything. Sync and async
+verifiers both work. Audience, expiry, scope and subject are still checked by
+`check_claims` after the chain returns.
+
+### Subject binding
+
+`ResourcePolicy(require_subject=True)` rejects a token with no `sub`.
+`subject_binding=(claim, expected_for)` additionally requires that claim to match the
+value `expected_for(subject)` returns for this request — for example the tenant
+resolved from the request path — so a valid token for another tenant is refused.
+
+```python
+policy = ResourcePolicy(
+    canonical_uri="https://tools.example.com/mcp",
+    subject_binding=("tenant", lambda subject: tenant_for_request(subject)),
+)
+```
+
+---
 ### TokenVerifier
 
 ```python

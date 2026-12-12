@@ -25,10 +25,12 @@ from ._mcp_version import LATEST, STABLE, SUPPORTED
 from ._resource import canonicalize_resource
 from ._server._auth import (
     HmacTokenVerifier,
+    JwksTokenVerifier,
     OAuthSettings,
     ResourcePolicy,
     TokenRejected,
     TokenVerifier,
+    TokenVerifierChain,
 )
 from ._server._context import LogLevel, McpToolContext
 from ._server._dispatcher import McpForbiddenError
@@ -165,6 +167,8 @@ __all__ = [
     "TokenVerifier",
     "TokenRejected",
     "HmacTokenVerifier",
+    "JwksTokenVerifier",
+    "TokenVerifierChain",
     "canonicalize_resource",
     "ClientCredentialsProvider",
     "CimdDocument",

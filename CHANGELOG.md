@@ -11,6 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TokenVerifierChain` (PRD #10): try several token verifiers in order, so an issuer
+  or algorithm migration does not need a flag day. The first verifier that
+  authenticates the token wins; one that raises a non-`TokenRejected` error is treated
+  as unavailable for that token rather than deciding for every request. Sync and async
+  verifiers both work, and audience/expiry/scope/subject are still checked afterwards.
+- Subject binding (PRD #10): `ResourcePolicy(require_subject=True)` rejects a token
+  with no `sub`, and `subject_binding=(claim, expected_for)` additionally requires
+  that claim to match the value derived from the authenticated subject for this
+  request, so a valid token issued for another tenant is refused.
+
+- `JwksTokenVerifier` (PRD #10): RS256/ES256 token verification against a JWKS
+  document, for deployments whose authorization server signs asymmetrically. It is
+  available behind the new `jwt` extra (`cryptography`), so the runtime dependencies
+  stay `lauren`/`anyio`/`jsonschema`; without the extra its constructor raises
+  `ImportError` rather than silently doing nothing. It accepts only RS256 (RSA >=
+  2048) and ES256 (P-256), selects the key by `kid` and rejects an unknown one,
+  verifies the signature before parsing the payload, requires an https `jwks_uri`,
+  and caches the key set for `max_age` seconds. Audience, expiry and scope are still
+  checked by `check_claims`, so the verifier cannot skip them.
+
 - Generic extension negotiation and the `io.modelcontextprotocol/tasks` extension
   (PRD #12): both capability objects gain `extensions`, and `@mcp_tool(task=True)`
   returns `{"task": {"taskId", "state"}}` immediately when the peer declared the

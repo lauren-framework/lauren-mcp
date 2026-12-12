@@ -94,6 +94,7 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 | `pip install "lauren-mcp[msgspec]"` | + msgspec.Struct schemas (`msgspec`) |
 | `pip install "lauren-mcp[cli]"` | + `lmcp` CLI, Uvicorn, and all client transport dependencies |
 | `pip install "lauren-mcp[otel]"` | + OpenTelemetry tracing (`opentelemetry-api`) |
+| `pip install "lauren-mcp[jwt]"` | + RS256/ES256 token verification (`cryptography`) |
 | `pip install "lauren-mcp[all]"` | Everything, including the `lmcp` CLI |
 
 Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no upstream `mcp` SDK). See the
