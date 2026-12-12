@@ -796,13 +796,19 @@ class TestProtocolDeepCoverage:
             assert product["name"] == "Widget A"
             assert product["price"] == 9.99
 
-    async def test_resources_list_returns_resource_schema(self, product_app):
+    async def test_resources_list_withholds_templates(self, product_app):
         async with WsTestClient(product_app).connect("/mcp/ws") as conn:
             await _handshake(conn)
             resp = await _rpc(conn, "resources/list", 2)
-            resources = resp["result"]["resources"]
-            assert len(resources) >= 1
-            assert any("products" in r["uri"] for r in resources)
+            assert all("{" not in r["uri"] for r in resp["result"]["resources"])
+
+    async def test_resource_templates_list_returns_product_template(self, product_app):
+        async with WsTestClient(product_app).connect("/mcp/ws") as conn:
+            await _handshake(conn)
+            resp = await _rpc(conn, "resources/templates/list", 2)
+            templates = resp["result"]["resourceTemplates"]
+            assert any("products" in t["uriTemplate"] for t in templates)
+            assert all("{" in t["uriTemplate"] for t in templates)
 
     async def test_resources_read_returns_text_content(self, product_app):
         async with WsTestClient(product_app).connect("/mcp/ws") as conn:

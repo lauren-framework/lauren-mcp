@@ -5,10 +5,10 @@
    "reason": "needs a client driver for the suite's client mode"
   }
  },
- "date": "2026-12-11",
+ "date": "2026-12-12",
  "era": {
-  "legacy": 18,
-  "modern": 31
+  "legacy": 20,
+  "modern": 32
  },
  "gate": {
   "policy": "legacy is frozen; modern may only grow",
@@ -29,7 +29,9 @@
   "legacy/initialize-echo-2025-11-25": "pass",
   "legacy/initialize-unknown-version": "pass",
   "legacy/prompts-get": "pass",
+  "legacy/resources-list-excludes-templates": "pass",
   "legacy/resources-read": "pass",
+  "legacy/resources-templates-list": "pass",
   "legacy/stateless-http-call-without-session": "pass",
   "legacy/stateless-http-get-405": "pass",
   "legacy/stateless-http-initialize-mints-no-session": "pass",
@@ -61,6 +63,7 @@
   "modern/prompts-list-envelope-stdio": "pass",
   "modern/resources-list-envelope-http": "pass",
   "modern/resources-list-envelope-stdio": "pass",
+  "modern/resources-templates-list-envelope": "pass",
   "modern/tools-call-result-type-http": "pass",
   "modern/tools-call-result-type-stdio": "pass",
   "modern/tools-call-sessionless-http": "pass",
@@ -74,8 +77,8 @@
   "local": {
    "debt": 0,
    "fail": 0,
-   "pass": 49,
-   "total": 49
+   "pass": 52,
+   "total": 52
   },
   "official": {
    "pass": 24,

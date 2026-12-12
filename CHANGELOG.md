@@ -9,7 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **Templated resources were advertised as concrete resources, and
+  `resources/templates/list` did not exist.** `resources/list` emitted
+  `{"uri": "memory://conversations/{conversation_id}"}`; `Resource.uri` must be a
+  concrete URI, so a client rendered a resource it could not read. Templated
+  resources are now served by the (previously `-32601`) `resources/templates/list`
+  as `{"resourceTemplates": [{"uriTemplate": ..., "name": ...}]}`, unrendered;
+  `resources/read` still resolves a rendered URI against the template. `resources/list`
+  is unchanged for a server with no templates, and `resources/templates/list` returns
+  `{"resourceTemplates": []}` there. Both eras answer the method.
+  **Behaviour change:** a templated URI is no longer listed by `resources/list`; read
+  it from `resources/templates/list` instead.
+  Covered by the `legacy/resources-templates-list` spec-pinned conformance scenario.
 
 ## [2.1.0] — 2026-12-12
 

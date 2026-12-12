@@ -1247,15 +1247,31 @@ def make_tools_call_handler(
 # ---------------------------------------------------------------------------
 
 
+def is_uri_template(uri: str) -> bool:
+    """True when *uri* declares an RFC 6570 template rather than a concrete URI.
+
+    ``Resource.uri`` must be a concrete URI; a URI with a placeholder belongs in
+    ``resources/templates/list`` as ``ResourceTemplate.uriTemplate``.
+    """
+    return "{" in uri
+
+
 def make_resources_list_handler(
     resources: list[McpResourceMeta] | Callable[[], list[McpResourceMeta]],
 ) -> _Handler:
-    """Return an async handler for resources/list."""
+    """Return an async handler for resources/list.
+
+    Templated resources are filtered out: ``resources/list`` advertises only
+    concrete URIs.  They are served by
+    :func:`make_resource_templates_list_handler` instead.
+    """
     get_resources = resources if callable(resources) else (lambda: resources)
 
     async def handler(req: JsonRpcRequest) -> dict[str, Any]:
         result = []
         for r in get_resources():
+            if is_uri_template(r.uri_template):
+                continue
             entry: dict[str, Any] = {
                 "uri": r.uri_template,
                 "name": r.name,
@@ -1272,6 +1288,42 @@ def make_resources_list_handler(
                     entry["annotations"] = ann_dict
             result.append(entry)
         return {"resources": result}
+
+    return handler
+
+
+def make_resource_templates_list_handler(
+    resources: list[McpResourceMeta] | Callable[[], list[McpResourceMeta]],
+) -> _Handler:
+    """Return an async handler for resources/templates/list.
+
+    Only templated resources are advertised, as ``uriTemplate`` (unrendered) —
+    the spec's ``ResourceTemplate``, served by this method, not
+    ``resources/list``.
+    """
+    get_resources = resources if callable(resources) else (lambda: resources)
+
+    async def handler(req: JsonRpcRequest) -> dict[str, Any]:
+        result = []
+        for r in get_resources():
+            if not is_uri_template(r.uri_template):
+                continue
+            entry: dict[str, Any] = {
+                "uriTemplate": r.uri_template,
+                "name": r.name,
+            }
+            if r.title is not None:
+                entry["title"] = r.title
+            if r.description is not None:
+                entry["description"] = r.description
+            if r.mime_type is not None:
+                entry["mimeType"] = r.mime_type
+            if r.annotations is not None:
+                ann_dict = r.annotations.to_dict()
+                if ann_dict:
+                    entry["annotations"] = ann_dict
+            result.append(entry)
+        return {"resourceTemplates": result}
 
     return handler
 

@@ -575,10 +575,14 @@ class TestMakeMountBinderResourcesAndPrompts:
             names = {t["name"] for t in listing["result"]["tools"]}
             assert "rich_rich_tool" in names
 
-            # Resources are also registered (register_resource called at lines 84-86)
+            # Resources are also registered (register_resource called at lines 84-86).
+            # ``_RichServer``'s only resource is templated, so it is advertised by
+            # ``resources/templates/list``, not ``resources/list``.
             res_listing = await _ws_call(ws, 2, "resources/list")
-            # Resources appear — at least the one from _RichServer should be there
-            assert len(res_listing["result"]["resources"]) >= 1
+            assert res_listing["result"]["resources"] == []
+            tmpl_listing = await _ws_call(ws, 3, "resources/templates/list")
+            templates = tmpl_listing["result"]["resourceTemplates"]
+            assert any("rich_" in t["name"] for t in templates)
 
     async def test_mounted_prompts_registered(self):
         """Prompts from a mounted server are registered with prefix."""

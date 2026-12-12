@@ -17,9 +17,11 @@ Node process cannot reach an in-process app.
 
 Recorded in `tests/conformance/baseline.json`.
 
-**Repo-local scenarios: 46 total, 46 pass, 0 debt, 0 fail** (18 legacy, 28 modern; run with
+**Repo-local scenarios: 52 total, 52 pass, 0 debt, 0 fail** (20 legacy, 32 modern; run with
 `lmcp conformance --era all`, the default is legacy only). Ten of them are new with the
-sessionless Streamable HTTP work (see below).
+sessionless Streamable HTTP work (see below). Three more pin the `resources/templates/list`
+split: a templated resource is a `ResourceTemplate` served there, unrendered, and never
+appears in `resources/list`.
 
 **Official suite 0.1.16, server mode, active suite: 26 of 32 checks pass (81 %); by scenario
 name that is 24 of 30** (a scenario such as `dns-rebinding-protection` runs more than one check;
@@ -68,7 +70,7 @@ scenarios below.
   `2025-11-25`. Echoing each of the four advertised versions (`2024-11-05`, `2025-03-26`,
   `2025-06-18`, `2025-11-25`), unknown-version fallback, and the legacy HTTP+SSE transport
   are covered only by local scenarios.
-* **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 28
+* **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 32
   local `modern/*` scenarios are the only measurement: `server/discover` over stdio and
   Streamable HTTP, sessionless `tools/call` carrying the `_meta` envelope, the
   `-32602` answers for a malformed envelope and an unserved revision, and the result

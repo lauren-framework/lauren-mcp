@@ -128,7 +128,7 @@ def test_mcp_resource_title_stored_in_meta() -> None:
 
 async def test_resources_list_handler_includes_title() -> None:
     res = McpResourceMeta(
-        uri_template="files://{path}",
+        uri_template="files://data/file.txt",
         name="read_file",
         description=None,
         mime_type=None,
@@ -143,7 +143,7 @@ async def test_resources_list_handler_includes_title() -> None:
 
 async def test_resources_list_handler_omits_title_when_none() -> None:
     res = McpResourceMeta(
-        uri_template="files://{path}",
+        uri_template="files://data/file.txt",
         name="read_file",
         description=None,
         mime_type=None,
@@ -216,7 +216,7 @@ def test_mcp_resource_annotations_stored_in_meta() -> None:
 async def test_resources_list_handler_includes_annotations() -> None:
     ann = ResourceAnnotations(audience=["user"], priority=0.8)  # type: ignore[call-arg]
     res = McpResourceMeta(
-        uri_template="items://{id}",
+        uri_template="items://one",
         name="get_item",
         description=None,
         mime_type=None,
@@ -232,7 +232,7 @@ async def test_resources_list_handler_includes_annotations() -> None:
 @pytest.mark.skipif(not _RA_AVAILABLE, reason="ResourceAnnotations not yet in _types.py")
 async def test_resources_list_handler_omits_annotations_when_none() -> None:
     res = McpResourceMeta(
-        uri_template="items://{id}",
+        uri_template="items://one",
         name="get_item",
         description=None,
         mime_type=None,

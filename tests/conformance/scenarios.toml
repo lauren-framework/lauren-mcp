@@ -87,6 +87,36 @@ pins = "spec"
 assert = "result.contents[0].text == 'conformance'"
 
 [[scenario]]
+id = "legacy/resources-templates-list"
+era = "legacy"
+transport = "stdio"
+method = "resources/templates/list"
+pins = "spec"
+# A templated resource is a ResourceTemplate served by resources/templates/list,
+# with the template unrendered in ``uriTemplate`` -- not a concrete Resource in
+# resources/list.  This scenario was -32601 before the method was registered.
+assert = "all('{' in t.uriTemplate for t in result.resourceTemplates) and 'test://template/{id}/data' in [t.uriTemplate for t in result.resourceTemplates] and 'template_data' in [t.name for t in result.resourceTemplates]"
+
+[[scenario]]
+id = "legacy/resources-list-excludes-templates"
+era = "legacy"
+transport = "stdio"
+method = "resources/list"
+pins = "spec"
+# Resource.uri must be concrete; a template belongs in resources/templates/list.
+assert = "all('{' not in r.uri for r in result.resources) and 'test://template/{id}/data' not in [r.uri for r in result.resources] and 'test://static-text' in [r.uri for r in result.resources]"
+
+[[scenario]]
+id = "modern/resources-templates-list-envelope"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "resources/templates/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and 'template_data' in [t.name for t in result.resourceTemplates] and all('{' in t.uriTemplate for t in result.resourceTemplates) and all('uri' not in t for t in result.resourceTemplates)"
+
+[[scenario]]
 id = "legacy/prompts-get"
 era = "legacy"
 transport = "stdio"
