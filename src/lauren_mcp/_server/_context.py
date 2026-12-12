@@ -872,7 +872,7 @@ class McpToolContext:
             ELICITATION_METHOD,
             ElicitParams(message=message, requested_schema=schema).to_dict(),
         )
-        return self._accepted_content(key, raw if isinstance(raw, dict) else {}, schema)
+        return self._accepted_content(key, raw if isinstance(raw, dict) else {}, schema, flat=True)
 
     async def request_inputs(
         self,
@@ -967,9 +967,18 @@ class McpToolContext:
 
     @staticmethod
     def _accepted_content(
-        key: str, answer: dict[str, Any], schema: dict[str, Any]
+        key: str,
+        answer: dict[str, Any],
+        schema: dict[str, Any],
+        *,
+        flat: bool = False,
     ) -> dict[str, Any]:
-        """Content of an accepted elicitation answer, checked against *schema*."""
+        """Content of an accepted elicitation answer, checked against *schema*.
+
+        *flat* is the ``ctx.elicit`` convention, where a scalar ``response_type``
+        produces a single ``{"value": ...}`` property; an MRTR ``requestedSchema`` is
+        the author's own flat object, so its content is validated as-is.
+        """
         action = answer.get("action")
         if action != "accept":
             raise McpInputDeclined(key, str(action))
@@ -978,6 +987,10 @@ class McpToolContext:
             raise McpInvalidParamsError(
                 "inputResponses", f"inputResponses[{key!r}] is missing its content"
             )
+        if flat:
+            # `elicit(response_type=str|bool|...)` wraps a scalar in `value`; the
+            # synthesized schema is not the author's, so there is nothing to check.
+            return dict(content)
         from jsonschema import ValidationError, validate  # noqa: PLC0415
 
         try:
@@ -1034,7 +1047,8 @@ class McpToolContext:
         caps = self._client_capabilities
         if caps is None or caps.elicitation is None:
             raise McpUrlElicitationNotAvailable(
-                "The connected client did not advertise the 'elicitation' capability"
+                "The connected client did not advertise the 'elicitation' capability, "
+                "so it cannot support URL elicitation ('urlElicitation')"
             )
         elicitation_caps = caps.elicitation
         if not (isinstance(elicitation_caps, dict) and elicitation_caps.get("urlElicitation")):
