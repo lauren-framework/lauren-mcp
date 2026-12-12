@@ -8,7 +8,7 @@ from typing import Any
 from lauren import LaurenFactory, module
 from lauren.testing import TestClient
 
-from lauren_mcp import CachePolicy, McpServerModule, mcp_server, mcp_tool
+from lauren_mcp import CachePolicy, McpServerModule, mcp_resource, mcp_server, mcp_tool
 from lauren_mcp._era import META_REVISION_KEY
 from lauren_mcp._mcp_version import MODERN
 
@@ -22,6 +22,11 @@ class _Cached:
         """Echo."""
         return text
 
+    @mcp_resource("mem://cached/1")
+    async def one(self) -> str:
+        """A resource."""
+        return "value"
+
 
 @mcp_server("/mcp")
 class _Default:
@@ -29,6 +34,11 @@ class _Default:
     async def echo(self, text: str) -> str:
         """Echo."""
         return text
+
+    @mcp_resource("mem://default/1")
+    async def one(self) -> str:
+        """A resource."""
+        return "value"
 
 
 @mcp_server("/mcp", cache={"tools/list": CachePolicy(ttl_ms=5)})
@@ -38,9 +48,14 @@ class _PerMethod:
         """Echo."""
         return text
 
+    @mcp_resource("mem://per/1")
+    async def one(self) -> str:
+        """A resource."""
+        return "value"
 
-def _client(server: type) -> TestClient:
-    @module(imports=[McpServerModule.for_root(server, transport="streamable")])
+
+def _client(server: type, **for_root: Any) -> TestClient:
+    @module(imports=[McpServerModule.for_root(server, transport="streamable", **for_root)])
     class _App:
         pass
 
@@ -117,3 +132,59 @@ def test_per_method_policy_default_elsewhere() -> None:
     c = _client(_PerMethod)
     assert _rpc(c, "tools/list", _META)["ttlMs"] == 5
     assert _rpc(c, "prompts/list", _META)["ttlMs"] == 0
+
+
+def test_read_advertises_declared_policy() -> None:
+    """``resources/read`` is cacheable: a single declared policy reaches it too."""
+    res = _rpc(_client(_Cached), "resources/read", {**_META, "uri": "mem://cached/1"})
+    assert (res["resultType"], res["ttlMs"], res["cacheScope"]) == ("complete", 60_000, "public")
+
+
+def test_read_without_policy_is_no_cache_and_private() -> None:
+    res = _rpc(_client(_Default), "resources/read", {**_META, "uri": "mem://default/1"})
+    assert res["resultType"] == "complete"
+    assert (res["ttlMs"], res["cacheScope"]) == (0, "private")
+
+
+def test_for_root_cache_mapping_reaches_read() -> None:
+    """``for_root(cache={"resources/read": ...})`` keys on the method name."""
+    c = _client(_Default, cache={"resources/read": CachePolicy(ttl_ms=5000)})
+    res = _rpc(c, "resources/read", {**_META, "uri": "mem://default/1"})
+    assert (res["ttlMs"], res["cacheScope"]) == (5000, "private")
+    # Unnamed methods keep their defaults.
+    assert _rpc(c, "tools/list", _META)["ttlMs"] == 0
+
+
+def test_for_root_cache_overrides_class_declaration() -> None:
+    c = _client(_Cached, cache=CachePolicy(ttl_ms=9, scope="private"))
+    res = _rpc(c, "resources/read", {**_META, "uri": "mem://cached/1"})
+    assert (res["ttlMs"], res["cacheScope"]) == (9, "private")
+
+
+def test_read_legacy_shape_unchanged() -> None:
+    """A legacy peer gets the handler's result untouched: no cache fields."""
+    c = _client(_Cached)
+    sid = _legacy_session(c)
+    result = _rpc(c, "resources/read", {"uri": "mem://cached/1"}, **sid)
+    assert set(result) == {"contents"}
+    assert "resultType" not in result and "ttlMs" not in result and "cacheScope" not in result
+
+
+def _legacy_session(c: TestClient) -> dict[str, str]:
+    init = c.post(
+        "/mcp/",
+        content=json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 0,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {"name": "t", "version": "0"},
+                },
+            }
+        ).encode(),
+        headers={"content-type": "application/json"},
+    )
+    return {"mcp-session-id": init.headers["mcp-session-id"]}

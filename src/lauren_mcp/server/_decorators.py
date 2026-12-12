@@ -826,11 +826,12 @@ def mcp_server(
         path: The mount path for the MCP server endpoint (e.g. ``"/mcp"``).
         transport: One of ``"ws"``, ``"sse"``, ``"streamable"``, ``"both"``,
             or ``"all"``.
-        cache: Freshness advertised (``ttlMs`` / ``cacheScope``) on list results
-            for ``2026-07-28`` peers: one :class:`CachePolicy` for every list
-            method, or a mapping of list method (``"tools/list"``, ...) to
-            policy.  Default: ``ttlMs`` 0, ``cacheScope`` ``"private"``.  Legacy
-            peers never see these fields.
+        cache: Freshness advertised (``ttlMs`` / ``cacheScope``) on cacheable
+            results for ``2026-07-28`` peers: one :class:`CachePolicy` for every
+            method, or a mapping of method (``"tools/list"``, ``"resources/read"``,
+            ...) to policy.  Default: list methods advertise ``ttlMs`` 0 /
+            ``"public"``; ``resources/read`` advertises ``ttlMs`` 0 / ``"private"``
+            (a resource body is per-caller).  Legacy peers never see these fields.
         schema_validation: How the server's emitted tool schemas are checked
             against the JSON Schema metaschema at ``McpServerModule.for_root()``
             time: ``"off"``, ``"warn"`` (log each problem and record an OTel

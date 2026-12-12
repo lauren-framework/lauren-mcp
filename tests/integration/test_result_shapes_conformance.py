@@ -4,7 +4,8 @@ The reference is the 2026-07-28 schema's required (non-optional) members:
 ``CallToolResult.content``, ``GetPromptResult.messages``, ``ReadResourceResult.contents``,
 ``ListToolsResult.tools``, ``ListResourcesResult.resources``, ``ListPromptsResult.prompts``,
 ``CompleteResult.completion.values``, ``DiscoverResult.supportedVersions`` and
-``CacheableResult.ttlMs``/``cacheScope``, plus ``Result.resultType`` on every one.
+``CacheableResult.ttlMs``/``cacheScope`` on every cacheable result (the four list
+methods and ``resources/read``), plus ``Result.resultType`` on every one.
 """
 
 from __future__ import annotations
@@ -31,11 +32,21 @@ _REQUIRED = {
     "tools/list": {"tools"},
     "resources/list": {"resources"},
     "prompts/list": {"prompts"},
-    "resources/read": {"contents"},
+    "resources/read": {"contents", "ttlMs", "cacheScope"},
     "prompts/get": {"messages"},
     "tools/call": {"content"},
     "completion/complete": {"completion"},
     "server/discover": {"supportedVersions", "capabilities", "ttlMs", "cacheScope"},
+}
+
+#: ``ReadResourceResult extends CacheableResult``, so the cache fields are required.
+#: With no policy declared, a read advertises "do not cache" / private: a resource
+#: body is per-caller and ``ttlMs`` must still be present (``0``), not omitted.
+_CACHEABLE = {
+    "tools/list": ("ttlMs", "cacheScope"),
+    "resources/list": ("ttlMs", "cacheScope"),
+    "prompts/list": ("ttlMs", "cacheScope"),
+    "resources/read": ("ttlMs", "cacheScope"),
 }
 
 
@@ -138,3 +149,23 @@ def test_completion_values_is_a_list(client: TestClient) -> None:
     completion = body["result"]["completion"]
     assert isinstance(completion["values"], list)
     assert all(isinstance(v, str) for v in completion["values"])
+
+
+@pytest.mark.parametrize("method", sorted(_CACHEABLE))
+def test_cacheable_results_carry_cache_fields(client: TestClient, method: str) -> None:
+    """``CacheableResult`` requires ``ttlMs`` and ``cacheScope``; both must be present."""
+    params = {"uri": "mem://shapes/one"} if method == "resources/read" else {}
+    body = _modern(client, method, params)
+    assert "result" in body, body
+    result = body["result"]
+    assert set(_CACHEABLE[method]) <= set(result), result
+    assert isinstance(result["ttlMs"], int) and not isinstance(result["ttlMs"], bool)
+    assert result["cacheScope"] in ("public", "private")
+
+
+def test_undeclared_read_advertises_no_cache_and_private(client: TestClient) -> None:
+    """Default: a resource body is per-caller, so "do not cache" and ``private``."""
+    body = _modern(client, "resources/read", {"uri": "mem://shapes/one"})
+    assert "result" in body, body
+    assert body["result"]["ttlMs"] == 0
+    assert body["result"]["cacheScope"] == "private"

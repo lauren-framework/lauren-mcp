@@ -75,6 +75,30 @@ def test_from_declared_single_and_mapping() -> None:
     assert EnvelopePolicy.from_declared(None).policy_for("tools/list") == CachePolicy()
 
 
+def test_read_is_cacheable_and_defaults_to_no_cache_private() -> None:
+    assert "resources/read" in LIST_METHODS
+    env = EnvelopePolicy.from_declared(None)
+    assert env.policy_for("resources/read") == CachePolicy(ttl_ms=0, scope="private")
+    declared = EnvelopePolicy.from_declared({"resources/read": CachePolicy(ttl_ms=5000)})
+    assert declared.policy_for("resources/read") == CachePolicy(ttl_ms=5000)
+    assert declared.policy_for("tools/list") == CachePolicy()
+
+
+async def test_dispatch_stamps_read_cache_fields() -> None:
+    env = EnvelopePolicy.from_declared(CachePolicy(ttl_ms=60_000, scope="public"))
+    out = await _dispatch(env, "resources/read", {**_MODERN, "uri": "mem://x"}, {"contents": []})
+    assert out == {
+        "contents": [],
+        "resultType": "complete",
+        "ttlMs": 60_000,
+        "cacheScope": "public",
+    }
+    default = await _dispatch(
+        EnvelopePolicy.from_declared(None), "resources/read", _MODERN, {"contents": []}
+    )
+    assert (default["ttlMs"], default["cacheScope"]) == (0, "private")
+
+
 async def _dispatch(env: EnvelopePolicy | None, method: str, params: Any, result: Any) -> Any:
     d = McpDispatcher()
     d.envelope = env
