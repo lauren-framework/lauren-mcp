@@ -11,6 +11,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.1.0] — 2026-12-12
+
+Twelve PRs of spec-conformance work, found by testing against the published MCP schemas
+(`2025-11-25` and `2026-07-28`) instead of against our own documentation. Several of
+these made a feature unusable with a conforming peer.
+
+### Fixed — messages a peer could not read
+
+- **Tasks returned our internal record, not the spec's `Task`.** `tasks/get`,
+  `tasks/cancel`, `tasks/list`, `tasks/result` and the `tools/call` handle used `state`
+  instead of `status`, epoch floats instead of ISO-8601 `createdAt`/`lastUpdatedAt`, and
+  `error` instead of `statusMessage`. Nothing a spec-compliant client received could be
+  parsed. `revision` and `tool` remain as additive fields.
+- **`server/discover` sent `protocolVersions`**, which the schema calls
+  `supportedVersions` — so our own `era="auto"` client, and every other, read nothing.
+  It also omitted `ttlMs`/`cacheScope`, which `DiscoverResult extends CacheableResult`
+  requires.
+- **`elicitation/create` never sent `mode`** (`"form"` / `"url"`, the schema's
+  discriminator between the two parameter types) and the URL variant sent `requestedUrl`
+  where the schema says `url`.
+- **`subscriptions/listen`'s acknowledgment** was the one result a modern peer received
+  without `resultType`, which the schema says servers MUST include.
+
+### Fixed — capabilities and errors
+
+- **URL elicitation was unreachable.** We looked for a `urlElicitation` sub-capability;
+  the spec declares `{"elicitation": {"form": {}, "url": {}}}`. No conforming client
+  could satisfy our check.
+- **A missing client capability returned `isError: true`.** The spec defines
+  `MissingRequiredClientCapabilityError` (-32021) carrying `requiredCapabilities`, and
+  its own example is elicitation. `McpElicitationNotAvailable`,
+  `McpUrlElicitationNotAvailable` and `McpSamplingNotAvailable` now carry the capability
+  they need and reach the peer as -32021.
+- **Header errors used `-32602`.** The schema defines `HEADER_MISMATCH` (-32020) and
+  `UNSUPPORTED_PROTOCOL_VERSION` (-32022); a client branching on the code could not
+  distinguish "wrong header" from "bad argument".
+
+### Added
+
+- **`notifications/elicitation/complete`** — the only way a client learns an
+  out-of-band URL flow actually finished (`action: "accept"` means consent, not
+  completion). `ctx.notify_elicitation_complete()`, and `on_elicitation_complete()` on
+  the client.
+- **`notifications/tasks/status`** — `TaskManager.submit(on_change=...)` fires after
+  every transition; the client routes it via `on_task_status()`.
+- **`Icon` metadata** — `icons` on `Implementation`, `Tool`, `Resource`, `Prompt` and
+  `@mcp_tool(icons=...)`. Nothing modelled it before, so a server could not advertise an
+  icon.
+- **`URLElicitationRequiredError`** (-32042) in `McpErrorCode`.
+
+### Fixed — public surface
+
+- **`mcp_completion` and `McpSamplingLoopError` were documented but not exported**;
+  `from lauren_mcp import ...` raised `ImportError`. Both exported, with a test that
+  walks README, `docs/` and `skills/` for package-root imports and asserts each resolves.
+- **The four `McpServer` factories hid fourteen feature parameters** behind
+  `**feature_kwargs`, so `help()`, IDEs and type checkers saw none of `era=`, `roots=`,
+  `sampling_handler=` and the rest that every doc example passes. Now explicit.
+
+### Added — coverage
+
+- `tests/integration/test_elicitation_conformance.py` — both elicitation modes against
+  the schema.
+- `tests/integration/test_result_shapes_conformance.py` — every result method's required
+  members and `resultType`, against a real server.
+- `tests/integration/test_live_spec_end_to_end.py` — one full modern-era session:
+  discover, list, an MRTR round trip, a task, a subscription stream.
+- `tests/unit/test_public_export_imports.py` — documented imports must resolve.
+- The conformance harness's legacy scenarios can now assert a JSON-RPC error; before,
+  only a successful reply could be checked.
+
 ## [2.0.2] — 2026-12-12
 
 Closes out the `2026-11` landscape programme: all 196 acceptance criteria across its
