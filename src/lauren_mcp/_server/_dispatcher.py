@@ -46,6 +46,9 @@ class _NullExtensions:
     def is_negotiated(self, extension_id: str) -> bool:
         return False
 
+    def observe_client(self, extensions: Any) -> None:
+        return None
+
 
 _NULL_EXTENSIONS = _NullExtensions()
 
