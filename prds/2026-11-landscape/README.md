@@ -1,9 +1,22 @@
 # MCP Landscape 2026-11 - PRD index
 
-**Status:** Draft
+**Status:** Complete — all 20 PRDs implemented and verified (2026-12-12)
 **Date:** 2026-11-26
 **Scope:** the 20 PRDs in this directory, read against `lauren-mcp` 1.0.0 on branch `docs/mcp-landscape-2026-11` and against MCP revisions `2024-10-07` through `2026-07-28`. This file is an index: it adds no requirement a PRD does not already state.
 **Evidence base:** [`EVIDENCE.md`](./EVIDENCE.md) (177 rows, sections 0-23), [`VERSIONS-MATRIX.md`](./VERSIONS-MATRIX.md) (11 sections, 19 tables), `_research/` (7 files, including [`PRD-BRIEF.md`](./_research/PRD-BRIEF.md)). Single retrieval date: 2026-11-26.
+
+## Status: complete (2026-12-12)
+
+All twenty PRDs are implemented, released and verified against their own acceptance
+criteria — **196 of 196 ticked**, every PRD file with zero open items. The last two
+gaps (an unredacted `mcp-session-id` in `--transcript`, and the `U-01` Inspector
+survey) were closed in #122 and #123.
+
+Every linked issue (#61–#80) is closed. Implemented behaviour is documented in
+`docs/` and `skills/`, which are the maintained sources; these PRDs are kept as the
+historical record of the plan and are no longer updated.
+
+---
 
 ## 1. How the series was produced
 
