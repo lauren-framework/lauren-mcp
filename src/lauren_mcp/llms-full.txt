@@ -5,8 +5,10 @@
 > See llms.txt for a shorter overview.
 
 Package: lauren-mcp
+Version: 1.0.0
+Status: Beta (Development Status :: 4 - Beta)
 Source: https://github.com/lauren-framework/lauren-mcp
-Docs: https://mcp.lauren-py.dev
+Docs: https://lauren-framework.github.io/lauren-mcp/
 PyPI: https://pypi.org/project/lauren-mcp/
 
 ---
@@ -55,22 +57,23 @@ The library refuses `initialize` handshakes that propose a version not in this l
 def mcp_server(
     path: str,
     *,
-    name: str | None = None,
-    version: str = "1.0.0",
-    description: str | None = None,
+    transport: str = "ws",
+    cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
 ) -> Callable[[type], type]:
 ```
 
-Class decorator that registers a class as an MCP server mounted at `path`.
+Class decorator that registers a class as an MCP server mounted at `path`. Also applies
+`@injectable(scope=Scope.SINGLETON)` so the class participates in Lauren's DI graph.
 
 **Parameters**
 
 - `path` (`str`, required): URL path prefix for this server (e.g. `"/mcp"`).
-- `name` (`str | None`, default `None`): Human-readable server name. Defaults to the
-  decorated class name.
-- `version` (`str`, default `"1.0.0"`): Version string reported in the MCP handshake.
-- `description` (`str | None`, default `None`): Server description reported in the
-  MCP handshake.
+- `transport` (`str`, default `"ws"`): Default transport when `McpServerModule.for_root()`
+  is called without an explicit `transport=` argument. One of `"ws"`, `"sse"`,
+  `"streamable"`, `"both"` (WS + SSE), or `"all"` (WS + Streamable HTTP).
+- `cache` (`CachePolicy | Mapping[str, CachePolicy] | None`, default `None`): freshness
+  (`ttlMs`, `cacheScope`) advertised on list results to `2026-07-28` peers only; legacy
+  peers never see it. Default advertises `ttlMs: 0`.
 
 **Returns**: The decorated class, unmodified except for attached MCP metadata.
 
@@ -79,7 +82,7 @@ Class decorator that registers a class as an MCP server mounted at `path`.
 ```python
 from lauren_mcp import mcp_server, mcp_tool
 
-@mcp_server("/mcp", name="Shop API", version="2.0.0")
+@mcp_server("/mcp")
 class ShopServer:
     @mcp_tool()
     async def search(self, query: str) -> list[dict]:
@@ -96,54 +99,92 @@ def mcp_tool(
     *,
     name: str | None = None,
     description: str | None = None,
+    annotations: ToolAnnotations | None = None,
+    timeout: float | None = None,
+    tags: frozenset[str] | set[str] | None = None,
+    meta: dict[str, Any] | None = None,
+    output_schema: type | dict | None = None,
 ) -> Callable[[Callable], Callable]:
 ```
 
 Method decorator that marks an async method on an `@mcp_server` class as an MCP tool.
 
-The tool's JSON Schema is derived automatically from Python type annotations.
-Google-style docstrings (`Args:` section) populate per-parameter descriptions.
+The tool's JSON Schema is derived automatically from Python type annotations. Parameters
+annotated `McpToolContext` are **excluded** from the schema and injected at call time.
+Google/Sphinx/NumPy docstring `Args:` sections populate per-parameter descriptions.
 
 **Parameters**
 
-- `name` (`str | None`, default `None`): Override the tool name. Defaults to the
-  method name.
-- `description` (`str | None`, default `None`): Override the tool description.
-  Defaults to the method docstring.
+- `name`: Override tool name (defaults to method name).
+- `description`: Override tool description (defaults to docstring first paragraph).
+- `annotations`: `ToolAnnotations` hints for AI clients (`readOnlyHint`, etc.).
+- `timeout`: Per-call execution deadline in seconds; returns an `isError` result if exceeded.
+- `tags`: Categorical tags included in `tools/list` under `"tags"`.
+- `meta`: Opaque metadata forwarded to clients under `"_meta"`.
+- `output_schema`: JSON Schema dict, Pydantic model, dataclass, or TypedDict describing
+  the structured output; advertised as `outputSchema` in `tools/list`.
 
-**Schema generation rules**
+**Schema generation — supported annotations**
 
 | Python annotation | JSON Schema |
 |---|---|
-| `str` | `{"type": "string"}` |
-| `int` | `{"type": "integer"}` |
-| `float` | `{"type": "number"}` |
-| `bool` | `{"type": "boolean"}` |
-| `list[X]` | `{"type": "array", "items": <X schema>}` |
-| `dict` / `dict[str, X]` | `{"type": "object"}` |
-| `X | None` | optional (omitted from `required`) |
-| parameter with default | optional |
-| parameter without default | required |
+| `str`, `int`, `float`, `bool` | primitive types |
+| `list[X]` | `{"type": "array", "items": <X>}` |
+| `dict[str, X]` | `{"type": "object", "additionalProperties": <X>}` |
+| `X \| None` / `Optional[X]` | optional (omitted from `required`) |
+| `Literal["a", "b"]` | `{"type": "string", "enum": ["a", "b"]}` |
+| `Annotated[int, Field(ge=0)]` | `{"type": "integer", "minimum": 0}` |
+| Pydantic `BaseModel` | object with `$defs` (requires `[pydantic]` extra) |
+| `msgspec.Struct` | object with `$defs` (requires `[msgspec]` extra) |
+| `@dataclass` class | object schema inlined |
+| `TypedDict` | object schema with `required` from `__required_keys__` |
+| `UUID`, `datetime`, `date`, `Path` | string with format |
+| `McpToolContext` | **excluded** from schema, injected by framework |
 
-DI parameters (annotated with `Depends(...)`) are excluded from the schema.
+**Per-method Lauren decorators**
+
+`@use_guards`, `@use_interceptors`, `@use_exception_handlers`, and `@set_metadata`
+from the Lauren framework can be applied to individual `@mcp_tool` methods.
+`@mcp_tool()` must be the **outermost** decorator; Lauren decorators go **inside**:
+
+```python
+from lauren import use_guards, use_interceptors, use_exception_handlers, set_metadata
+from lauren_mcp import mcp_tool
+
+@set_metadata("required_role", "admin")   # readable via ctx.get_metadata(...)
+@use_guards(AdminGuard)                   # runs before method; False → FORBIDDEN
+@use_interceptors(AuditInterceptor)       # wraps the call; call call_handler.handle()
+@use_exception_handlers(DomainErrHandler) # maps domain exceptions to isError: True
+@mcp_tool()
+async def admin_op(self, ctx: McpToolContext) -> dict: ...
+```
+
+See also: `McpExecutionContext` (passed to guards/interceptors), `McpForbiddenError`
+(guard rejection), `McpCallHandler` (`call_handler.handle()` in interceptors).
 
 **Example**
 
 ```python
-@mcp_tool(name="item_search")
+from lauren_mcp import mcp_tool, ToolAnnotations, McpToolContext
+
+@mcp_tool(
+    annotations=ToolAnnotations(readOnlyHint=True),
+    timeout=30.0,
+    tags={"search"},
+)
 async def search(
     self,
     query: str,
     limit: int = 10,
-    tags: list[str] | None = None,
+    ctx: McpToolContext,
 ) -> list[dict]:
     """Search the catalogue.
 
     Args:
         query: Full-text search query.
         limit: Max results (default 10).
-        tags: Optional tag filter.
     """
+    await ctx.report_progress(0, total=100)
     ...
 ```
 
@@ -153,36 +194,49 @@ async def search(
 
 ```python
 def mcp_resource(
-    uri: str,
+    uri_template: str,
     *,
     name: str | None = None,
     description: str | None = None,
-    mime_type: str = "text/plain",
+    mime_type: str | None = None,
 ) -> Callable[[Callable], Callable]:
 ```
 
 Method decorator that exposes a URI-addressable resource on an `@mcp_server` class.
 
-URI template variables (e.g. `{item_id}`) are extracted from the URI and passed as
-keyword arguments to the decorated async method.
+**URI template operators supported (RFC 6570 subset)**
 
-**Parameters**
+| Template | Matches | Example |
+|---|---|---|
+| `{param}` | Single path segment (no `/`) | `/items/{id}` |
+| `{+param}` or `{param*}` | Multi-segment (crosses `/`) | `/files/{+path}` |
+| `{?p1,p2}` | Optional query parameters | `/search/{q}{?page,size}` |
 
-- `uri` (`str`, required): URI template string (e.g. `"items://{item_id}"`).
-- `name` (`str | None`, default `None`): Override resource name. Defaults to the
-  method name.
-- `description` (`str | None`, default `None`): Override description. Defaults to
-  the docstring.
-- `mime_type` (`str`, default `"text/plain"`): MIME type of the returned content.
+Path and query variables are passed as keyword arguments; type hints on the method
+drive coercion (`int`, `float`, `bool`, `Optional[X]` supported).
+
+**Return types**
+
+| Return type | Wire format |
+|---|---|
+| `str` | `text` field |
+| `bytes` | base64-encoded `blob` field (MIME from `mime_type=`) |
+| `BlobResource(data, mime_type)` | blob with explicit MIME |
+| `ResourceResult(contents=[...])` | multi-item response |
+| `dict` | passed through as-is |
 
 **Example**
 
 ```python
-@mcp_resource("orders://{order_id}", mime_type="application/json")
-async def get_order(self, order_id: str) -> str:
-    """Return an order as JSON. Args: order_id: The order ID."""
-    import json
-    return json.dumps({"id": order_id, "status": "shipped"})
+@mcp_resource("/files/{+path}{?version}", mime_type="text/plain")
+async def read_file(self, path: str, version: int = 1) -> str:
+    """Read a versioned file."""
+    return load(path, version)
+
+@mcp_resource("/img/{name}", mime_type="image/png")
+async def image(self, name: str) -> bytes:
+    """Return raw PNG bytes."""
+    return open(f"{name}.png", "rb").read()
 ```
 
 ---
@@ -191,9 +245,10 @@ async def get_order(self, order_id: str) -> str:
 
 ```python
 def mcp_prompt(
-    *,
     name: str | None = None,
+    *,
     description: str | None = None,
+    title: str | None = None,
 ) -> Callable[[Callable], Callable]:
 ```
 
@@ -205,6 +260,7 @@ class. The decorated method must be async and must return a `str`.
 - `name` (`str | None`, default `None`): Override prompt name. Defaults to method name.
 - `description` (`str | None`, default `None`): Override description. Defaults to
   docstring.
+- `title` (`str | None`, default `None`): Human-readable display name shown in client UIs.
 
 **Example**
 
@@ -221,55 +277,312 @@ async def summarise_prompt(self, topic: str = "general") -> str:
 
 ---
 
-### McpServerModule
+### mcp_lifespan
 
 ```python
-class McpServerModule:
-    @classmethod
-    def for_root(
-        cls,
-        *,
-        transports: list[str] = ("ws", "sse"),
-        ping_interval: float = 30.0,
-        session_timeout: float = 300.0,
-    ) -> McpServerModule: ...
+# from lauren_mcp.server import mcp_lifespan
+
+@mcp_lifespan()
+async def lifespan(self) -> AsyncGenerator[dict, None]:
+    ...
 ```
 
-Lauren module that discovers all `@mcp_server`-decorated classes and mounts their
-transport handlers into the application.
+Method decorator (no arguments, but always called: `@mcp_lifespan()`) that marks an async generator method as the server's
+lifespan hook. The generator runs **once** at server startup; the `dict` it yields
+becomes `McpToolContext.lifespan_context` for every subsequent tool call. Code after
+the `yield` (typically in a `finally` block) runs at server shutdown.
 
-**`for_root()` parameters**
+**Rules**
 
-- `transports` (`list[str]`, default `["ws", "sse"]`): Which transports to enable.
-  Valid values: `"ws"` (WebSocket), `"sse"` (HTTP+SSE).
-- `ping_interval` (`float`, default `30.0`): WebSocket keepalive ping interval in
-  seconds.
-- `session_timeout` (`float`, default `300.0`): Idle SSE session timeout in seconds.
-- `stateless_http` (`bool`, default `False`): serve legacy-era Streamable HTTP clients
-  with no session either (needs `transport="streamable"` or `"all"`).
-- `event_store` (`EventStore | None`, default `None`): replay missed events on the legacy
-  Streamable HTTP GET channel; legacy sessions only.
-
-**Route mounting**
-
-For a server at `@mcp_server("/mcp")`:
-
-| Path | Transport |
-|---|---|
-| `/mcp/ws` | WebSocket |
-| `/mcp/sse` | HTTP+SSE (GET = SSE stream, POST = client messages) |
+- Must be an `async def` with a single `yield`.
+- Only one `@mcp_lifespan()` method per `@mcp_server` class.
+- The yielded value must be a `dict` (or `None` for an empty context).
 
 **Example**
 
 ```python
-from lauren import Lauren
-from lauren_mcp import McpServerModule
+from lauren_mcp import mcp_server, mcp_tool, McpToolContext
+from lauren_mcp.server import mcp_lifespan
 
-app = Lauren()
-app.include(McpServerModule.for_root())                          # both transports
-app.include(McpServerModule.for_root(transports=["ws"]))        # WebSocket only
-app.include(McpServerModule.for_root(transports=["sse"]))       # SSE only
+@mcp_server("/mcp")
+class MyServer:
+    @mcp_lifespan()
+    async def lifespan(self):
+        db = await Database.connect(DATABASE_URL)
+        try:
+            yield {"db": db}
+        finally:
+            await db.close()
+
+    @mcp_tool()
+    async def query(self, sql: str, ctx: McpToolContext) -> list:
+        return await ctx.lifespan_context["db"].fetch(sql)
 ```
+
+---
+
+### mcp_completion
+
+```python
+# from lauren_mcp.server import mcp_completion
+
+def mcp_completion(
+    target: str,
+    argument: str,
+    *,
+    ref_type: str = "ref/prompt",
+) -> Callable[[Callable], Callable]:
+```
+
+Method decorator that registers a completion handler for a prompt argument or resource
+template variable. Called by the client when the user types partial input into a prompt
+or resource field that supports auto-complete.
+
+**Parameters**
+
+- `target` (`str`): Name of the prompt (for `ref_type="ref/prompt"`) or the URI
+  template of the resource (for `ref_type="ref/resource"`).
+- `argument` (`str`): The argument name within that prompt or resource for which
+  this function provides completions.
+- `ref_type` (`str`, default `"ref/prompt"`): Either `"ref/prompt"` or `"ref/resource"`.
+
+The decorated method must be `async def` accepting a single `partial: str` argument
+and returning either `list[str]` or `CompletionResult`.
+
+**Example**
+
+```python
+from lauren_mcp import mcp_server, mcp_prompt
+from lauren_mcp.server import mcp_completion
+
+@mcp_server("/mcp")
+class MyServer:
+    NAMES = ["Alice", "Bob", "Carol"]
+
+    @mcp_prompt()
+    async def greet(self, name: str) -> str:
+        """Greet someone. Args: name: Person's name."""
+        return f"Hello {name}!"
+
+    @mcp_completion("greet", "name")
+    async def complete_greet_name(self, partial: str) -> list[str]:
+        return [n for n in self.NAMES if n.lower().startswith(partial.lower())]
+```
+
+---
+
+### CachePolicy
+
+```python
+@dataclass(frozen=True, slots=True)
+class CachePolicy:
+    ttl_ms: int = 0                       # 0 = do not cache
+    scope: Literal["private", "public"] = "private"
+```
+
+Freshness advertised as `ttlMs` / `cacheScope` on `tools/list`, `resources/list`,
+`resources/templates/list` and `prompts/list` results for `2026-07-28` peers (which also
+get `resultType: "complete"` on every result). Pass to `@mcp_server(..., cache=...)`.
+Legacy peers receive no new fields.
+
+### McpServerModule
+
+```python
+class McpServerModule:
+    @staticmethod
+    def for_root(
+        server_cls: type,
+        *,
+        transport: str = "ws",
+        server_info: Implementation | None = None,
+        capabilities: ServerCapabilities | None = None,
+        providers: list | None = None,
+        imports: list | None = None,
+        exports: list | None = None,
+        log_level: str = "debug",
+        mounts: list[tuple[type, str]] | None = None,
+        proxies: list[tuple[McpClientProtocol, str]] | None = None,
+        stateless_http: bool = False,
+        event_store: EventStore | None = None,
+    ) -> type:  # returns a Lauren @module class
+        ...
+```
+
+Builds a Lauren `@module` that mounts *server_cls* in the DI graph and
+wires all MCP handler coroutines.
+
+**Parameters**
+
+- `server_cls`: Class decorated with `@mcp_server`.
+- `transport`: One of `"ws"`, `"sse"`, `"streamable"`, `"both"` (WS+SSE), `"all"` (WS+Streamable).
+- `server_info`: Override the name/version in the `initialize` response.
+- `capabilities`: Override auto-detected `ServerCapabilities`.
+- `providers`: Extra Lauren DI providers.
+- `imports`: Extra Lauren `@module` classes to import.
+- `exports`: Extra types to export from the generated module.
+- `log_level`: Minimum severity for `ctx.log()` notifications (`"debug"` / `"info"` / `"warning"` / `"error"`).
+- `mounts`: `[(OtherServerCls, "prefix_"), ...]` — expose another `@mcp_server` class's tools/resources/prompts with name prefix.
+- `proxies`: `[(client, "prefix_"), ...]` — connect a remote MCP client at startup and re-export its tools locally.
+- `stateless_http`: serve legacy-era Streamable HTTP clients with no session either (see
+  "Sessionless Streamable HTTP" below). Needs `transport="streamable"` or `"all"`. Default
+  `False`.
+- `event_store`: an `EventStore` that replays missed events on the legacy GET channel. Legacy
+  sessions only; ignored (with a warning) when `stateless_http=True`. Needs a Streamable HTTP
+  transport.
+
+**Raises** `TypeError` if *server_cls* is not decorated with `@mcp_server`; `ValueError` for an
+unknown `transport`, or for `stateless_http` / `event_store` on a transport with no Streamable
+HTTP endpoint.
+
+**Route mounting** for `@mcp_server("/mcp")`:
+
+| Transport value | Endpoints |
+|---|---|
+| `"ws"` | `ws://host/mcp/ws` |
+| `"sse"` | `GET /mcp/sse` (stream) + `POST /mcp/` (messages) |
+| `"streamable"` | `POST /mcp/` + `GET /mcp/` (push) + `DELETE /mcp/` |
+| `"both"` | WS + SSE |
+| `"all"` | WS + Streamable HTTP |
+
+**Example**
+
+```python
+from lauren import LaurenFactory, module
+from lauren_mcp import McpServerModule, McpServer
+
+@module(imports=[McpServerModule.for_root(
+    MyServer,
+    transport="all",
+    log_level="info",
+    mounts=[(AnalyticsServer, "analytics_")],
+    proxies=[(McpServer.streamable_http("http://remote/mcp"), "remote_")],
+)])
+class AppModule:
+    pass
+
+app = LaurenFactory.create(AppModule)
+```
+
+---
+
+### McpSamplingLoopError
+
+```python
+class McpSamplingLoopError(RuntimeError): ...
+```
+
+Raised by `ctx.sample(..., max_tool_iterations=N)` when the model keeps asking for
+tools past the limit. Catch it to answer with a graceful message instead of a tool
+error.
+
+### McpToolContext
+
+```python
+@dataclass(frozen=True)
+class McpToolContext:
+    tool_name: str
+    tool_use_id: str | int | None
+    headers: Headers | None          # lauren.types.Headers (case-insensitive)
+    execution_context: ExecutionContext | None  # lauren.types.ExecutionContext
+    session_id: str | None
+    metadata: dict[str, Any]         # from @set_metadata on the @mcp_server class
+    state: dict[str, Any]            # mutable per-call scratch space
+    extras: dict[str, Any]           # extension bag
+    lifespan_context: dict[str, Any] # dict yielded by @mcp_lifespan()
+```
+
+Context injected into `@mcp_tool` methods when a parameter is annotated
+`McpToolContext`. The parameter may have any name; it is **excluded** from the JSON
+schema so AI clients never see or supply it.
+
+Declare it anywhere in the signature:
+
+```python
+@mcp_tool()
+async def my_tool(self, query: str, ctx: McpToolContext) -> str: ...
+
+@mcp_tool()
+async def other(self, data: str, tool_ctx: McpToolContext | None = None) -> str: ...
+```
+
+**Methods**
+
+```python
+ctx.get_metadata(key, default=None)   # shorthand for ctx.metadata.get(...)
+
+# Progress (sends notifications/progress — no-op when no progressToken)
+await ctx.report_progress(progress: float | int, total: float | int | None = None)
+
+# Structured log to client (sends notifications/message)
+await ctx.log(level: Literal["debug","info","warning","error"], message: str, data: dict | None = None)
+await ctx.debug(message, data=None)
+await ctx.info(message, data=None)
+await ctx.warning(message, data=None)
+await ctx.error(message, data=None)
+
+# Server-initiated LLM call (WS and Streamable HTTP only)
+result: CreateMessageResult = await ctx.sample(
+    messages: str | list[SamplingMessage],
+    *,
+    max_tokens: int = 1024,
+    system_prompt: str | None = None,
+    temperature: float | None = None,
+    result_type: type | None = None,   # parse + validate JSON reply
+)
+
+# Server asks client to prompt user (WS and Streamable HTTP only)
+answer: ElicitResult = await ctx.elicit(
+    message: str,
+    response_type = None,  # None | str | bool | int | Literal | dataclass | TypedDict | BaseModel
+)
+```
+
+**Raises**
+
+- `McpSamplingNotAvailable` — `ctx.sample()` called on legacy SSE transport, or client
+  did not advertise the `sampling` capability.
+- `McpElicitationNotAvailable` — same for `ctx.elicit()`.
+
+---
+
+### Multi round-trip requests (`input_required`)
+
+`2026-07-28` peers cannot receive a server-to-client request: a resource, prompt or tool
+that needs input *returns* `resultType: "input_required"` and the client retries the same
+method with the answers. `tools/call`, `prompts/get` and `resources/read` support it; the
+method takes a `McpToolContext` parameter like a tool does. Use `ctx.request_input(...)` /
+`ctx.request_sample(...)` to ask in both eras:
+
+```python
+@mcp_tool()
+async def book_flight(self, destination: str, ctx: McpToolContext) -> str:
+    answer = await ctx.request_input(
+        key="confirm",                      # unique, stable id of this question
+        message=f"Confirm booking to {destination}?",
+        schema={"type": "object", "properties": {"confirm": {"type": "boolean"}},
+                "required": ["confirm"]},
+        data={"destination": destination},  # optional; read back as ctx.resume_data
+    )
+    return "booked" if answer["confirm"] else "not booked"
+```
+
+- Modern peer: the first run raises `McpInputRequired` (a `BaseException`, so a tool's
+  `except Exception` cannot swallow it) and the call returns
+  `{"resultType": "input_required", "inputRequests": {key: {"method", "params"}},
+  "requestState": "<signed>"}`. The retry re-enters the tool **from the top**, so code before
+  `request_input` runs again (keep it idempotent); the call then returns the accepted content.
+  A modern client must have declared the `elicitation` (`sampling`) capability in its `_meta`
+  envelope, otherwise `McpElicitationNotAvailable` / `McpSamplingNotAvailable` is raised.
+- Legacy peer: falls back to the nested `elicitation/create` (`sampling/createMessage`)
+  request, exactly as `ctx.elicit()` / `ctx.sample()` do today.
+- A declined or cancelled answer raises `McpInputDeclined` (`.key`, `.action`).
+- `requestState` is an HMAC-SHA256 signed, method-, tool- and request-bound, time-bound token
+  (`MrtrStateCodec`, default TTL 300 s, 4096 byte body limit). It is integrity-protected, not
+  encrypted. Set `LAUREN_MCP_MRTR_SECRET` when running several workers, or pass
+  `McpServerModule.for_root(..., mrtr_codec=MrtrStateCodec(secret=b"..."))`.
+- A malformed, forged, expired, wrong-method, wrong-tool or wrong-arguments `requestState`
+  is JSON-RPC `-32602` with `data.field == "requestState"`. A `tools/call` token cannot
+  resume a `prompts/get` or `resources/read`, and a token for one URI is refused by another.
 
 ### Sessionless Streamable HTTP
 
@@ -339,90 +652,39 @@ Replay of missed SSE events on the legacy Streamable HTTP GET channel (`Last-Eve
 Keyed by session and held in one process: it serves legacy sessions only, never sessionless
 traffic. Pass it as `McpServerModule.for_root(..., event_store=InMemoryEventStore())`.
 
----
-
-## Guards, interceptors, and middlewares on MCP servers
-
-`lauren-mcp` requires `lauren>=1.6.0`, which natively enforces `@use_guards`
-and `@use_interceptors` on `@ws_controller` classes (and therefore on any
-class produced by `McpServerModule.for_root()`).
-
-### Applying guards
-
-Stack Lauren's `@use_guards` directly on your `@mcp_server` class.  The guard
-runs before the MCP `initialize` handshake — rejected connections receive
-WebSocket close code 1008:
+### McpInputRequired / McpInputDeclined / MrtrStateCodec
 
 ```python
-from lauren import injectable, Scope, use_guards, WsConnectionContext
-from lauren_mcp import mcp_server, mcp_tool
-
-@injectable(scope=Scope.SINGLETON)
-class ApiKeyGuard:
-    async def can_activate(self, ctx: WsConnectionContext) -> bool:
-        return ctx.request.headers.get("x-api-key") == "secret"
-
-@use_guards(ApiKeyGuard)
-@mcp_server("/mcp")
-class MyMcpServer:
-    @mcp_tool()
-    async def greet(self, name: str) -> str:
-        "Say hello."
-        return f"Hello, {name}!"
+class McpInputRequired(BaseException): ...      # raised by ctx.request_input(); control flow
+class McpInputDeclined(RuntimeError): key: str; action: str
+@dataclass(frozen=True)
+class MrtrStateCodec:
+    secret: bytes
+    max_age: float = 300.0
+    @classmethod
+    def from_env(cls, max_age: float = 300.0) -> MrtrStateCodec: ...   # LAUREN_MCP_MRTR_SECRET
 ```
 
-Multiple guards:
+### ToolAnnotations
+
 ```python
-@use_guards(ApiKeyGuard, RateLimitGuard)
-@mcp_server("/mcp")
-class MyMcpServer: ...
+@dataclass(frozen=True)
+class ToolAnnotations:
+    readOnlyHint: bool = False    # tool does not modify state
+    destructiveHint: bool = True  # changes cannot be undone (conservative default)
+    idempotentHint: bool = False  # repeated calls produce same result
+    openWorldHint: bool = True    # tool may interact with external systems (conservative)
 ```
 
-Guards can inject DI dependencies via `__init__` exactly like any other
-Lauren `@injectable`:
+Behavioural hints transmitted to AI clients in `tools/list`. Clients use them to
+decide confirmation UX (e.g. ask before calling a destructive tool). The defaults
+follow the MCP specification's conservative assumptions.
 
 ```python
-@injectable(scope=Scope.SINGLETON)
-class TokenAuthGuard:
-    def __init__(self, tokens: TokenStore) -> None:
-        self._tokens = tokens
+from lauren_mcp import mcp_tool, ToolAnnotations
 
-    async def can_activate(self, ctx: WsConnectionContext) -> bool:
-        token = ctx.request.headers.get("authorization", "")
-        return self._tokens.is_valid(token)
-```
-
-### Global WebSocket guards
-
-Pass `global_ws_guards` to `LaurenFactory.create()` to protect every MCP
-server in the application:
-
-```python
-app = LaurenFactory.create(AppModule, global_ws_guards=[ApiKeyGuard])
-```
-
-### `WsConnectionContext` fields
-
-The guard receives a `WsConnectionContext` (duck-typed with HTTP `ExecutionContext`):
-
-| Field | Value |
-|---|---|
-| `ctx.request.headers` | HTTP upgrade request headers |
-| `ctx.request.path` | Matched path (e.g. `"/mcp/ws"`) |
-| `ctx.request.path_params` | Path template parameters |
-| `ctx.request.method` | Always `"GET"` |
-| `ctx.connection` | The live `WebSocket` object |
-| `ctx.handler_class` | The `McpWsController` class |
-| `ctx.route_template` | Path template string |
-
-### Reading guard metadata with `lauren.reflect`
-
-```python
-from lauren.reflect import reflect_guards, reflect_interceptors, reflect_all
-
-reflect_guards(MyMcpServer)       # tuple[type, ...] from @use_guards
-reflect_interceptors(MyMcpServer) # tuple[type, ...] from @use_interceptors
-reflect_all(MyMcpServer)          # ReflectedMeta(guards, interceptors, middlewares)
+@mcp_tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False))
+async def search(self, q: str) -> list: ...
 ```
 
 ---
@@ -433,74 +695,82 @@ reflect_all(MyMcpServer)          # ReflectedMeta(guards, interceptors, middlewa
 
 ```python
 class McpServer:
-    @classmethod
+    @staticmethod
     def stdio(
-        cls,
-        command: list[str],
+        command: list[str] | tuple[str, ...],
         *,
-        env: dict[str, str] | None = None,
-        cwd: str | None = None,
-        timeout: float = 30.0,
+        max_retries: int = 3,
+        startup_timeout: float = 10.0,
     ) -> McpClientProtocol: ...
 
-    @classmethod
+    @staticmethod
     def ws(
-        cls,
         url: str,
         *,
         headers: dict[str, str] | None = None,
-        ping_interval: float = 20.0,
-        reconnect: bool = True,
-        reconnect_delay: float = 1.0,
-        reconnect_max_delay: float = 30.0,
-        timeout: float = 30.0,
+        max_retries: int = 3,
+        startup_timeout: float = 10.0,
     ) -> McpClientProtocol: ...
 
-    @classmethod
+    @staticmethod
     def http(
-        cls,
         url: str,
         *,
         headers: dict[str, str] | None = None,
-        timeout: float = 30.0,
-        sse_timeout: float | None = None,
+        auth: Any = None,
+        resource: str | list[str] | None = None,
+        max_retries: int = 3,
+        startup_timeout: float = 10.0,
+        **feature_kwargs,
+    ) -> McpClientProtocol: ...
+
+    @staticmethod
+    def streamable_http(
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        auth: Any = None,
+        resource: str | list[str] | None = None,
+        max_retries: int = 3,
+        startup_timeout: float = 10.0,
+        **feature_kwargs,
     ) -> McpClientProtocol: ...
 ```
 
 Factory class for creating MCP client connections. Never instantiate directly.
 
+All four factories accept these additional **feature kwargs**:
+
+| Kwarg | Type | Description |
+|---|---|---|
+| `protocol_version` | `str` | Protocol version to advertise (default `"2025-03-26"`) |
+| `roots` | `list[Root]` or `Callable` | Filesystem roots exposed to the server |
+| `progress_handler` | `Callable` | Invoked on `notifications/progress` |
+| `log_handler` | `Callable` | Invoked on `notifications/message` |
+| `list_changed_handler` | `Callable` | Invoked on tool/resource/prompt `list_changed` |
+| `sampling_handler` | `async Callable` | Responds to `sampling/createMessage` requests |
+| `elicitation_handler` | `async Callable` | Responds to `elicitation/create` requests |
+
 **`McpServer.stdio`** — subprocess stdin/stdout transport. No extra deps required.
 
-- `command`: Command + args to start the MCP server subprocess.
-- `env`: Extra environment variables (merged with current env).
-- `cwd`: Working directory for the subprocess.
-- `timeout`: Seconds to wait for the MCP handshake.
+**`McpServer.ws`** — WebSocket (MCP 2025-03-26). Requires `pip install "lauren-mcp[ws]"`.
 
-**`McpServer.ws`** — WebSocket transport. Requires `pip install "lauren-mcp[ws]"`.
+**`McpServer.http`** — Legacy HTTP+SSE (MCP 2024-11-05). Requires `pip install "lauren-mcp[http]"`.
 
-- `url`: WebSocket URL (`ws://` or `wss://`).
-- `headers`: Extra HTTP headers for the upgrade request.
-- `ping_interval`: Seconds between keepalive pings.
-- `reconnect`: Automatically reconnect on unexpected disconnect.
-- `reconnect_delay`: Initial reconnect backoff delay in seconds.
-- `reconnect_max_delay`: Maximum reconnect backoff delay in seconds.
-- `timeout`: Handshake timeout in seconds.
-
-**`McpServer.http`** — HTTP+SSE transport. Requires `pip install "lauren-mcp[http]"`.
-
-- `url`: Base SSE URL (`http://` or `https://`).
-- `headers`: Extra HTTP headers for every request.
-- `timeout`: Per-request timeout in seconds.
-- `sse_timeout`: SSE stream read timeout; `None` means no timeout.
+**`McpServer.streamable_http`** — Streamable HTTP (MCP 2025-03-26, recommended).
+Requires `pip install "lauren-mcp[http]"`.
 
 **Example**
 
 ```python
-from lauren_mcp import McpServer
+from lauren_mcp import McpServer, Root
 
 stdio_client = McpServer.stdio(["python", "-m", "my_server"])
-ws_client    = McpServer.ws("wss://api.example.com/mcp/ws", headers={"Authorization": "Bearer token"})
-http_client  = McpServer.http("https://api.example.com/mcp/sse")
+ws_client    = McpServer.ws("wss://api.example.com/mcp/ws",
+                             headers={"Authorization": "Bearer token"},
+                             progress_handler=lambda p: print(p["progress"]))
+http_client  = McpServer.streamable_http("https://api.example.com/mcp",
+                                          roots=[Root("file:///workspace")])
 ```
 
 ---
@@ -509,90 +779,358 @@ http_client  = McpServer.http("https://api.example.com/mcp/sse")
 
 ```python
 class McpClientProtocol(Protocol):
+    # Lifecycle
     async def connect(self) -> None: ...
-    async def disconnect(self) -> None: ...
-    async def __aenter__(self) -> McpClientProtocol: ...
-    async def __aexit__(self, *args: object) -> bool: ...
+    async def close(self) -> None: ...
+    # Tools
     async def list_tools(self) -> list[ToolSchema]: ...
-    async def call_tool(
-        self,
-        name: str,
-        arguments: dict,
-    ) -> list[TextContent | ImageContent | EmbeddedResource]: ...
+    async def call_tool(self, name: str, arguments: dict | None = None) -> Any: ...
+    # Resources
     async def list_resources(self) -> list[ResourceSchema]: ...
-    async def read_resource(self, uri: str) -> ReadResourceResult: ...
+    async def read_resource(self, uri: str) -> Any: ...
+    # Prompts
     async def list_prompts(self) -> list[PromptSchema]: ...
-    async def get_prompt(
-        self,
-        name: str,
-        arguments: dict | None = None,
-    ) -> GetPromptResult: ...
+    async def get_prompt(self, name: str, arguments: dict[str, str] | None = None) -> Any: ...
+    # Utility
+    async def ping(self) -> None: ...
+    # Protocol version (available after connect())
+    @property
+    def protocol_version(self) -> str: ...
+    # Notification subscriptions
+    def on_progress(self, handler: Callable) -> Callable[[], None]: ...
+    def on_log(self, handler: Callable) -> Callable[[], None]: ...
+    def on_list_changed(self, handler: Callable) -> Callable[[], None]: ...
+    # Roots
+    async def notify_roots_changed(self) -> None: ...
 ```
 
-The interface implemented by all three transport clients. You receive instances of this
-from `McpServer.stdio/ws/http`.
+The interface implemented by all four transport clients. You receive instances of this
+from `McpServer.stdio/ws/http/streamable_http`.
 
-**Methods**
+**Lifecycle methods**
 
-- `connect()`: Establishes the transport connection and runs the MCP initialize
-  handshake. Called automatically by the async context manager.
-- `disconnect()`: Sends a graceful close and tears down the transport. Called
-  automatically on context manager exit.
-- `list_tools()`: Fetches the server's current tool manifest. Returns
-  `list[ToolSchema]`.
-- `call_tool(name, arguments)`: Calls a tool. Raises `McpToolError` on server error.
-  Returns a list of content blocks.
-- `list_resources()`: Fetches the server's current resource manifest. Returns
-  `list[ResourceSchema]`.
-- `read_resource(uri)`: Reads a resource by URI. Returns `ReadResourceResult`.
-- `list_prompts()`: Fetches the server's prompt manifest. Returns `list[PromptSchema]`.
-- `get_prompt(name, arguments)`: Retrieves a rendered prompt. Returns `GetPromptResult`.
+- `connect()`: Establishes the transport and runs the MCP `initialize` handshake.
+- `close()`: Graceful teardown.
+
+**Protocol version**
+
+- `protocol_version` (property): The version negotiated with the server. Only available
+  after `connect()`.
+
+**Notification subscriptions** — each returns an unsubscribe callable:
+
+- `on_progress(handler)`: Called with `{"progressToken": ..., "progress": ..., "total": ...}`.
+- `on_log(handler)`: Called with `{"level": "info", "logger": "...", "data": {...}}`.
+- `on_list_changed(handler)`: Called with `"tools"`, `"resources"`, or `"prompts"`.
+
+**Roots**
+
+- `notify_roots_changed()`: Send `notifications/roots/list_changed` to the server.
+  Only valid when `roots=` was supplied to the factory.
+
+**Data methods**
+
+- `list_tools(*, force_refresh=False)` → `list[ToolSchema]` (cached while a modern server's `ttlMs` is live; `list_resources` and `list_prompts` likewise)
+- `call_tool(name, arguments)` → raw dict `{"content": [...], "isError": False}`;
+  raises `McpCallError` on server error
+- `list_resources()` → `list[ResourceSchema]`
+- `read_resource(uri)` → raw dict `{"contents": [...]}`
+- `list_prompts()` → `list[PromptSchema]`
+- `get_prompt(name, arguments)` → raw dict `{"messages": [...], "description": ...}`
+- `ping()` → `None`; raises `McpCallError` on failure
 
 **Example**
 
 ```python
-async with McpServer.stdio(["python", "-m", "my_server"]) as client:
+import asyncio, json
+from lauren_mcp import McpServer
+
+async def main():
+    client = McpServer.stdio(["python", "-m", "my_server"])
+    await client.connect()
     tools = await client.list_tools()
     result = await client.call_tool("search", {"query": "coffee"})
-    print(result[0].text)
+    print(json.loads(result["content"][0]["text"]))
+    await client.close()
+
+asyncio.run(main())
 ```
 
 ---
 
+### McpRequestCancelled / McpEraMismatch
+
+Both subclass `McpCallError`, so an existing `except McpCallError` keeps working.
+
+```python
+class McpRequestCancelled(McpCallError):
+    request_id: str | int
+    reason: str | None
+
+class McpEraMismatch(McpCallError):
+    requested: str        # "modern"
+    observed: str | None  # what the server actually spoke, if anything
+```
+
+`McpRequestCancelled` is raised by your own code when it wants to signal a cancellation;
+the client never converts `asyncio.CancelledError` into it. `McpEraMismatch` comes from
+`connect()` when `era="modern"` and the server answers no `server/discover`.
+
+```python
+from lauren_mcp import McpEraMismatch, McpRequestCancelled, McpServer
+
+client = McpServer.streamable_http(url, era="modern")  # fails fast on a 2025 server
+```
+
+---
+### PresentationPolicy / PresentationHint
+
+A host that defers tool definitions keeps names and short summaries in context and
+searches the rest; a host that loads everything needs the full record. One server
+serves both from the data the decorators already carry.
+
+```python
+from lauren_mcp import McpServerModule, PresentationPolicy, mcp_tool
+
+McpServerModule.for_root(Server, presentation_policy=PresentationPolicy(mode="compact"))
+
+@mcp_tool(summarise="Search documents.", max_tokens=120, verbatim=False)
+async def search(self, q: str) -> str: ...
+```
+
+- `mode="compact"` replaces each description with its `summarise=` stub (or the first
+  sentence, cut at a word), drops `outputSchema` and per-parameter descriptions, and
+  keeps `name`, `title`, `tags`, `annotations`, schema types/required/enum/defaults.
+  The record is the same shape minus prose, so no client can fail on it.
+- `mode="full"` caps each description at `description_max_tokens` (default 800,
+  `max_tokens=` per tool), cutting at a word with `…`.
+- `verbatim=True` is absolute: no summarising, no cap, no output clamp (use it for UI
+  payloads).
+- Mode selection is deterministic: request `_meta["lauren-mcp/presentation"]` >
+  `presentation_policy` > `LAUREN_MCP_PRESENTATION` env. There is no MCP capability for
+  deferral, so this never claims to negotiate.
+- `tools/list` `_meta["lauren-mcp/toolset"]` carries `{digest, count, bytes, estTokens,
+  mode, policy}`; `_meta["lauren-mcp/tools"]` maps each name to its own digest, so a
+  host can invalidate one entry. The digest is computed over the **post-presentation**
+  bytes and includes the policy.
+- `tools/call` output over `output_max_tokens` (default 20,000) is cut at the single
+  result choke point: text blocks are shortened, a marker block naming the shown/total
+  bytes and the full-payload digest is appended, `_meta["lauren-mcp/truncated"]` records
+  it, and binary/UI blocks are never cut.
+- Estimation is `chars / 3.6` (conservative), monotone, and injectable via
+  `PresentationPolicy(estimator=...)`; truncation decides against 85% of each cap.
+  `lmcp inspect --presentation [--mode] [--chars-per-token] [--json]` prints exact
+  bytes beside estimated tokens.
+### TaskHandle / TaskState / TaskRecord / TaskStore
+
+```python
+class TaskState(StrEnum):
+    WORKING = "working"; INPUT_REQUIRED = "input_required"
+    COMPLETED = "completed"; FAILED = "failed"
+    CANCELLED = "cancelled"; EXPIRED = "expired"
+
+@dataclass(frozen=True)
+class TaskHandle:          # what tools/call returns on a task-capable call
+    task_id: str
+    state: TaskState = TaskState.WORKING
+    def as_wire(self) -> dict   # {"taskId": ..., "state": ...}
+
+@dataclass
+class TaskRecord:          # what tasks/get reports
+    task_id: str; tool: str; state: TaskState
+    revision: int; created_at: float; updated_at: float
+    result: Any = None; error: str | None = None
+    def as_wire(self) -> dict
+```
+
+`TaskStore` is a protocol (`put`, `get`, `all`, `delete`); `InMemoryTaskStore` is the
+default and survives a transport drop and a client restart within the process, not a
+process restart. `TaskManager(store=...)` accepts another implementation.
+
+### ExtensionDeclaration / ExtensionRegistry
+
+```python
+@dataclass(frozen=True)
+class ExtensionDeclaration:
+    id: str
+    version: str | None = None
+    @classmethod
+    def from_map(cls, extension_id: str, payload: Any) -> ExtensionDeclaration  # tolerant
+
+registry = ExtensionRegistry()
+registry.declare(TASKS_EXTENSION)            # what we offer
+registry.observe_client({"io.modelcontextprotocol/tasks": {}})   # what the peer offered
+registry.is_negotiated(TASKS_EXTENSION)      # -> True
+registry.register_method("tasks/get", TASKS_EXTENSION)
+registry.owner_of("tasks/get")               # -> the extension id
+registry.as_map()                            # wire shape, or None
+```
+
+The reader accepts `{}`, `{"version": "..."}` and a bare `true`, so a peer is never
+rejected over how it spelled its declaration.
+
+---
+### Tasks extension (`io.modelcontextprotocol/tasks`)
+
+A tool that takes minutes should not hold one JSON-RPC request open. Declare it with
+`@mcp_tool(task=True)`; when the peer negotiates the extension the call returns a handle
+immediately and the work continues off the request path.
+
+```python
+from lauren_mcp import TASKS_EXTENSION, McpServerModule
+
+@mcp_tool(task=True)
+async def reindex(self, path: str) -> str: ...
+
+McpServerModule.for_root(Server, extensions=[TASKS_EXTENSION])
+```
+
+- The declaration rides on the capability object (`extensions` on both
+  `ClientCapabilities` and `ServerCapabilities`), so it works in both eras.
+- `tools/call` returns `{"task": {"taskId": "task-…", "state": "working"}}`.
+- `tasks/get` polls (`state`, `revision`, timestamps, `result` when terminal);
+  `tasks/list` enumerates newest first, which is how a reconnected client re-discovers its
+  work now that sessions are gone; `tasks/cancel` is idempotent; `tasks/result` returns the
+  accumulated content.
+- **A client that did not negotiate gets today's blocking behaviour** — same result,
+  `isError` semantics unchanged, no task envelope. Calling a `tasks/*` method without the
+  extension is `-32601` with `data.notSupported = true` and `data.extension`, so "not
+  supported" is distinguishable from a typo.
+- Failure is recorded, not raised: an exception becomes `state: "failed"` with an
+  `error` string, so a poller never hangs on a dead `working`.
+- `TaskManager(store=...)` takes any `TaskStore`; the default `InMemoryTaskStore`
+  survives a transport drop and a client restart **within the process**, not a process
+  restart. That is the honest promise; inject a store for more.
+
+---
+
+### Feature lifecycle (`lauren_mcp.lifecycle`)
+
+Every MCP feature lauren-mcp implements, whether it is active or deprecated, and what
+replaces it. `2026-07-28` deprecated six legacy mechanisms; none is scheduled for
+removal, and the 12-month window puts the earliest at `2027-07-28`.
+
+```python
+from lauren_mcp.lifecycle import FEATURES, deprecated_features, warn_feature
+
+deprecated_features()   # six FeatureRecord rows, each with .replacement
+warn_feature("sampling")  # warns once per process; a no-op for an active key
+```
+
+`LAUREN_MCP_LIFECYCLE_WARNINGS=0` silences the runtime warnings. `lmcp inspect
+--features` prints the table; `docs/reference/deprecation-lifecycle.md` is generated
+from it.
+
+---
+### Icon
+
+```python
+@dataclass
+class Icon:
+    src: str                      # HTTP(S) URL or data: URI
+    mimeType: str | None = None   # e.g. "image/png"
+    sizes: list[str] | None = None  # e.g. ["48x48", "any"]
+    theme: str | None = None      # "light" | "dark"
+    def to_dict(self) -> dict     # only the fields that are set
+```
+
+Carried by `Implementation`, `ToolSchema`, `ResourceSchema` and `PromptSchema`, and
+declarable on `@mcp_tool(icons=[...])`. Clients that render icons MUST support
+`image/png` and `image/jpeg`; SVG and WebP are SHOULD, so an SVG icon may not render.
+
+### McpToolsetDigestMismatch / McpUntrustedRedirectError
+
+Both subclass `McpCallError`.
+
+```python
+class McpToolsetDigestMismatch(McpCallError):
+    expected: str
+    actual: str | None
+
+class McpUntrustedRedirectError(McpCallError): ...
+```
+
+`McpToolsetDigestMismatch` is raised by `list_tools()` when the server's
+`_meta["lauren-mcp/toolsetDigest"]` differs from the digest you pinned with
+`pin_toolset_digest=` (`"tofu"` records the first digest and only calls
+`on_toolset_change`). `McpUntrustedRedirectError` is raised instead of following a
+`307`/`308` to another origin, so `Authorization` is never forwarded to a third host.
+
+```
+client = McpServer.streamable_http(url, pin_toolset_digest="sha256:...",
+                                   request_timeout=30.0, max_response_bytes=8*1024*1024)
+```
+
+---
+### McpCallError
+
+```python
+class McpCallError(Exception):
+    code: int   # JSON-RPC error code, e.g. -32603 (INTERNAL_ERROR)
+```
+
+Raised by `call_tool()`, `list_tools()`, and other client methods when the server
+returns a JSON-RPC error response.
+
+```python
+from lauren_mcp import McpCallError
+
+try:
+    result = await client.call_tool("divide", {"a": 1, "b": 0})
+except McpCallError as exc:
+    print(f"Server error {exc.code}: {exc}")
+```
+
+Common codes: `PARSE_ERROR = -32700`, `METHOD_NOT_FOUND = -32601`,
+`INTERNAL_ERROR = -32603`.
+
+---
+
+### call_tool_with_mrtr / McpMrtrRoundLimit
+
+```python
+async def call_tool_with_mrtr(
+    client: McpClientProtocol, name: str, arguments: dict | None = None, *,
+    on_input: Callable[[str, dict], Awaitable[dict]],   # (key, {"method","params"}) -> response
+    max_rounds: int = 4,
+) -> Any
+```
+
+Calls a tool and, while the server answers `resultType: "input_required"`, answers each
+`inputRequests` entry with `on_input` (return the response object as it goes on the wire,
+e.g. `{"action": "accept", "content": {...}}`) and re-sends the call with the echoed
+`requestState` (`client.call_tool(..., request_state=..., input_responses=...)`). Raises
+`McpMrtrRoundLimit` after `max_rounds` requests. The bundled clients still speak the legacy
+handshake; the driver works with any `McpClientProtocol` that talks to a modern server.
+
 ### McpServerConfig
 
 ```python
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 @dataclass
 class McpServerConfig:
     alias: str
-    client: McpClientProtocol
-    description: str | None = None
-    tool_filter: list[str] | None = None
+    client: Any   # McpClientProtocol
 ```
 
 Configuration dataclass pairing a short alias with an `McpClientProtocol` instance.
-Used with `AgentModule.for_root(mcp_servers=[...])`.
+Used with `McpToolBridge` and `lauren_ai.AgentModule.for_root(mcp_servers=[...])`.
 
 **Fields**
 
 - `alias` (`str`, required): Short identifier. Tools from this server are namespaced as
   `alias__tool_name`.
-- `client` (`McpClientProtocol`, required): Client instance from `McpServer.stdio/ws/http`.
-- `description` (`str | None`, default `None`): Human description injected into the
-  agent system prompt.
-- `tool_filter` (`list[str] | None`, default `None`): Whitelist of tool names to
-  expose. If `None`, all tools are exposed.
+- `client` (required): Client instance from `McpServer.stdio/ws/http`.
 
 **Example**
 
 ```python
-McpServerConfig(
+from lauren_mcp import McpServerConfig, McpServer
+
+config = McpServerConfig(
     alias="fs",
     client=McpServer.stdio(["python", "-m", "my_mcp_server"]),
-    description="Internal filesystem tools",
-    tool_filter=["read_file", "list_directory"],
 )
 ```
 
@@ -602,22 +1140,39 @@ McpServerConfig(
 
 ```python
 class McpToolBridge:
-    def __init__(self, config: McpServerConfig) -> None: ...
-    async def __aenter__(self) -> McpToolBridge: ...
-    async def __aexit__(self, *args: object) -> bool: ...
-    def get_tool_names(self) -> list[str]: ...
-    def get_tool_schemas(self) -> list[ToolSchema]: ...
-    async def call(
-        self,
-        namespaced_name: str,
-        arguments: dict,
-    ) -> list[TextContent | ImageContent | EmbeddedResource]: ...
+    def __init__(self, servers: list[McpServerConfig]) -> None: ...
+    def set_registry(self, registry: Any) -> None: ...
+    async def connect_all(self) -> None: ...
+    async def disconnect_all(self) -> None: ...
 ```
 
-Adapts a remote MCP server for use inside a Lauren agent. Manages the connection
-lifecycle, applies `tool_filter`, and provides namespaced tool dispatch.
+Manages the lifecycle for a list of `McpServerConfig` entries — connects every
+server, optionally populates a registry, and disconnects cleanly.
 
-Used internally by `AgentModule`; also available for custom agent integrations.
+Used internally by `lauren_ai.AgentModule` when `mcp_servers=[...]` is passed.
+
+**Methods**
+
+- `set_registry(registry)`: Attach any object with a `register_mcp_server(alias,
+  tools, client)` method.  Called by `connect_all()` once per server after tools are
+  fetched.
+- `connect_all()`: Connect all servers and call `registry.register_mcp_server` for
+  each one.  Failures are logged at ERROR and do not abort other servers.
+- `disconnect_all()`: Close all clients; individual failures are suppressed.
+
+**Example**
+
+```python
+from lauren_mcp import McpToolBridge, McpServerConfig, McpServer
+
+bridge = McpToolBridge([
+    McpServerConfig(alias="alpha", client=McpServer.stdio(["python", "server_a.py"])),
+    McpServerConfig(alias="beta",  client=McpServer.stdio(["python", "server_b.py"])),
+])
+await bridge.connect_all()
+# ... use connected clients ...
+await bridge.disconnect_all()
+```
 
 **Methods**
 
@@ -921,6 +1476,21 @@ request `id` could be determined (e.g. parse error).
 
 ---
 
+### JsonRpcError
+
+```python
+@dataclass
+class JsonRpcError:
+    code: int
+    message: str
+    data: Any = None
+```
+
+The error object embedded inside a `JsonRpcErrorResponse`. `code` is a standard JSON-RPC
+or MCP error code (see `McpErrorCode`). `data` carries optional extra detail.
+
+---
+
 ### McpErrorCode
 
 ```python
@@ -1039,6 +1609,61 @@ Descriptor for a single MCP resource as returned by `resources/list`.
 
 ---
 
+### Role
+
+```python
+Role = Literal["user", "assistant"]
+```
+
+Type alias for MCP audience roles. Used in `ResourceAnnotations.audience` and
+`SamplingMessage.role`.
+
+---
+
+### ResourceAnnotations
+
+```python
+@dataclass
+class ResourceAnnotations:
+    audience: list[Role] | None = None  # intended readers; None means unrestricted
+    priority: float | None = None       # relevance weight in [0.0, 1.0]
+```
+
+Annotations attached to an MCP resource for UI and routing hints. Pass to
+`@mcp_resource(annotations=...)`.
+
+- `audience`: Restricts which roles should see the resource (`"user"`, `"assistant"`).
+- `priority`: Relevance weight in `[0.0, 1.0]`; higher means higher priority.
+  Raises `ValueError` if outside the valid range.
+
+```python
+from lauren_mcp import ResourceAnnotations
+from lauren_mcp.server import mcp_resource
+
+@mcp_resource("/reports/{name}",
+    annotations=ResourceAnnotations(audience=["user"], priority=0.8))
+async def report(self, name: str) -> str: ...
+```
+
+---
+
+### ResourceContent
+
+```python
+@dataclass
+class ResourceContent:
+    uri: str
+    mimeType: str | None = None
+    text: str | None = None
+    blob: str | None = None   # base-64 encoded binary
+```
+
+The content of a single resource returned inside a `resources/read` response.
+Exactly one of `text` or `blob` is populated.  `text` carries plain-text content;
+`blob` carries arbitrary binary data encoded as base-64.
+
+---
+
 ### PromptSchema
 
 ```python
@@ -1100,6 +1725,54 @@ class EmbeddedResource:
 An embedded resource returned inside a tool call result. `TextResourceContents` has
 `uri: str` and `text: str`; `BlobResourceContents` has `uri: str` and `blob: str`
 (base-64 encoded).
+
+---
+
+### AudioContent
+
+```python
+@dataclass
+class AudioContent:
+    data: str      # base64-encoded audio bytes
+    mimeType: str  # e.g. "audio/wav", "audio/mpeg", "audio/ogg"
+    type: str = "audio"
+
+    @classmethod
+    def from_bytes(cls, data: bytes, mime_type: str = "audio/wav") -> AudioContent: ...
+```
+
+A base64-encoded audio content block. Returned by tools that produce audio output.
+Use `AudioContent.from_bytes(raw_audio, "audio/wav")` to construct from raw bytes
+without manually base64-encoding.
+
+---
+
+### ResourceLink
+
+```python
+@dataclass
+class ResourceLink:
+    uri: str
+    name: str | None = None
+    description: str | None = None
+    mimeType: str | None = None
+    type: str = "resource_link"
+```
+
+A lightweight reference to a resource by URI. Unlike `EmbeddedResource`, a `ResourceLink`
+does **not** inline the resource's content — it carries only the URI and optional metadata.
+The MCP client may fetch the resource separately via `resources/read` if needed.
+
+---
+
+### AnyContent
+
+```python
+AnyContent = TextContent | ImageContent | AudioContent | EmbeddedResource | ResourceLink
+```
+
+Union alias for any content item that can appear in a tool result or message.
+Use this as a type annotation when a value may be any of the five content types.
 
 ---
 
@@ -1169,10 +1842,13 @@ after `connect()` as `client.server_info`.
 class ClientCapabilities:
     roots: dict | None = None
     sampling: dict | None = None
+    elicitation: dict | None = None
     experimental: dict | None = None
 ```
 
-Capability flags advertised by the client during the MCP handshake.
+Capability flags advertised by the client during the MCP handshake. Non-`None` values
+signal support: `roots` for filesystem roots, `sampling` for server-initiated LLM calls,
+`elicitation` for server-initiated user prompts.
 
 ---
 
@@ -1228,10 +1904,12 @@ The `params` payload for a `tools/call` JSON-RPC request.
 class ToolResult:
     content: list[TextContent | ImageContent | EmbeddedResource]
     isError: bool = False
+    structuredContent: dict[str, Any] | None = None
 ```
 
-Full result envelope from a `tools/call` response. When `isError=True`, the `content`
-blocks describe the error rather than a successful result.
+Full result envelope from a `tools/call` response. `structuredContent` carries a typed
+JSON object alongside the human-readable `content` blocks (MCP 2025-06-18 structured
+output). When `isError=True`, the blocks describe the error.
 
 ---
 
@@ -1283,6 +1961,827 @@ class GetPromptResult:
 
 Result envelope from a `prompts/get` response. `messages` contains the rendered prompt
 as a list of role-tagged content blocks, ready to prepend to an LLM conversation.
+
+---
+
+### McpParseError
+
+```python
+class McpParseError(ValueError):
+    ...
+```
+
+Raised by `parse_message()` when a raw JSON string cannot be decoded or does not
+conform to JSON-RPC 2.0 structure (missing `jsonrpc` field, unknown message shape, etc.).
+It is a subclass of `ValueError`.
+
+---
+
+### ToolOutput
+
+```python
+@dataclass
+class ToolOutput:
+    content: list[Any] | None = None
+    structured_content: dict[str, Any] | None = None
+    is_error: bool = False
+```
+
+Rich return type for `@mcp_tool` methods. Lets a tool control the human-readable
+`content` blocks and the machine-readable `structured_content` dict independently.
+When `content` is `None` and `structured_content` is set, a JSON text block is
+auto-generated.
+
+```python
+from lauren_mcp import mcp_tool, ToolOutput, TextContent
+
+@mcp_tool()
+async def analyse(self, text: str) -> ToolOutput:
+    return ToolOutput(
+        content=[TextContent(text="Sentiment: positive")],
+        structured_content={"sentiment": "positive", "score": 0.92},
+    )
+```
+
+---
+
+### BlobResource
+
+```python
+@dataclass
+class BlobResource:
+    data: bytes
+    mime_type: str = "application/octet-stream"
+```
+
+Explicit blob return type for `@mcp_resource` methods. The `data` bytes are
+base64-encoded into `ResourceContent.blob`. Using `BlobResource` lets you override the
+MIME type independently of the `mime_type=` parameter on `@mcp_resource`.
+
+```python
+from lauren_mcp import BlobResource
+
+@mcp_resource("/reports/{name}")
+async def report(self, name: str) -> BlobResource:
+    return BlobResource(data=generate_pdf(name), mime_type="application/pdf")
+```
+
+---
+
+### ResourceResult
+
+```python
+@dataclass
+class ResourceResult:
+    contents: list[Any]
+```
+
+Multi-item return type for `@mcp_resource` methods. Each item in `contents` may be
+a `str`, `bytes`, `BlobResource`, `ResourceContent`, or a dict.
+
+```python
+from lauren_mcp import ResourceResult
+
+@mcp_resource("/bundle/{id}")
+async def bundle(self, id: str) -> ResourceResult:
+    return ResourceResult(contents=["readme text", b"\x89PNG..."])
+```
+
+---
+
+### ToolUseContent
+
+```python
+@dataclass
+class ToolUseContent:
+    id: str                 # opaque identifier for this tool call
+    name: str               # tool name
+    input: dict[str, Any]   # tool arguments
+    type: str = "tool_use"
+
+    def to_dict(self) -> dict[str, Any]: ...
+
+    @classmethod
+    def from_dict(cls, obj: dict[str, Any]) -> ToolUseContent: ...
+```
+
+A tool invocation block inside a `SamplingMessage`. Represents the LLM requesting
+to call a tool — returned in a `sampling/createMessage` response when the model
+decides to use a tool, or included when re-sending past assistant turns that contained
+tool calls. The `id` must match the `tool_use_id` of the corresponding `ToolResultContent`.
+
+---
+
+### ToolResultContent
+
+```python
+@dataclass
+class ToolResultContent:
+    tool_use_id: str                          # must match ToolUseContent.id
+    content: list[TextContent | ImageContent] = field(default_factory=list)
+    is_error: bool = False
+    type: str = "tool_result"
+
+    def to_dict(self) -> dict[str, Any]: ...
+
+    @classmethod
+    def from_dict(cls, obj: dict[str, Any]) -> ToolResultContent: ...
+```
+
+The result of a prior tool invocation, placed in a `role="user"` `SamplingMessage`
+to continue the conversation after a `ToolUseContent`. `is_error=True` signals that
+the tool call failed; the LLM can decide how to proceed.
+
+---
+
+### SamplingMessage
+
+```python
+@dataclass
+class SamplingMessage:
+    role: Literal["user", "assistant"]
+    content: TextContent | ImageContent
+```
+
+A single message in a `sampling/createMessage` request sent via `ctx.sample()`.
+
+---
+
+### CreateMessageParams
+
+```python
+@dataclass
+class CreateMessageParams:
+    messages: list[SamplingMessage]
+    maxTokens: int
+    systemPrompt: str | None = None
+    includeContext: Literal["none", "thisServer", "allServers"] = "none"
+    temperature: float | None = None
+    stopSequences: list[str] = field(default_factory=list)
+    modelPreferences: dict[str, Any] | None = None
+    metadata: dict[str, Any] | None = None
+```
+
+Parameters for a `sampling/createMessage` server-to-client request. Built automatically
+when you call `ctx.sample()`.
+
+---
+
+### CreateMessageResult
+
+```python
+@dataclass
+class CreateMessageResult:
+    role: Literal["assistant"]
+    content: TextContent | ImageContent
+    model: str
+    stopReason: str | None = None
+
+    @property
+    def text(self) -> str: ...   # shorthand for content.text
+```
+
+Result of a `sampling/createMessage` request. Returned by `ctx.sample()`.
+
+---
+
+### validate_sampling_messages
+
+```python
+def validate_sampling_messages(messages: list[SamplingMessage]) -> None:
+```
+
+Validate that `ToolResultContent` blocks are properly paired with preceding
+`ToolUseContent` blocks in a sampling message list.
+
+**Raises** `ValueError` if a `ToolResultContent` appears before a `ToolUseContent` with
+the matching `id`, or if the ordering is otherwise invalid. An empty list is valid.
+This performs a shallow ordering check only — it does not validate tool input schemas
+or result content types.
+
+```python
+from lauren_mcp import validate_sampling_messages, SamplingMessage, TextContent
+
+msgs = [SamplingMessage(role="user", content=TextContent(text="Hello"))]
+validate_sampling_messages(msgs)  # passes — no tool use blocks
+```
+
+---
+
+### ElicitParams
+
+```python
+@dataclass
+class ElicitParams:
+    message: str
+    requested_schema: dict[str, Any] | None = None
+    requested_url: str | None = None
+    elicitation_id: str | None = None
+```
+
+Typed payload for `elicitation/create`; `to_dict()` maps snake_case attributes
+to MCP wire field names and rejects incompatible schema/URL requests.
+
+### ElicitResult
+
+```python
+@dataclass
+class ElicitResult:
+    action: Literal["accept", "decline", "cancel"]
+    content: dict[str, Any] | None = None
+```
+
+Result of an `elicitation/create` server-to-client request. Returned by `ctx.elicit()`.
+`content` is populated when `action == "accept"`.
+
+```python
+answer = await ctx.elicit("Delete 500 records?")
+if answer.action == "accept":
+    ...
+```
+
+---
+
+### UrlElicitResult
+
+```python
+@dataclass
+class UrlElicitResult:
+    action: Literal["accept", "cancel"]
+```
+
+Result of a URL-elicitation `elicitation/create` request. Unlike `ElicitResult`, there
+is no `"decline"` state — the only outcomes are completion (`"accept"`) or abandonment
+(`"cancel"`). No `content` field is present; the URL flow itself carries any data.
+
+---
+
+### McpUrlElicitationNotAvailable
+
+```python
+class McpUrlElicitationNotAvailable(RuntimeError): ...
+```
+
+Raised by `ctx.elicit_url()` when the connected client did not advertise the
+`urlElicitation` sub-capability, the `elicitation` capability is absent, or the
+transport cannot carry server-to-client requests.
+
+---
+
+### Root
+
+```python
+@dataclass
+class Root:
+    uri: str            # file:// URI
+    name: str | None = None
+```
+
+A filesystem root exposed by an MCP client to servers that request them via
+`roots/list`. Pass a list to `McpServer.*(..., roots=[Root("file:///workspace")])`.
+
+---
+
+### CompletionResult
+
+```python
+@dataclass
+class CompletionResult:
+    values: list[str]
+    total: int | None = None
+    has_more: bool = False
+```
+
+Result of a `completion/complete` request. Returned by `@mcp_completion` handlers
+(or by the framework after collecting them). `values` contains the completion strings
+to offer to the user. `total` reports the total number of matches when only a subset
+is returned; `has_more` signals there are additional results beyond `values`.
+
+```python
+from lauren_mcp import CompletionResult
+from lauren_mcp.server import mcp_completion
+
+@mcp_completion("greet", "name")
+async def complete_name(self, partial: str) -> CompletionResult:
+    matches = [n for n in self.NAMES if n.lower().startswith(partial.lower())]
+    return CompletionResult(values=matches[:5], total=len(matches), has_more=len(matches) > 5)
+```
+
+---
+
+### McpSamplingNotAvailable
+
+```python
+class McpSamplingNotAvailable(RuntimeError): ...
+```
+
+Raised by `ctx.sample()` when:
+- The transport is legacy HTTP+SSE (server-to-client requests not supported).
+- The connected client did not advertise the `sampling` capability.
+
+---
+
+### McpElicitationNotAvailable
+
+```python
+class McpElicitationNotAvailable(RuntimeError): ...
+```
+
+Raised by `ctx.elicit()` under the same conditions as `McpSamplingNotAvailable`.
+
+---
+
+### McpToolNameCollision
+
+```python
+class McpToolNameCollision(Exception): ...
+```
+
+Raised at server startup when two composition sources (from `mounts=` or `proxies=`)
+produce the same tool name after applying the prefix. Fix by choosing a different
+prefix or renaming the conflicting tool.
+
+---
+
+### make_mount_binder
+
+```python
+# from lauren_mcp.server import make_mount_binder
+
+def make_mount_binder(mounted_cls: type, prefix: str) -> type:
+```
+
+Build an `@injectable(Singleton)` class that registers all tools, resources, and prompts
+from `mounted_cls` into the shared catalogue with `prefix` applied to their names.
+Add the returned class (and `mounted_cls` itself) to `McpServerModule.for_root(providers=[...])`.
+
+This is the low-level primitive behind `McpServerModule.for_root(mounts=[...])`. Use
+`mounts=` directly unless you need custom DI wiring.
+
+**Raises** `TypeError` if `mounted_cls` is not decorated with `@mcp_server`.
+
+```python
+from lauren_mcp.server import make_mount_binder
+
+binder = make_mount_binder(AnalyticsServer, "analytics_")
+# pass binder + AnalyticsServer to providers=[...]
+```
+
+---
+
+### make_proxy_binder
+
+```python
+# from lauren_mcp.server import make_proxy_binder
+
+def make_proxy_binder(client: McpClientProtocol, prefix: str) -> type:
+```
+
+Build an `@injectable(Singleton)` class that connects `client` at startup, fetches its
+remote tool catalogue, and registers each tool locally under `{prefix}{name}`. At
+shutdown it deregisters the tools and closes the connection.
+
+This is the low-level primitive behind `McpServerModule.for_root(proxies=[...])`. Use
+`proxies=` directly unless you need custom DI wiring.
+
+```python
+from lauren_mcp import McpServer
+from lauren_mcp.server import make_proxy_binder
+
+binder = make_proxy_binder(McpServer.streamable_http("http://remote/mcp"), "remote_")
+# pass binder to providers=[...]
+```
+
+---
+
+### RouteEntry
+
+```python
+@dataclass
+class RouteEntry:
+    pattern: str                                   # regex matched against the path
+    method: str | None = None                      # "GET", "POST", … or None for all
+    expose_as: Literal["tool", "exclude"] = "tool"
+    name_override: str | None = None
+    description_override: str | None = None
+```
+
+One rule controlling how an OpenAPI operation maps to an MCP tool.
+Pass a list of `RouteEntry` objects as `route_map=` to `build_openapi_server_class()`.
+The first matching rule wins; operations with no match default to `"tool"`.
+
+---
+
+### build_openapi_server_class
+
+```python
+# from lauren_mcp.server import build_openapi_server_class
+
+def build_openapi_server_class(
+    spec: dict | str | Path,
+    *,
+    http_client: Any,              # httpx.AsyncClient or compatible
+    base_url: str = "",
+    server_path: str = "/mcp",
+    route_map: list[RouteEntry] | None = None,
+    class_name: str = "OpenApiMcpServer",
+) -> type:
+```
+
+Generates an `@mcp_server` class whose tools call a REST API described by an OpenAPI
+3.x spec. Pass the result to `McpServerModule.for_root()`.
+
+**Parameters**
+
+- `spec`: Parsed dict, or path to a `.json` / `.yaml` file.
+- `http_client`: `httpx.AsyncClient` used to execute requests.
+- `base_url`: URL prefix (may be empty when the client has a `base_url`).
+- `server_path`: Mount path passed to `@mcp_server`.
+- `route_map`: Ordered `RouteEntry` rules; first match wins.
+- `class_name`: Name for the generated class (for tracebacks).
+
+> **Caveat**: Auto-generated tool descriptions are lower quality than hand-crafted
+> ones. Recommended for prototyping, not production.
+
+```python
+import httpx, json
+from lauren_mcp.server import build_openapi_server_class, RouteEntry
+
+spec = json.load(open("openapi.json"))
+ApiServer = build_openapi_server_class(
+    spec,
+    http_client=httpx.AsyncClient(base_url="https://api.example.com"),
+    route_map=[RouteEntry(r"/admin", expose_as="exclude")],
+)
+```
+
+---
+
+## Built-in resource classes
+
+### FileResource
+
+```python
+# from lauren_mcp.server import FileResource
+
+class FileResource:
+    def __init__(
+        self,
+        path: str | Path,
+        uri: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        mime_type: str | None = None,
+    ) -> None: ...
+```
+
+Expose a local file as a static MCP resource. MIME type is auto-detected from the file
+extension when `mime_type` is omitted. Text-like MIME types (`text/*`,
+`application/json`, `application/xml`) are served as UTF-8 strings; all others are
+returned as `BlobResource`.
+
+```python
+from lauren_mcp.server import FileResource, register_file_resource
+
+readme = FileResource("README.md", "file:///project/README.md")
+```
+
+---
+
+### HttpResource
+
+```python
+# from lauren_mcp.server import HttpResource
+
+class HttpResource:
+    def __init__(
+        self,
+        url: str,
+        uri: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        mime_type: str | None = None,
+        headers: dict[str, str] | None = None,
+        timeout: float = 30.0,
+    ) -> None: ...
+```
+
+Fetch an HTTP URL and expose the response body as an MCP resource. Requires the
+`[http]` extra (`httpx`). MIME type is taken from the response `Content-Type` header
+when `mime_type` is omitted. Text-like responses become strings; others become
+`BlobResource`.
+
+```python
+from lauren_mcp.server import HttpResource
+
+weather = HttpResource(
+    "https://api.example.com/weather",
+    "weather://current",
+    name="current-weather",
+    headers={"Authorization": "Bearer token"},
+)
+```
+
+---
+
+### DirectoryResource
+
+```python
+# from lauren_mcp.server import DirectoryResource
+
+class DirectoryResource:
+    def __init__(
+        self,
+        path: str | Path,
+        uri: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        pattern: str = "*",
+        recursive: bool = False,
+        include_hidden: bool = False,
+    ) -> None: ...
+```
+
+List files in a directory and expose the result as a JSON array resource. Returns a
+JSON-serialised list of relative file paths matching `pattern`. MIME type is always
+`"application/json"`. Hidden files (names starting with `.`) are excluded by default.
+
+```python
+from lauren_mcp.server import DirectoryResource
+
+src_files = DirectoryResource(
+    "src/",
+    "file:///project/src/",
+    pattern="**/*.py",
+    recursive=True,
+)
+```
+
+---
+
+### register_file_resource
+
+```python
+# from lauren_mcp.server import register_file_resource
+
+def register_file_resource(catalog: McpCatalogManager, resource: FileResource) -> None:
+```
+
+Register a `FileResource` with an `McpCatalogManager` instance. Convenience wrapper
+around `catalog.register_resource(resource.as_mcp_resource_meta())`.
+
+---
+
+### register_http_resource
+
+```python
+# from lauren_mcp.server import register_http_resource
+
+def register_http_resource(catalog: McpCatalogManager, resource: HttpResource) -> None:
+```
+
+Register an `HttpResource` with an `McpCatalogManager` instance.
+
+---
+
+### register_directory_resource
+
+```python
+# from lauren_mcp.server import register_directory_resource
+
+def register_directory_resource(catalog: McpCatalogManager, resource: DirectoryResource) -> None:
+```
+
+Register a `DirectoryResource` with an `McpCatalogManager` instance.
+
+---
+
+### ToolStream
+
+```python
+@dataclass
+class ToolStream(Generic[T]):
+    generator: AsyncGenerator[T, None]
+    total: int | None = None
+    accumulate: Callable[[list[T]], Any] | None = None
+```
+
+Return type for ``@mcp_tool`` methods that produce results incrementally.
+Each value yielded by ``generator`` is sent to the client as a
+``notifications/progress`` event during the tool call; when the generator is
+exhausted the accumulated result becomes the ``tools/call`` response.
+
+**Accumulation:** ``str`` chunks are joined with ``""`` by default; all other
+types use the last yielded value (or ``None`` for an empty generator); supply
+``accumulate=lambda chunks: ...`` for custom reduction.
+
+**Progress notifications** are only delivered when the client includes a
+``progressToken`` in ``_meta`` of the ``tools/call`` request.  Without one the
+stream still runs and the accumulated result is returned normally.
+
+```python
+from lauren_mcp import ToolStream
+
+@mcp_tool()
+async def generate(self, prompt: str) -> ToolStream[str]:
+    """Stream completion tokens for *prompt*."""
+    async def gen():
+        async for token in llm.stream_complete(prompt):
+            yield token
+    return ToolStream(gen())
+```
+
+To produce a numeric total with ``accumulate``:
+
+```python
+return ToolStream(
+    number_generator(),
+    total=expected_count,
+    accumulate=lambda chunks: sum(chunks),
+)
+```
+
+---
+
+### LaurenMcpMemoryServer
+
+Deployable ``@mcp_server`` backed by in-memory storage (subclassable for SQLite).
+Exposes tools ``save_conversation``, ``delete_conversation``, ``save_user_fact``,
+``get_user_facts``, ``delete_user_fact`` and resource ``memory://conversations/{id}``.
+Use with :class:`~lauren_ai.mcp.McpConversationStore` / ``McpUserMemoryStore`` in ``lauren-ai``.
+
+```python
+from lauren_mcp import LaurenMcpMemoryServer, McpServerModule
+module = McpServerModule.for_root(LaurenMcpMemoryServer)
+```
+
+---
+
+### ManifestOptions
+
+```python
+@dataclass(frozen=True)
+class ManifestOptions:
+    name: str | None = None
+    url: str | None = None
+    transport: str | None = None
+    stdio: bool = False
+    both: bool = False
+    env: tuple[str, ...] = ()
+    env_secret: tuple[str, ...] = ()
+    package_identifier: str | None = None
+    package_type: str = "pypi"
+    homepage: str | None = None
+    namespace: str | None = None
+    version: str | None = None
+    project_name: str | None = None
+```
+
+Explicit inputs to `build_manifest`; everything unspecified is derived from the
+decorated class and the surrounding `pyproject.toml`.
+
+### build_manifest
+
+```python
+def build_manifest(server_cls: type, *, opts: ManifestOptions) -> dict[str, Any]
+```
+
+Build an MCP Registry `server.json` body (schema revision `2025-12-11`) from an
+`@mcp_server` class. It never builds a Lauren app or binds a socket. Raises
+`ManifestError` for an invalid name or a combination that would advertise a
+non-existent package.
+
+```python
+from lauren_mcp.server import ManifestOptions, build_manifest
+manifest = build_manifest(
+    WeatherServer,
+    opts=ManifestOptions(name="com.acme/weather", url="https://weather.acme.com"),
+)
+```
+
+```json
+{
+  "name": "com.acme/weather",
+  "description": "Weather forecasts. Exposes 2 tools: Get Alerts, Get Forecast.",
+  "version": "1.2.3",
+  "remotes": [{"type": "streamable-http", "url": "https://weather.acme.com/mcp"}]
+}
+```
+
+See `lmcp registry-init` / `lmcp registry-validate` for the CLI surface.
+
+---
+
+### McpExecutionContext
+
+```python
+@dataclass(frozen=True)
+class McpExecutionContext:
+    tool_name: str
+    method_name: str
+    server_class: type
+    headers: Any | None
+    execution_context: Any | None
+    session_id: str | None
+    metadata: dict[str, Any]
+    tool_use_id: str | int | None
+
+    def get_metadata(self, key: str, default: Any = None) -> Any: ...
+```
+
+Lightweight context passed to per-tool `@use_guards` and `@use_interceptors`.
+Built at dispatch time — before the tool method is invoked. Distinct from
+`McpToolContext` which is injected into the tool body itself.
+
+`headers` is `None` on stdio and WebSocket (upgrade headers available on WS).
+`execution_context` is `None` on WebSocket and stdio; a Lauren
+`ExecutionContext` on SSE / Streamable HTTP.
+
+---
+
+### TransportSecuritySettings
+
+```python
+@dataclass(frozen=True)
+class TransportSecuritySettings:
+    enable_dns_rebinding_protection: bool = True
+    allowed_hosts: list[str] = []    # empty = loopback only; "host:*" = any port
+    allowed_origins: list[str] = []  # non-empty = authoritative
+```
+
+`Host`/`Origin`/`Content-Type` validation for the WS, SSE and Streamable HTTP
+endpoints.  `McpServerModule.for_root(..., transport_security="auto")` attaches
+it by default (loopback-only); pass an instance to configure, `"warn"` to log
+without blocking, or `False` to opt out.  See `docs/guides/transport-security.md`.
+
+---
+
+### McpTransportSecurityGuard
+
+Lauren guard (`can_activate(ctx)`) that enforces a `TransportSecuritySettings`;
+`configure(settings, *, mode="enforce"|"warn", require_origin=False)`.  Attached
+automatically by the transport controllers; rarely used directly.
+
+---
+
+### McpForbiddenError
+
+```python
+class McpForbiddenError(RuntimeError):
+    guard_name: str  # name of the guard that rejected the call
+```
+
+Raised inside `make_tools_call_handler` when a per-tool `@use_guards` guard
+returns `False`.  The dispatcher catches it and returns `INTERNAL_ERROR`
+with `data = {"type": "FORBIDDEN", "guard": guard_name}`.
+
+```python
+from lauren import injectable, use_guards
+from lauren_mcp import McpForbiddenError, mcp_tool
+
+@injectable()
+class AdminGuard:
+    async def can_activate(self, ctx: McpExecutionContext) -> bool:
+        return ctx.headers.get("x-role") == "admin" if ctx.headers else False
+
+@use_guards(AdminGuard)
+@mcp_tool()
+async def admin_only(self) -> dict: ...
+# Calling this without the x-role header → INTERNAL_ERROR with data.type="FORBIDDEN"
+```
+
+---
+
+### McpCallHandler
+
+```python
+class McpCallHandler:
+    async def handle(self) -> dict[str, Any]: ...
+```
+
+Passed to per-tool interceptors as the "next step" in the chain.
+Call `await call_handler.handle()` to invoke the next interceptor or ultimately
+the tool method itself.  Mirrors `lauren.types.CallHandler` but returns
+`dict[str, Any]` (the tools/call result) instead of an HTTP Response.
+
+```python
+from lauren import interceptor, use_interceptors
+from lauren_mcp import McpCallHandler
+
+@interceptor()
+class AuditInterceptor:
+    async def intercept(self, ctx: McpExecutionContext, call_handler: McpCallHandler) -> dict:
+        result = await call_handler.handle()
+        print(f"Tool {ctx.tool_name} completed, isError={result.get('isError')}")
+        return result
+
+@use_interceptors(AuditInterceptor)
+@mcp_tool()
+async def my_tool(self) -> dict: ...
+```
 
 ---
 
@@ -1350,73 +2849,63 @@ model input by default.
 - `client.on_roots_changed(handler)` registers a callback for roots-change
   notifications and returns an unsubscribe callable.
 
-### ElicitParams
-
-```python
-@dataclass
-class ElicitParams:
-    message: str
-    requested_schema: dict[str, Any] | None = None
-    requested_url: str | None = None
-    elicitation_id: str | None = None
-```
-
-Typed request payload for `elicitation/create`. Its `to_dict()` method maps
-Python attributes to MCP wire names and enforces schema/URL request exclusivity.
-
-### ElicitResult
-
-```python
-@dataclass
-class ElicitResult:
-    action: Literal["accept", "decline", "cancel"]
-    content: dict[str, Any] | None = None
-```
-
-Validated result for `elicitation/create`; malformed actions and non-object
-content are rejected.
-
 ## Publishing to the MCP Registry
 
-`lmcp` derives the official MCP Registry's `server.json` (schema revision
-`2025-12-11`) from a decorated server class. It never publishes and never
-contacts the registry: publishing stays with `mcp-publisher`.
+`lmcp` can derive the official MCP Registry's `server.json` (schema revision
+`2025-12-11`) from a decorated server class, so the manifest and the code cannot
+drift. It never publishes and never contacts the registry: publishing stays with
+`mcp-publisher`, so no credentials live in this library.
 
 ```bash
+# Remote (Streamable HTTP) server, secrets declared rather than inlined.
 lmcp registry-init app.py:WeatherServer --url https://weather.acme.com \
   --env ACME_LOG_LEVEL --env-secret ACME_API_KEY --out server.json
+
+# Stdio package instead of a remote endpoint (never both unless --both).
 lmcp registry-init app.py:WeatherServer --stdio --package-identifier acme-weather
+
+# Validate offline, then publish with the official client.
 lmcp registry-validate server.json --check-pypi --strict
 mcp-publisher publish
 ```
 
-`description` is the class docstring's first paragraph plus the tool count and
-the first three tool titles; `version` comes from installed package metadata;
-`name` defaults to `io.github.<owner>/<repo>` from `[project.urls]` and must be
-reverse-DNS with exactly one `/`. `remotes[]` is emitted for `streamable`/`sse`,
-`packages[]` for `--stdio` (never both unless `--both`), and `env[]` holds
-`--env KEY` / `--env-secret KEY` (`isSecret: true`). Both commands accept
-`--dry-run`, which prints the manifest and the `mcp-publisher` command and writes
-nothing.
+Derivation rules: `description` is the server class's first docstring paragraph
+plus a tool count and the first three tool titles; `version` is
+`importlib.metadata.version(...)` of the installed distribution; `name` defaults
+to `io.github.<owner>/<repo>` from `[project.urls]` Homepage and must be
+reverse-DNS with exactly one `/`. `remotes[]` is emitted for `streamable`/`sse`
+transports, `packages[]` for `--stdio`, and `env[]` holds `--env KEY`
+(`isRequired: false`) and `--env-secret KEY` (`isRequired: true`,
+`isSecret: true`). Both commands accept `--dry-run`, which prints the manifest
+and the matching `mcp-publisher` command and writes nothing.
 
-`registry-validate` is offline: it checks required fields, name shape, exactly
-one of `remotes[]`/`packages[]`, remote and package transport types, unique env
-names, and that an `isSecret` entry carries no `value`. It exits `0` (clean) or
-`1` (errors). Version drift and secret-looking env names are warnings, promoted
-to errors by `--strict`. `--check-pypi` requires the `mcp-name: <name>` line in
-`README.md` (the PyPI ownership marker; npm uses `mcpName` in `package.json`).
+`registry-validate` is offline and structural: required `name`/`description`/
+`version`, one-slash name shape, exactly one of `remotes[]`/`packages[]`,
+`remotes[].type` in `{streamable-http, sse}`, `packages[].transport.type ==
+"stdio"`, unique env names, and no `value` on an `isSecret` entry. It exits `0`
+(clean, warnings allowed) or `1` (any error). Version drift against the installed
+distribution and a secret-looking env name without `isSecret` are warnings,
+promoted to errors by `--strict`. `--check-pypi` additionally requires a
+`mcp-name: <name>` line in `README.md`, the marker that lets a PyPI package claim
+its registry record (`mcpName` is the npm equivalent in `package.json`).
 
 ### Ownership methods (E-125)
 
-`mcp-publisher` proves namespace ownership with `dns`, `http`, `github`,
-`github-oidc`, `github-at` or `anonymous`. `io.github.<owner>/<repo>` names are
-claimable through the `github` method with no DNS work.
+A published record is only usable once you prove the namespace is yours.
+`mcp-publisher` supports six methods: `dns` (a TXT record on the namespace
+domain), `http` (a well-known file on the domain), `github` (a repository under
+the GitHub owner), `github-oidc` (GitHub Actions OIDC), `github-at`
+(github-at protocol) and `anonymous` (unscoped names only). The
+`io.github.<owner>/<repo>` name derived from a GitHub homepage is claimable
+through the `github` method with no DNS work.
 
 ### Immutable versions (E-127)
 
-Registry versions are immutable and `isLatest` is server-side, so a bad publish
-cannot be fixed in place. Run `registry-validate --strict` in CI before every
-release.
+Registry versions are immutable: once published, a version's record cannot be
+edited, and `isLatest` (server-side) marks the current one. A stale or wrong
+version is a permanent orphan, not a typo you can fix in place — which is why
+`registry-validate` carries the strict exit-code contract and CI should run it
+before every release.
 
 ## Exceptions
 

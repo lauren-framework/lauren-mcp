@@ -1,6 +1,6 @@
 site_name: Lauren MCP
 site_description: Model Context Protocol server and client for the Lauren web framework
-site_url: https://mcp.lauren-py.dev
+site_url: https://lauren-framework.github.io/lauren-mcp/
 repo_url: https://github.com/lauren-framework/lauren-mcp
 repo_name: lauren-framework/lauren-mcp
 edit_uri: edit/main/docs/

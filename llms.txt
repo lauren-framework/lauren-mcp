@@ -24,6 +24,8 @@ pip install "lauren-mcp[pydantic]"       # Pydantic schema generation
 pip install "lauren-mcp[msgspec]"        # msgspec.Struct schema generation
 pip install "lauren-mcp[cli]"            # lmcp CLI (typer + uvicorn)
 pip install "lauren-mcp[otel]"           # OpenTelemetry tracing
+pip install "lauren-mcp[jwt]"            # RS256/ES256 token verification (cryptography)
+pip install "lauren-mcp[sse]"            # HTTP+SSE client alias (httpx + httpx-sse)
 pip install "lauren-mcp[all]"            # everything
 ```
 
