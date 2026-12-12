@@ -8,7 +8,7 @@
  "date": "2026-12-12",
  "era": {
   "legacy": 23,
-  "modern": 32
+  "modern": 34
  },
  "gate": {
   "policy": "legacy is frozen; modern may only grow",
@@ -66,6 +66,8 @@
   "modern/prompts-list-envelope-stdio": "pass",
   "modern/resources-list-envelope-http": "pass",
   "modern/resources-list-envelope-stdio": "pass",
+  "modern/resources-read-cache-fields": "pass",
+  "modern/resources-read-cache-fields-http": "pass",
   "modern/resources-templates-list-envelope": "pass",
   "modern/tools-call-result-type-http": "pass",
   "modern/tools-call-result-type-stdio": "pass",
@@ -80,46 +82,10 @@
   "local": {
    "debt": 0,
    "fail": 0,
-   "pass": 55,
-   "total": 55
+   "pass": 57,
+   "total": 57
   },
-  "official": {
-   "pass": 24,
-   "scenarios": {
-    "completion-complete": "pass",
-    "dns-rebinding-protection": "pass",
-    "elicitation-sep1034-defaults": "fail",
-    "elicitation-sep1330-enums": "fail",
-    "logging-set-level": "pass",
-    "ping": "pass",
-    "prompts-get-embedded-resource": "pass",
-    "prompts-get-simple": "pass",
-    "prompts-get-with-args": "pass",
-    "prompts-get-with-image": "pass",
-    "prompts-list": "pass",
-    "resources-list": "pass",
-    "resources-read-binary": "pass",
-    "resources-read-text": "pass",
-    "resources-subscribe": "pass",
-    "resources-templates-read": "pass",
-    "resources-unsubscribe": "pass",
-    "server-initialize": "pass",
-    "server-sse-multiple-streams": "pass",
-    "tools-call-audio": "pass",
-    "tools-call-elicitation": "fail",
-    "tools-call-embedded-resource": "pass",
-    "tools-call-error": "pass",
-    "tools-call-image": "pass",
-    "tools-call-mixed-content": "pass",
-    "tools-call-sampling": "fail",
-    "tools-call-simple-text": "pass",
-    "tools-call-with-logging": "fail",
-    "tools-call-with-progress": "fail",
-    "tools-list": "pass"
-   },
-   "total": 30,
-   "version": "0.1.16"
-  }
+  "official": {}
  },
  "suite": {
   "name": "@modelcontextprotocol/conformance",

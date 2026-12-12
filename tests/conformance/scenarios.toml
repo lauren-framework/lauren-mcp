@@ -296,6 +296,21 @@ params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } 
 pins = "spec"
 assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public'"
 
+# ``ReadResourceResult`` extends ``CacheableResult`` (the 2026-07-28 schema line
+# ``interface ReadResourceResult extends CacheableResult``), so ``ttlMs`` and
+# ``cacheScope`` are required on the wire, not optional.  The fixture server
+# declares ``cache=CachePolicy(ttl_ms=60_000, scope="public")``, so a spec-pinned
+# assertion checks the declared policy reaches the read result too.
+[[scenario]]
+id = "modern/resources-read-cache-fields"
+era = "modern"
+transport = "stdio"
+kind = "modern"
+method = "resources/read"
+params = { uri = "mem://note/1", _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public' and result.contents[0].text == 'conformance'"
+
 [[scenario]]
 id = "modern/prompts-list-envelope-stdio"
 era = "modern"
@@ -345,6 +360,16 @@ method = "prompts/list"
 params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
 pins = "spec"
 assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public'"
+
+[[scenario]]
+id = "modern/resources-read-cache-fields-http"
+era = "modern"
+transport = "streamable"
+kind = "modern"
+method = "resources/read"
+params = { uri = "mem://note/1", _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+assert = "result.resultType == 'complete' and result.ttlMs == 60000 and result.cacheScope == 'public' and result.contents[0].text == 'conformance'"
 
 [[scenario]]
 id = "modern/tools-call-result-type-http"

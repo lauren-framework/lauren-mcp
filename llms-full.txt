@@ -72,8 +72,9 @@ Class decorator that registers a class as an MCP server mounted at `path`. Also 
   is called without an explicit `transport=` argument. One of `"ws"`, `"sse"`,
   `"streamable"`, `"both"` (WS + SSE), or `"all"` (WS + Streamable HTTP).
 - `cache` (`CachePolicy | Mapping[str, CachePolicy] | None`, default `None`): freshness
-  (`ttlMs`, `cacheScope`) advertised on list results to `2026-07-28` peers only; legacy
-  peers never see it. Default advertises `ttlMs: 0`.
+  (`ttlMs`, `cacheScope`) advertised on cacheable results (the four list methods and
+  `resources/read`) to `2026-07-28` peers only; legacy peers never see it. Default
+  advertises `ttlMs: 0` / `cacheScope: "private"` on every cacheable method.
 
 **Returns**: The decorated class, unmodified except for attached MCP metadata.
 
@@ -389,8 +390,11 @@ class CachePolicy:
 ```
 
 Freshness advertised as `ttlMs` / `cacheScope` on `tools/list`, `resources/list`,
-`resources/templates/list` and `prompts/list` results for `2026-07-28` peers (which also
-get `resultType: "complete"` on every result). Pass to `@mcp_server(..., cache=...)`.
+`resources/templates/list`, `prompts/list` **and `resources/read`** results for
+`2026-07-28` peers (which also get `resultType: "complete"` on every result).
+`ReadResourceResult extends CacheableResult`, so a read always carries both fields; a
+resource body is per-caller, so the undeclared default is `ttl_ms=0` (do not cache) and
+`scope="private"`. Pass to `@mcp_server(..., cache=...)` or `for_root(cache=...)`.
 Legacy peers receive no new fields.
 
 ### McpServerModule
@@ -410,6 +414,7 @@ class McpServerModule:
         log_level: str = "debug",
         mounts: list[tuple[type, str]] | None = None,
         proxies: list[tuple[McpClientProtocol, str]] | None = None,
+        cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
         stateless_http: bool = False,
         event_store: EventStore | None = None,
     ) -> type:  # returns a Lauren @module class
@@ -431,6 +436,9 @@ wires all MCP handler coroutines.
 - `log_level`: Minimum severity for `ctx.log()` notifications (`"debug"` / `"info"` / `"warning"` / `"error"`).
 - `mounts`: `[(OtherServerCls, "prefix_"), ...]` — expose another `@mcp_server` class's tools/resources/prompts with name prefix.
 - `proxies`: `[(client, "prefix_"), ...]` — connect a remote MCP client at startup and re-export its tools locally.
+- `cache`: overrides the `@mcp_server(cache=...)` declaration: one `CachePolicy` for every
+  cacheable method, or a mapping keyed by method name (`{"resources/read": CachePolicy(ttl_ms=5000)}`).
+  `None` uses the class's declaration.
 - `stateless_http`: serve legacy-era Streamable HTTP clients with no session either (see
   "Sessionless Streamable HTTP" below). Needs `transport="streamable"` or `"all"`. Default
   `False`.

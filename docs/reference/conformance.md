@@ -17,6 +17,8 @@ Node process cannot reach an in-process app.
 
 Recorded in `tests/conformance/baseline.json`.
 
+**Repo-local scenarios: 51 total, 51 pass, 0 debt, 0 fail** (18 legacy, 33 modern; run with
+
 **Repo-local scenarios: 52 total, 52 pass, 0 debt, 0 fail** (20 legacy, 32 modern; run with
 `lmcp conformance --era all`, the default is legacy only). Ten of them are new with the
 sessionless Streamable HTTP work (see below). Three more pin the `resources/templates/list`
@@ -77,12 +79,16 @@ scenarios below.
   `2025-11-25`. Echoing each of the four advertised versions (`2024-11-05`, `2025-03-26`,
   `2025-06-18`, `2025-11-25`), unknown-version fallback, and the legacy HTTP+SSE transport
   are covered only by local scenarios.
+* **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 33
+
 * **Modern (`2026-07-28`) era.** The official suite has no scenarios for it, so the 32
   local `modern/*` scenarios are the only measurement: `server/discover` over stdio and
   Streamable HTTP, sessionless `tools/call` carrying the `_meta` envelope, the
   `-32602` answers for a malformed envelope and an unserved revision, and the result
   envelope (`resultType` on `tools/call`; `resultType`, `ttlMs` and `cacheScope` on
-  `tools/list`, `resources/list` and `prompts/list`, over both transports), and multi
+  `tools/list`, `resources/list`, `prompts/list` and `resources/read` — the last is
+  `CacheableResult`-typed, so `modern/resources-read-cache-fields` pins its fields over
+  both transports), and multi
   round-trip requests (`modern/mrtr-*`, over both transports): a `tools/call` returns
   `resultType: "input_required"` with `inputRequests` and a `requestState`, the retry
   (`kind = "mrtr"`: the runner echoes the state and sends the scenario's `answers`)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from lauren import Scope, injectable, module, post_construct, pre_destruct
@@ -19,7 +20,7 @@ from lauren_mcp._server._discover import (
     capabilities_to_dict,
 )
 from lauren_mcp._server._dispatcher import McpDispatcher, McpInvalidParamsError
-from lauren_mcp._server._envelope import EnvelopePolicy
+from lauren_mcp._server._envelope import CachePolicy, EnvelopePolicy, validate_declared_cache
 from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import build_initialize_result
 from lauren_mcp._server._listen import (
@@ -133,6 +134,7 @@ class McpServerModule:
         protocol_eras: frozenset[str] | None = None,
         instructions: str | None = None,
         mrtr_codec: MrtrStateCodec | None = None,
+        cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
         oauth_settings: Any | None = None,
         stateless_http: bool = False,
         event_store: EventStore | None = None,
@@ -204,6 +206,14 @@ class McpServerModule:
             multi round-trip (``input_required``) results.  ``None`` (default) uses
             a process-wide codec keyed by ``LAUREN_MCP_MRTR_SECRET`` (a random
             per-process secret when unset: set it when running several workers).
+        cache:
+            Overrides the ``@mcp_server(cache=...)`` declaration: one
+            :class:`~lauren_mcp.CachePolicy` for every cacheable method (the four
+            list methods and ``resources/read``), or a mapping keyed by method
+            name.  ``None`` (default) uses the class's declaration.  Default:
+            every cacheable method advertises ``ttlMs`` 0 / ``"private"`` (a
+            resource body is per-caller; the fields are still present on the
+            wire).  Legacy peers never see these fields.
         stateless_http:
             Serve *legacy-era* Streamable HTTP clients without sessions too, for
             deployments that cannot pin a client to one replica (``transport`` must
@@ -522,7 +532,10 @@ class McpServerModule:
                     f"protocol_eras must be a non-empty subset of SUPPORTED "
                     f"{sorted(SUPPORTED)}; got unsupported {sorted(_unknown)!r}"
                 )
-        _declared_cache = server_meta.cache
+        _declared_cache = cache if cache is not None else server_meta.cache
+        # Validate the effective cache declaration (from ``for_root(cache=...)``
+        # or ``@mcp_server(cache=...)``) before it reaches the dispatcher.
+        validate_declared_cache(_declared_cache)
         if presentation_policy is None:
             presentation_policy = getattr(server_cls, "presentation_policy", None)
         _presentation = presentation_policy
