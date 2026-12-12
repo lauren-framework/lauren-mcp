@@ -143,7 +143,7 @@ kind = "modern"
 method = "server/discover"
 params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
 pins = "spec"
-assert = "result.supportedVersions[0] == '2026-07-28' and '2025-11-25' in result.supportedVersions and result.serverInfo.name != ''"
+assert = "result.supportedVersions[0] == '2026-07-28' and '2025-11-25' in result.supportedVersions and result._meta['io.modelcontextprotocol/serverInfo']['name'] != ''"
 
 [[scenario]]
 id = "modern/discover-http"
