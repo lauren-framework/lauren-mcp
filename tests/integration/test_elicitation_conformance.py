@@ -189,7 +189,7 @@ async def test_elicit_url_sends_mode_and_url() -> None:
 
     ctx = McpToolContext(
         tool_name="t",
-        _client_capabilities=ClientCapabilities(elicitation={"urlElicitation": True}),
+        _client_capabilities=ClientCapabilities(elicitation={"url": {}}),
         _client_rpc=rpc,
     )
     result = await ctx.elicit_url("Authorise payment", _URL)
@@ -260,3 +260,95 @@ async def test_form_elicit_structured_type_and_schema_match() -> None:
     assert set(schema["properties"]) == {"name", "adult"}
     assert "value" not in schema["properties"]
     assert result.content == {"name": "Ada", "adult": True}
+
+
+# --------------------------------------------------------------------------
+# Capability shape (spec: {"form": {}, "url": {}}; {} means form only)
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("caps", "url_allowed"),
+    [
+        ({"url": {}}, True),
+        ({"form": {}, "url": {}}, True),
+        ({"form": {}}, False),
+        ({}, False),
+        ({"urlElicitation": True}, False),  # not the spec's spelling
+    ],
+)
+def test_url_mode_capability_detection(caps: dict[str, Any], url_allowed: bool) -> None:
+    from lauren_mcp._server._context import _supports_url_mode
+
+    assert _supports_url_mode(caps) is url_allowed
+
+
+async def test_url_elicitation_allowed_by_spec_capability() -> None:
+    """A client declaring `{"url": {}}` may use URL elicitation."""
+    from lauren_mcp._types import ClientCapabilities
+
+    seen: list[dict[str, Any]] = []
+
+    async def rpc(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        seen.append(params)
+        return {"action": "accept"}
+
+    ctx = McpToolContext(
+        tool_name="t",
+        _client_capabilities=ClientCapabilities(elicitation={"form": {}, "url": {}}),
+        _client_rpc=rpc,
+    )
+    await ctx.elicit_url("Authorise", _URL, elicitation_id="eid-1")
+    assert seen[0]["mode"] == "url"
+
+
+# --------------------------------------------------------------------------
+# notifications/elicitation/complete
+# --------------------------------------------------------------------------
+
+async def test_completion_notification_names_the_original_id() -> None:
+    """`notify_elicitation_complete` sends the spec's notification, same id."""
+    from lauren_mcp._types import ClientCapabilities
+
+    sent: list[dict[str, Any]] = []
+
+    async def rpc(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        return {"action": "accept"}
+
+    async def notify(msg: dict[str, Any]) -> None:
+        sent.append(msg)
+
+    ctx = McpToolContext(
+        tool_name="t",
+        _client_capabilities=ClientCapabilities(elicitation={"url": {}}),
+        _client_rpc=rpc,
+        _send_notification=notify,
+    )
+    await ctx.elicit_url("Authorise", _URL, elicitation_id="eid-42")
+    await ctx.notify_elicitation_complete()
+    (msg,) = sent
+    assert msg["method"] == "notifications/elicitation/complete"
+    assert msg["params"] == {"elicitationId": "eid-42"}
+    assert msg["jsonrpc"] == "2.0"
+
+
+async def test_completion_notification_is_a_no_op_without_an_id() -> None:
+    from lauren_mcp._types import ClientCapabilities
+
+    sent: list[dict[str, Any]] = []
+
+    async def notify(msg: dict[str, Any]) -> None:
+        sent.append(msg)
+
+    ctx = McpToolContext(
+        tool_name="t",
+        _client_capabilities=ClientCapabilities(elicitation={"url": {}}),
+        _send_notification=notify,
+    )
+    await ctx.notify_elicitation_complete()
+    assert sent == []
+
+
+def test_url_elicitation_required_error_code() -> None:
+    from lauren_mcp._types import McpErrorCode
+
+    assert McpErrorCode.URL_ELICITATION_REQUIRED == -32042

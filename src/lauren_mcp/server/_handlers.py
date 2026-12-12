@@ -1129,7 +1129,23 @@ def make_tools_call_handler(
                             tool_ctx=ctx,
                         )
 
-                    return {"task": task_manager.submit(tool_name=meta.name, work=_work).as_wire()}
+                    async def _status(record: Any) -> None:
+                        send = getattr(ctx, "_send_notification", None) if ctx is not None else None
+                        if send is None:
+                            return
+                        await send(
+                            {
+                                "jsonrpc": "2.0",
+                                "method": "notifications/tasks/status",
+                                "params": record.as_status_notification(),
+                            }
+                        )
+
+                    return {
+                        "task": task_manager.submit(
+                            tool_name=meta.name, work=_work, on_change=_status
+                        ).as_wire()
+                    }
 
             # 9. Call the method, wrapped in interceptors and exception handlers.
             try:

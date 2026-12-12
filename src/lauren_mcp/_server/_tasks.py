@@ -15,6 +15,7 @@ process restart; an operator needing that injects another :class:`TaskStore`.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -87,6 +88,25 @@ class TaskRecord:
             out["error"] = self.error
         return out
 
+    def as_status_notification(self) -> dict[str, Any]:
+        """``notifications/tasks/status`` params: the spec's ``Task`` shape.
+
+        That shape names the field ``status`` (with ``statusMessage``) and timestamps
+        ``createdAt``/``lastUpdatedAt``, not this record's internal naming, so it is
+        projected rather than reused.
+        """
+        import datetime as _dt  # noqa: PLC0415
+
+        params: dict[str, Any] = {
+            "taskId": self.task_id,
+            "status": self.state.value,
+            "createdAt": _dt.datetime.fromtimestamp(self.created_at, tz=_dt.UTC).isoformat(),
+            "lastUpdatedAt": _dt.datetime.fromtimestamp(self.updated_at, tz=_dt.UTC).isoformat(),
+        }
+        if self.error is not None:
+            params["statusMessage"] = self.error
+        return params
+
 
 @dataclass(frozen=True, slots=True)
 class TaskHandle:
@@ -157,11 +177,28 @@ class TaskManager:
         tool_name: str | None = None,
         tool: str | None = None,
         work: Callable[[], Awaitable[Any]],
+        on_change: Callable[[TaskRecord], Awaitable[None] | None] | None = None,
     ) -> TaskHandle:
-        """Start *work* off the request path and return its handle immediately."""
+        """Start *work* off the request path and return its handle immediately.
+
+        *on_change* is called with the record after every state transition, so a
+        transport can emit ``notifications/tasks/status``. The spec makes those
+        notifications optional ("Receivers are not required to send these"), which is
+        why a task still completes correctly when nothing listens.
+        """
         task_id = f"task-{uuid.uuid4().hex[:16]}"
         record = TaskRecord(task_id=task_id, tool=tool_name or tool or "")
         self._store.put(record)
+
+        async def _notify() -> None:
+            if on_change is None:
+                return
+            try:
+                out = on_change(record)
+                if inspect.isawaitable(out):
+                    await out
+            except Exception:  # noqa: BLE001 - a failed notification must not fail the task
+                pass
 
         async def _run() -> None:
             try:
@@ -169,12 +206,14 @@ class TaskManager:
                 record.touch(TaskState.COMPLETED)
             except asyncio.CancelledError:
                 record.touch(TaskState.CANCELLED)
+                await _notify()
                 raise
             except Exception as exc:  # noqa: BLE001 - the poller must see the failure
                 record.error = f"{type(exc).__name__}: {exc}"
                 record.touch(TaskState.FAILED)
             finally:
                 self._tasks.pop(task_id, None)
+            await _notify()
 
         self._tasks[task_id] = asyncio.get_running_loop().create_task(_run())
         self._evict()

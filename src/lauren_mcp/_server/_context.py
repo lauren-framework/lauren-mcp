@@ -173,6 +173,22 @@ def _structured_fields(response_type: Any) -> list[tuple[str, Any, bool, str | N
     return None
 
 
+def _supports_url_mode(elicitation_caps: Any) -> bool:
+    """True when the client's ``elicitation`` capability declares URL mode.
+
+    The spec's shape is ``{"form": {}, "url": {}}``; an empty object means form
+    only ("For backwards compatibility, an empty capabilities object is
+    equivalent to declaring support for form mode only").  A ``modes`` list is
+    also accepted, since some implementations express the same thing that way.
+    """
+    if not isinstance(elicitation_caps, dict):
+        return False
+    if "url" in elicitation_caps:
+        return bool(elicitation_caps.get("url")) or elicitation_caps.get("url") == {}
+    modes = elicitation_caps.get("modes")
+    return isinstance(modes, list) and "url" in modes
+
+
 def build_elicitation_schema(response_type: Any) -> dict[str, Any] | None:
     """Map *response_type* to the shallow JSON Schema MCP elicitation allows.
 
@@ -1034,9 +1050,9 @@ class McpToolContext:
         Raises
         ------
         McpUrlElicitationNotAvailable
-            Client did not advertise the ``urlElicitation`` sub-capability,
-            ``elicitation`` capability is absent, or the transport does not
-            support server-to-client requests (e.g. legacy HTTP+SSE).
+            The client's ``elicitation`` capability does not declare URL mode
+            (``{"url": {}}``; ``{}`` means form only), the capability is absent,
+            or the transport cannot carry server-to-client requests.
         """
         from lauren_mcp._types import (  # noqa: PLC0415
             McpUrlElicitationNotAvailable,
@@ -1051,10 +1067,11 @@ class McpToolContext:
                 "so it cannot support URL elicitation ('urlElicitation')"
             )
         elicitation_caps = caps.elicitation
-        if not (isinstance(elicitation_caps, dict) and elicitation_caps.get("urlElicitation")):
+        if not _supports_url_mode(elicitation_caps):
             raise McpUrlElicitationNotAvailable(
-                "The connected client does not support URL elicitation "
-                "('urlElicitation' not set in elicitation capability)"
+                "The connected client does not support URL-mode elicitation: its "
+                "'elicitation' capability declares neither 'url' nor a 'modes' list "
+                "including 'url'"
             )
         if self._client_rpc is None:
             raise McpUrlElicitationNotAvailable(
@@ -1070,5 +1087,33 @@ class McpToolContext:
             requested_url=url,
             elicitation_id=eid,
         ).to_dict()
+        object.__setattr__(self, "_last_elicitation_id", eid)
         raw = await self._client_rpc("elicitation/create", rpc_params)
         return UrlElicitResult.from_dict(raw if isinstance(raw, dict) else {})
+
+    async def notify_elicitation_complete(self, elicitation_id: str | None = None) -> None:
+        """Send ``notifications/elicitation/complete`` for a URL-mode elicitation.
+
+        The spec makes this the only way a client learns an out-of-band flow
+        finished: ``action: "accept"`` means the user *consented*, not that the
+        interaction *completed*.  "Servers sending notifications MUST only send the
+        notification to the client that initiated the elicitation request" — so this
+        goes through the per-call binding, never a broadcast — and "MUST include the
+        ``elicitationId`` established in the original request".
+
+        *elicitation_id* defaults to the one issued by the most recent
+        :meth:`elicit_url` on this context.  Call it once the external flow is done
+        (a webhook, a poll, a storage check).  Silently does nothing when no id is
+        known: there is nothing to reference, and a notification naming an unknown id
+        would be discarded by a conforming client anyway.
+        """
+        eid = elicitation_id or getattr(self, "_last_elicitation_id", None)
+        if not eid or self._send_notification is None:
+            return
+        await self._send_notification(
+            {
+                "jsonrpc": "2.0",
+                "method": "notifications/elicitation/complete",
+                "params": {"elicitationId": eid},
+            }
+        )

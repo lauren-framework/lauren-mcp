@@ -149,3 +149,45 @@ async def _ok() -> int:
 
 async def _forever() -> None:
     await asyncio.sleep(3600)
+
+
+class TestStatusNotification:
+    def test_params_use_the_spec_task_shape(self) -> None:
+        """`notifications/tasks/status` carries a `Task`: status, not state; ISO stamps."""
+        record = TaskRecord(task_id="t1", tool="x")
+        record.error = "ValueError: nope"
+        record.touch(TaskState.FAILED)
+        params = record.as_status_notification()
+        assert params["taskId"] == "t1"
+        assert params["status"] == "failed"
+        assert params["statusMessage"] == "ValueError: nope"
+        assert set(params) >= {"createdAt", "lastUpdatedAt"}
+        assert "T" in params["createdAt"]  # ISO 8601, not a float
+        assert "state" not in params
+
+    async def test_on_change_fires_on_completion(self) -> None:
+        seen: list[str] = []
+        manager = TaskManager()
+        manager.submit(tool_name="x", work=lambda: _ok(), on_change=lambda r: seen.append(r.state.value))
+        await asyncio.sleep(0.01)
+        assert seen == ["completed"]
+
+    async def test_on_change_fires_on_failure(self) -> None:
+        seen: list[str] = []
+
+        async def _boom() -> None:
+            raise ValueError("nope")
+
+        manager = TaskManager()
+        manager.submit(tool_name="x", work=_boom, on_change=lambda r: seen.append(r.state.value))
+        await asyncio.sleep(0.01)
+        assert seen == ["failed"]
+
+    async def test_a_failing_notifier_does_not_fail_the_task(self) -> None:
+        def _bad(record: TaskRecord) -> None:
+            raise RuntimeError("notifier broke")
+
+        manager = TaskManager()
+        handle = manager.submit(tool_name="x", work=lambda: _ok(), on_change=_bad)
+        await asyncio.sleep(0.01)
+        assert manager.get(handle.task_id).state is TaskState.COMPLETED
