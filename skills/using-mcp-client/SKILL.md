@@ -237,11 +237,15 @@ id (the JSON-RPC id you used, e.g. the server-side `tool_use_id`). It returns
 tracking. It only asks: a client cannot fabricate the response, so the local
 await still has to be stopped separately.
 
+The bundled transports allocate request ids internally (`_next_id`) and do not
+hand them back from `call_tool()`, so `cancel()` is for callers that already know
+the id from their own bookkeeping (for example an inbound `tool_use_id`).
+
 ```python
-if await client.cancel(42, reason="user aborted"):
-    print("notifications/cancelled sent for request 42")
+if await client.cancel(tool_use_id, reason="user aborted"):
+    print("notifications/cancelled sent")
 else:
-    print("42 is not in flight (already answered, or never sent)")
+    print("that id is not in flight (already answered, or never sent)")
 ```
 
 In the common case you do not have the id: cancelling the **task** that awaits

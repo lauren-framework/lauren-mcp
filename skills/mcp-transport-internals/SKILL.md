@@ -670,11 +670,14 @@ class McpExecutionContext:
 
 ### Task-capable tools run before the method call
 
-`make_tools_call_handler` checks `meta.task` *before* invoking the method
-(after guards, before interceptors/the call). If the peer declared the tasks
-extension, it returns the handle immediately; `_execute_with_interceptors`
-runs inside the task, so the same guards/interceptors/exception handlers apply
-as on the synchronous path.
+`make_tools_call_handler` checks `meta.task` **after the guards** and *before*
+invoking the method. If the peer declared the tasks extension, it returns the
+handle immediately; `_execute_with_interceptors` (and therefore the method and
+its interceptors) runs inside the task. Per-tool **exception handlers run on
+the synchronous path only** — code at step 9's `except Exception` wraps the
+`await _execute_with_interceptors(...)`, which on a task call has already
+returned the handle, so a tool that wants its failures visible to a poller
+should record them (the task store records `state="failed"` with `error`).
 
 ### How it differs from transport-level guards
 
