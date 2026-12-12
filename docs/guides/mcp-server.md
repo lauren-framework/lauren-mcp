@@ -604,6 +604,13 @@ def mcp_resource(
 hints such as audience and priority. Both are included in `resources/list`
 when provided. A template without variables is a static resource URI.
 
+A URI with a placeholder is a *template*: it is advertised by
+`resources/templates/list` as `{"uriTemplate": "catalogue://items/{item_id}",
+"name": "catalogue_item", ...}`, unrendered, and never appears in `resources/list`
+(whose `uri` must be concrete). `resources/read` still accepts a rendered URI such as
+`catalogue://items/7`. A static URI appears in `resources/list` and not in
+`resources/templates/list`.
+
 ### URI template syntax
 
 `@mcp_resource` supports an RFC 6570 subset:

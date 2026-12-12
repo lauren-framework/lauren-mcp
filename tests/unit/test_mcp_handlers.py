@@ -10,6 +10,7 @@ from lauren_mcp._types import JsonRpcRequest
 from lauren_mcp.server._handlers import (
     make_prompts_get_handler,
     make_prompts_list_handler,
+    make_resource_templates_list_handler,
     make_resources_list_handler,
     make_resources_read_handler,
     make_tools_call_handler,
@@ -249,18 +250,25 @@ class TestMakeToolsCallHandler:
 
 class TestMakeResourcesListHandler:
     async def test_returns_dict_with_resources_key(self):
-        resources = [_make_resource_meta("/pages/{uri}", "pages", "get_page")]
+        resources = [_make_resource_meta("/pages/index", "pages", "get_page")]
         handler = make_resources_list_handler(resources)
         result = await handler(_req("resources/list"))
         assert "resources" in result
 
     async def test_each_resource_has_uri_and_name(self):
-        resources = [_make_resource_meta("/items/{id}", "items", "get_item")]
+        resources = [_make_resource_meta("/items/42", "items", "get_item")]
         handler = make_resources_list_handler(resources)
         result = await handler(_req("resources/list"))
         r = result["resources"][0]
         assert "uri" in r
         assert "name" in r
+
+    async def test_templated_resources_are_not_listed(self):
+        resources = [_make_resource_meta("/items/{id}", "items", "get_item")]
+        handler = make_resources_list_handler(resources)
+        result = await handler(_req("resources/list"))
+        assert result["resources"] == []
+        assert all("{" not in r["uri"] for r in result["resources"])
 
     async def test_empty_list_returns_empty_resources(self):
         handler = make_resources_list_handler([])
@@ -269,7 +277,7 @@ class TestMakeResourcesListHandler:
 
     async def test_description_included_when_present(self):
         resources = [
-            _make_resource_meta("/items/{id}", "items", "get_item", description="Item resource")
+            _make_resource_meta("/items/1", "items", "get_item", description="Item resource")
         ]
         handler = make_resources_list_handler(resources)
         result = await handler(_req("resources/list"))
@@ -277,7 +285,7 @@ class TestMakeResourcesListHandler:
 
     async def test_mime_type_included_when_present(self):
         resources = [
-            _make_resource_meta("/pages/{uri}", "pages", "get_page", mime_type="text/html")
+            _make_resource_meta("/pages/index", "pages", "get_page", mime_type="text/html")
         ]
         handler = make_resources_list_handler(resources)
         result = await handler(_req("resources/list"))
@@ -302,19 +310,81 @@ class TestMakeResourcesListHandler:
         assert resource["annotations"]["priority"] == 0.8
 
     async def test_description_absent_when_none(self):
-        resources = [_make_resource_meta("/items/{id}", "items", "get_item")]
+        resources = [_make_resource_meta("/items/1", "items", "get_item")]
         handler = make_resources_list_handler(resources)
         result = await handler(_req("resources/list"))
         assert "description" not in result["resources"][0]
 
     async def test_multiple_resources_all_listed(self):
         resources = [
-            _make_resource_meta("/a/{x}", "a", "get_item"),
-            _make_resource_meta("/b/{y}", "b", "get_page"),
+            _make_resource_meta("/a/one", "a", "get_item"),
+            _make_resource_meta("/b/two", "b", "get_page"),
         ]
         handler = make_resources_list_handler(resources)
         result = await handler(_req("resources/list"))
         assert len(result["resources"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# make_resource_templates_list_handler
+# ---------------------------------------------------------------------------
+
+
+class TestMakeResourceTemplatesListHandler:
+    async def test_returns_dict_with_resource_templates_key(self):
+        resources = [_make_resource_meta("/items/{id}", "items", "get_item")]
+        handler = make_resource_templates_list_handler(resources)
+        result = await handler(_req("resources/templates/list"))
+        assert "resourceTemplates" in result
+
+    async def test_template_is_unrendered_uri_template(self):
+        resources = [_make_resource_meta("/items/{id}", "items", "get_item")]
+        handler = make_resource_templates_list_handler(resources)
+        result = await handler(_req("resources/templates/list"))
+        template = result["resourceTemplates"][0]
+        assert template["uriTemplate"] == "/items/{id}"
+        assert "uri" not in template
+
+    async def test_concrete_resources_are_not_templates(self):
+        resources = [_make_resource_meta("/items/42", "items", "get_item")]
+        handler = make_resource_templates_list_handler(resources)
+        result = await handler(_req("resources/templates/list"))
+        assert result["resourceTemplates"] == []
+
+    async def test_empty_list_returns_empty_resource_templates(self):
+        handler = make_resource_templates_list_handler([])
+        result = await handler(_req("resources/templates/list"))
+        assert result["resourceTemplates"] == []
+
+    async def test_description_mime_type_title_and_annotations_included(self):
+        from lauren_mcp._types import ResourceAnnotations
+
+        meta = McpResourceMeta(
+            uri_template="items://{id}",
+            name="get_item",
+            description="An item",
+            mime_type="application/json",
+            method_name="get_item",
+            title="Item",
+            annotations=ResourceAnnotations(audience=["user"], priority=0.5),
+        )
+        result = await make_resource_templates_list_handler([meta])(
+            _req("resources/templates/list")
+        )
+        template = result["resourceTemplates"][0]
+        assert template["description"] == "An item"
+        assert template["mimeType"] == "application/json"
+        assert template["title"] == "Item"
+        assert template["annotations"] == {"audience": ["user"], "priority": 0.5}
+
+    async def test_multiple_templates_all_listed(self):
+        resources = [
+            _make_resource_meta("/a/{x}", "a", "get_item"),
+            _make_resource_meta("/b/{y}", "b", "get_page"),
+        ]
+        handler = make_resource_templates_list_handler(resources)
+        result = await handler(_req("resources/templates/list"))
+        assert len(result["resourceTemplates"]) == 2
 
 
 # ---------------------------------------------------------------------------

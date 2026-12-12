@@ -303,11 +303,21 @@ class TestHandlerRegistration:
         dispatcher, _ = await build_wired_dispatcher(CalcServer)
         assert "resources/list" in dispatcher._handlers
 
+    async def test_resource_templates_list_handler_registered(self):
+        dispatcher, _ = await build_wired_dispatcher(CalcServer)
+        assert "resources/templates/list" in dispatcher._handlers
+
     async def test_resources_list_empty_when_no_resources(self):
         dispatcher, _ = await build_wired_dispatcher(ToolsOnlyServer)
         resp = await dispatcher.dispatch(make_req("resources/list", id_=91))
         assert isinstance(resp, JsonRpcResponse)
         assert resp.result == {"resources": []}
+
+    async def test_resource_templates_list_empty_when_no_resources(self):
+        dispatcher, _ = await build_wired_dispatcher(ToolsOnlyServer)
+        resp = await dispatcher.dispatch(make_req("resources/templates/list", id_=93))
+        assert isinstance(resp, JsonRpcResponse)
+        assert resp.result == {"resourceTemplates": []}
 
     async def test_prompts_list_handler_registered_when_prompts_present(self):
         dispatcher, _ = await build_wired_dispatcher(CalcServer)
@@ -360,12 +370,27 @@ class TestDispatchRoundTrips:
         assert isinstance(resp, JsonRpcErrorResponse)
         assert resp.error.code == McpErrorCode.INTERNAL_ERROR
 
-    async def test_resources_list_dispatch_returns_resource_uris(self):
+    async def test_resources_list_dispatch_returns_only_concrete_uris(self):
         dispatcher, _ = await build_wired_dispatcher(CalcServer)
         resp = await dispatcher.dispatch(make_req("resources/list", id_=30))
         assert isinstance(resp, JsonRpcResponse)
         resources = resp.result.get("resources", [])
-        assert len(resources) >= 1
+        assert all("{" not in r["uri"] for r in resources)
+
+    async def test_resource_templates_list_dispatch_returns_the_template(self):
+        dispatcher, _ = await build_wired_dispatcher(CalcServer)
+        resp = await dispatcher.dispatch(make_req("resources/templates/list", id_=31))
+        assert isinstance(resp, JsonRpcResponse)
+        templates = resp.result.get("resourceTemplates", [])
+        assert [t["uriTemplate"] for t in templates] == ["/files/{path}"]
+
+    async def test_resource_templates_list_resolves_rendered_uri(self):
+        dispatcher, _ = await build_wired_dispatcher(CalcServer)
+        resp = await dispatcher.dispatch(
+            make_req("resources/read", id_=32, params={"uri": "/files/report.txt"})
+        )
+        assert isinstance(resp, JsonRpcResponse)
+        assert resp.result["contents"][0]["text"] == "contents of report.txt"
 
     async def test_prompts_list_dispatch_returns_prompt_names(self):
         dispatcher, _ = await build_wired_dispatcher(CalcServer)

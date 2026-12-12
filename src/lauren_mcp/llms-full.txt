@@ -215,6 +215,14 @@ Method decorator that exposes a URI-addressable resource on an `@mcp_server` cla
 Path and query variables are passed as keyword arguments; type hints on the method
 drive coercion (`int`, `float`, `bool`, `Optional[X]` supported).
 
+**Templated vs concrete resources**
+
+A URI with a placeholder is a *template*: it is advertised by
+`resources/templates/list` as `{"uriTemplate": "/items/{id}", "name": ..., ...}`,
+unrendered, and is **not** included in `resources/list` (whose `Resource.uri` must be
+concrete). `resources/read` still accepts a rendered URI such as `/items/7`. A URI
+without variables is a concrete resource and appears in `resources/list` only.
+
 **Return types**
 
 | Return type | Wire format |
@@ -1623,7 +1631,9 @@ class ResourceSchema:
     mimeType: str = "text/plain"
 ```
 
-Descriptor for a single MCP resource as returned by `resources/list`.
+Descriptor for a single MCP resource as returned by `resources/list` (`uri` is a
+concrete URI). Templated resources are returned by `resources/templates/list` as
+`ResourceTemplate` objects (`uriTemplate`, `name`, ...) instead.
 
 ---
 

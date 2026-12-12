@@ -976,6 +976,11 @@ class ShopServer:
             return f"Product {product_id!r} not found."
         return f"{p['name']} — £{p['price']:.2f} ({p['category']})"
 
+    @mcp_resource("/catalogue/current")
+    async def catalogue_snapshot(self) -> str:
+        """A concrete resource (no URI variables) -- listed by resources/list."""
+        return json.dumps(PRODUCTS)
+
     @mcp_resource("/catalogue/export{?format}")
     async def catalogue_export(self, format: str = "json") -> BlobResource:
         """Export the full catalogue as a downloadable file.

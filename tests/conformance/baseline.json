@@ -7,8 +7,8 @@
  },
  "date": "2026-12-12",
  "era": {
-  "legacy": 21,
-  "modern": 36
+  "legacy": 23,
+  "modern": 37
  },
  "gate": {
   "policy": "legacy is frozen; modern may only grow",
@@ -29,7 +29,9 @@
   "legacy/initialize-echo-2025-11-25": "pass",
   "legacy/initialize-unknown-version": "pass",
   "legacy/prompts-get": "pass",
+  "legacy/resources-list-excludes-templates": "pass",
   "legacy/resources-read": "pass",
+  "legacy/resources-templates-list": "pass",
   "legacy/stateless-http-call-without-session": "pass",
   "legacy/stateless-http-get-405": "pass",
   "legacy/stateless-http-initialize-mints-no-session": "pass",
@@ -64,6 +66,7 @@
   "modern/prompts-list-envelope-stdio": "pass",
   "modern/resources-list-envelope-http": "pass",
   "modern/resources-list-envelope-stdio": "pass",
+  "modern/resources-templates-list-envelope": "pass",
   "modern/status-200-invalid-params": "pass",
   "modern/status-400-header-mismatch": "pass",
   "modern/status-400-missing-capability": "pass",
@@ -82,8 +85,8 @@
   "local": {
    "debt": 0,
    "fail": 0,
-   "pass": 57,
-   "total": 57
+   "pass": 60,
+   "total": 60
   },
   "official": {}
  },

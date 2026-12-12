@@ -128,21 +128,24 @@ async def test_titled_prompt_has_title_in_list(titled_app: object) -> None:
 
 
 # ---------------------------------------------------------------------------
-# resources/list — title present; annotations if RA available
+# resources/templates/list — title present; annotations if RA available
 # ---------------------------------------------------------------------------
 
 
-async def test_titled_resource_has_title_in_list(titled_app: object) -> None:
-    resp = await _ws_rpc(titled_app, "/mcp/ws", "resources/list")
-    resource_map = {r["name"]: r for r in resp["result"]["resources"]}
-    assert resource_map["get_item"]["title"] == "Item Resource"
+async def test_titled_resource_has_title_in_templates_list(titled_app: object) -> None:
+    resp = await _ws_rpc(titled_app, "/mcp/ws", "resources/templates/list")
+    template_map = {r["name"]: r for r in resp["result"]["resourceTemplates"]}
+    assert template_map["get_item"]["title"] == "Item Resource"
+    assert template_map["get_item"]["uriTemplate"] == "items://{id}"
 
 
 @pytest.mark.skipif(not _RA_AVAILABLE, reason="ResourceAnnotations not yet in _types.py")
-async def test_annotated_resource_has_annotations_in_list(titled_app: object) -> None:
-    resp = await _ws_rpc(titled_app, "/mcp/ws", "resources/list")
-    resource_map = {r["name"]: r for r in resp["result"]["resources"]}
-    ann = resource_map["get_item"].get("annotations")
+async def test_annotated_resource_has_annotations_in_templates_list(
+    titled_app: object,
+) -> None:
+    resp = await _ws_rpc(titled_app, "/mcp/ws", "resources/templates/list")
+    template_map = {r["name"]: r for r in resp["result"]["resourceTemplates"]}
+    ann = template_map["get_item"].get("annotations")
     assert ann is not None
     assert ann["audience"] == ["user"]
     assert ann["priority"] == pytest.approx(0.9)

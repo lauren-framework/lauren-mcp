@@ -189,7 +189,13 @@ A template without variables declares a static resource URI. URI template
 variables (`{item_id}`) are extracted and passed as keyword arguments after
 type coercion based on the method's annotations. Supports `{+param}` /
 `{param*}` multi-segment placeholders and a `{?p1,p2}` optional query-parameter
-suffix. `title` and `annotations` are included in `resources/list`.
+suffix. `title` and `annotations` are included in `resources/list` for a concrete URI
+and in `resources/templates/list` for a templated one.
+
+A URI with a placeholder is advertised by `resources/templates/list` as
+`{"uriTemplate": ..., "name": ...}`, unrendered; it does not appear in
+`resources/list`, whose `Resource.uri` must be concrete. `resources/read` accepts a
+rendered URI (`/items/7`) for either.
 
 **Parameters**
 
@@ -238,6 +244,10 @@ async def get_order(self, order_id: str) -> str:
     import json
     return json.dumps({"id": int(order_id), "status": "open"})
 ```
+
+`catalogue_summary` is a concrete resource: it appears in `resources/list`.
+`get_order` is a template: it appears in `resources/templates/list` as
+`{"uriTemplate": "catalogue://orders/{order_id}", ...}` and not in `resources/list`.
 
 An unknown URI returns the MCP `RESOURCE_NOT_FOUND` error (`-32002`).
 
@@ -959,8 +969,8 @@ class Mixed: ...
 `ttl_ms=0` (the default) means "do not cache". `scope="public"` says a shared
 intermediary may reuse the list, `"private"` says it may not. The server advertises the
 policy and keeps recomputing the list; it does not memoise or enforce the scope.
-`resources/templates/list` is stamped when a server registers that method; the built-in
-server does not register it yet.
+`resources/templates/list` is registered by the built-in server and stamped like the
+other three list results.
 
 Our clients honour the hints: `list_tools()`, `list_resources()` and `list_prompts()`
 serve a list from an in-memory cache while `ttlMs` has not elapsed. The entry is dropped

@@ -76,6 +76,11 @@ _BOOK_SERVER = textwrap.dedent("""\
                 return f"Book {book_id} not found."
             return f"{book[\'title\']} by {book[\'author\']} ({book[\'year\']})"
 
+        @mcp_resource("/books/catalogue")
+        async def book_catalogue(self) -> str:
+            "A concrete resource (no URI variables)."
+            return ", ".join(b["title"] for b in BOOKS)
+
         @mcp_prompt()
         async def book_recommendation(self, topic: str) -> str:
             "Generate a reading-list prompt for a given topic."
@@ -282,9 +287,9 @@ class TestMultipleTools:
 
 
 class TestResource:
-    async def test_list_resources_returns_one(self, book_client):
+    async def test_list_resources_returns_concrete_only(self, book_client):
         resources = await asyncio.wait_for(book_client.list_resources(), timeout=5.0)
-        assert len(resources) == 1
+        assert [r.uri for r in resources] == ["/books/catalogue"]
 
     async def test_resource_is_schema_instance(self, book_client):
         resources = await asyncio.wait_for(book_client.list_resources(), timeout=5.0)

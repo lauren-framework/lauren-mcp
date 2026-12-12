@@ -48,6 +48,7 @@ _SERVER_SCRIPT = textwrap.dedent("""\
         make_tools_list_handler,
         make_tools_call_handler,
         make_resources_list_handler,
+        make_resource_templates_list_handler,
         make_resources_read_handler,
         make_prompts_list_handler,
         make_prompts_get_handler,
@@ -114,10 +115,13 @@ _SERVER_SCRIPT = textwrap.dedent("""\
         dispatcher.register('tools/call', _tc)
 
         rl = make_resources_list_handler(resources)
+        rt = make_resource_templates_list_handler(resources)
         rr = make_resources_read_handler(server, resources)
         async def _rl(p): return await rl(JsonRpcRequest(method='resources/list', params=p))
+        async def _rt(p): return await rt(JsonRpcRequest(method='resources/templates/list', params=p))
         async def _rr(p): return await rr(JsonRpcRequest(method='resources/read', params=p))
         dispatcher.register('resources/list', _rl)
+        dispatcher.register('resources/templates/list', _rt)
         dispatcher.register('resources/read', _rr)
 
         pl = make_prompts_list_handler(prompts)
@@ -269,8 +273,9 @@ class TestE2EToolDiscovery:
     async def test_list_resources_includes_file_resource(self, fs_client):
         client, _ = fs_client
         resources = await asyncio.wait_for(client.list_resources(), timeout=10.0)
-        uris = [r.uri for r in resources]
-        assert any("file://" in u for u in uris)
+        # ``file://{path}`` is a template, so it is advertised by
+        # resources/templates/list, not resources/list.
+        assert all("{" not in r.uri for r in resources)
 
     async def test_list_prompts_includes_edit_file_prompt(self, fs_client):
         client, _ = fs_client

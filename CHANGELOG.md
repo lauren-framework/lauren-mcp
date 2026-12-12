@@ -24,6 +24,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stream opened. The Streamable HTTP client now reads the JSON-RPC body of a `4xx` so it
   surfaces the error code (`-32021`, `-32601`, ...) instead of a generic `HTTP 400`.
 
+- **Templated resources were advertised as concrete resources, and
+  `resources/templates/list` did not exist.** `resources/list` emitted
+  `{"uri": "memory://conversations/{conversation_id}"}`; `Resource.uri` must be a
+  concrete URI, so a client rendered a resource it could not read. Templated
+  resources are now served by the (previously `-32601`) `resources/templates/list`
+  as `{"resourceTemplates": [{"uriTemplate": ..., "name": ...}]}`, unrendered;
+  `resources/read` still resolves a rendered URI against the template. `resources/list`
+  is unchanged for a server with no templates, and `resources/templates/list` returns
+  `{"resourceTemplates": []}` there. Both eras answer the method.
+  **Behaviour change:** a templated URI is no longer listed by `resources/list`; read
+  it from `resources/templates/list` instead.
+  Covered by the `legacy/resources-templates-list` spec-pinned conformance scenario.
+
 - **Tasks are now negotiated the way the spec says.** `tools/call` gated task mode on
   the `2026-07-28` extension map (`clientCapabilities.extensions["io.modelcontextprotocol/tasks"]`)
   and ignored `params.task`, so a conforming `2025-11-25` client declaring

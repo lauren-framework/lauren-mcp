@@ -85,6 +85,11 @@ _SHOP_SERVER = textwrap.dedent("""\
                 return f"Product {product_id!r} not found."
             return f"{p[\'name\']} -- ${p[\'price\']:.2f} ({p[\'category\']})"
 
+        @mcp_resource("/catalogue/current")
+        async def catalogue_snapshot(self) -> str:
+            "A concrete resource (no URI variables) -- listed by resources/list."
+            return json.dumps(PRODUCTS)
+
         @mcp_prompt()
         async def recommend(self, budget: str) -> str:
             "Recommendation prompt."
@@ -280,9 +285,11 @@ class TestMcpTool:
 
 
 class TestMcpResource:
-    async def test_resource_uri_template_registered(self, shop_client):
+    async def test_concrete_resource_listed(self, shop_client):
         resources = await asyncio.wait_for(shop_client.list_resources(), timeout=5.0)
-        assert any("products" in r.uri for r in resources)
+        uris = [r.uri for r in resources]
+        assert "/catalogue/current" in uris
+        assert all("{" not in uri for uri in uris)
 
     async def test_read_resource_p1(self, shop_client):
         result = await asyncio.wait_for(shop_client.read_resource("/products/p1"), timeout=5.0)
