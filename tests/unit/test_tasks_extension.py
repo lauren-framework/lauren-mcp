@@ -9,6 +9,7 @@ import pytest
 from lauren_mcp import TASKS_EXTENSION, TaskState
 from lauren_mcp._extensions import ExtensionDeclaration, ExtensionRegistry
 from lauren_mcp._server._tasks import InMemoryTaskStore, TaskManager, TaskRecord
+from lauren_mcp._types import ClientCapabilities
 
 
 class TestExtensions:
@@ -22,9 +23,7 @@ class TestExtensions:
 
     def test_tolerant_reader_accepts_all_spellings(self) -> None:
         registry = ExtensionRegistry()
-        registry.observe_client(
-            {"a/x": {}, "b/x": {"version": "2"}, "c/x": True}
-        )
+        registry.observe_client({"a/x": {}, "b/x": {"version": "2"}, "c/x": True})
         assert registry.is_negotiated("a/x")
         assert registry.is_negotiated("b/x")
         assert registry.is_negotiated("c/x")
@@ -131,6 +130,43 @@ class TestTaskManager:
         assert manager.enabled_for({}) is False
         assert manager.enabled_for(None) is False
 
+    def test_negotiated_for_reads_capabilities_tasks(self) -> None:
+        """`2025-11-25` negotiates through `capabilities.tasks`, not the extension map."""
+        manager = TaskManager()
+        caps = ClientCapabilities(tasks={"requests": {"tools": {"call": {}}}})
+        assert manager.negotiated_for(caps, "tools/call") is True
+
+    def test_negotiated_for_honours_requests_per_type(self) -> None:
+        manager = TaskManager()
+        caps = ClientCapabilities(tasks={"requests": {"sampling": {"createMessage": {}}}})
+        assert manager.negotiated_for(caps, "tools/call") is False
+        assert manager.negotiated_for(caps, "sampling/createMessage") is True
+
+    def test_negotiated_for_empty_tasks_object_is_declared(self) -> None:
+        manager = TaskManager()
+        assert manager.negotiated_for(ClientCapabilities(tasks={}), "tools/call") is True
+
+    def test_negotiated_for_falls_back_to_the_extension_map(self) -> None:
+        manager = TaskManager()
+        caps = ClientCapabilities(extensions={TASKS_EXTENSION: {}})
+        assert manager.negotiated_for(caps, "tools/call") is True
+
+    def test_negotiated_for_undeclared_is_false(self) -> None:
+        manager = TaskManager()
+        assert manager.negotiated_for(ClientCapabilities(), "tools/call") is False
+        assert manager.negotiated_for(None, "tools/call") is False
+        assert (
+            manager.negotiated_for({"tasks": {"requests": {"tools": {"call": {}}}}}, "tools/call")
+            is True
+        )
+
+    async def test_submit_carries_ttl_to_the_record(self) -> None:
+        manager = TaskManager()
+        handle = manager.submit(tool_name="x", work=lambda: _ok(), ttl_ms=60_000)
+        record = manager.get(handle.task_id)
+        assert record is not None and record.ttl_ms == 60_000
+        assert handle.as_wire()["ttl"] == 60_000
+
     async def test_eviction_keeps_the_cap(self) -> None:
         manager = TaskManager(max_tasks=2)
         for _ in range(4):
@@ -168,7 +204,9 @@ class TestStatusNotification:
     async def test_on_change_fires_on_completion(self) -> None:
         seen: list[str] = []
         manager = TaskManager()
-        manager.submit(tool_name="x", work=lambda: _ok(), on_change=lambda r: seen.append(r.state.value))
+        manager.submit(
+            tool_name="x", work=lambda: _ok(), on_change=lambda r: seen.append(r.state.value)
+        )
         await asyncio.sleep(0.01)
         assert seen == ["completed"]
 

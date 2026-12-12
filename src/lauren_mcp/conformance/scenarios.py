@@ -48,6 +48,9 @@ class Scenario:
     params: dict[str, Any] | None = None
     spec_assertion: str | None = None
     note: str = ""
+    #: Capabilities the scenario's client declares in the ``initialize`` handshake.
+    #: The default is ``{}``; a scenario that negotiates a capability (tasks) sets it.
+    capabilities: dict[str, Any] | None = None
     #: ``kind = "mrtr"``: ``inputResponses`` sent on the retry.
     answers: dict[str, Any] | None = None
     #: ``kind = "mrtr"``: corrupt the ``requestState`` before echoing it.
@@ -78,6 +81,7 @@ def load_scenarios(path: Path = SCENARIOS_FILE) -> tuple[dict[str, Any], list[Sc
                 params=raw.get("params"),
                 spec_assertion=raw.get("spec_assert"),
                 note=raw.get("note", ""),
+                capabilities=raw.get("capabilities"),
                 answers=raw.get("answers"),
                 tamper=bool(raw.get("tamper", False)),
                 http_method=raw.get("http_method", "POST"),
@@ -237,12 +241,12 @@ class _HttpClient:
         pass
 
 
-def _handshake(client: Any, version: str) -> Any:
+def _handshake(client: Any, version: str, capabilities: dict[str, Any] | None = None) -> Any:
     result = client.request(
         "initialize",
         {
             "protocolVersion": version,
-            "capabilities": {},
+            "capabilities": capabilities or {},
             "clientInfo": {"name": "lmcp-conformance", "version": "0"},
         },
     )
@@ -315,7 +319,7 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
             }
         except RpcError as exc:
             return {"first": _wrap(first), "result": None, "error": _wrap(exc.error)}
-    init = _handshake(client, sc.version)
+    init = _handshake(client, sc.version, sc.capabilities)
     # A JSON-RPC error is a legitimate observation, not a broken scenario: the modern
     # and mrtr kinds already expose `error`, so the legacy kind does too. Without this
     # only a *successful* legacy reply could be asserted.

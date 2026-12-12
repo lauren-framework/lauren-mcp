@@ -15,11 +15,21 @@ from typing import Any
 __all__ = [
     "ExtensionDeclaration",
     "ExtensionRegistry",
+    "TASKS_CAPABILITY",
     "TASKS_EXTENSION",
 ]
 
-#: The tasks extension's namespaced id.
+#: The tasks extension's namespaced id (``2026-07-28`` extension map spelling).
 TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
+
+#: What a server offers under ``capabilities.tasks`` (``2025-11-25``): it can list and
+#: cancel tasks, and a peer may task-augment ``tools/call``.  A conforming client reads
+#: this to decide whether to send ``params.task``.
+TASKS_CAPABILITY: dict[str, dict[str, Any]] = {
+    "list": {},
+    "cancel": {},
+    "requests": {"tools": {"call": {}}},
+}
 
 
 @dataclass(frozen=True, slots=True)

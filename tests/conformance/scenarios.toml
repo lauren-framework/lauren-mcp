@@ -133,6 +133,47 @@ params = { name = "echo", arguments = { text = "hello" } }
 pins = "spec"
 assert = "result.content[0].text == 'hello'"
 
+# ---- tasks: negotiated via capabilities.tasks, triggered by params.task ----
+# 2025-11-25 `TaskAugmentedRequestParams`: "To create a task, requestors send a
+# request with the task field included in the request params", and task
+# augmentation is negotiated through `capabilities.tasks`, not the 2026 extension map.
+
+[[scenario]]
+id = "legacy/tasks-request-returns-handle"
+era = "legacy"
+transport = "stdio"
+method = "tools/call"
+version = "2025-11-25"
+capabilities = { tasks = { list = {}, cancel = {}, requests = { tools = { call = {} } } } }
+params = { name = "task_echo", arguments = { text = "hi" }, task = { ttl = 60000 } }
+pins = "spec"
+note = "a 2025-11-25 peer that declares capabilities.tasks and sends params.task gets a CreateTaskResult"
+assert = "result.task.status == 'working' and result.task.taskId.startswith('task-') and result.task.ttl == 60000"
+
+[[scenario]]
+id = "legacy/tasks-no-params-task-blocks"
+era = "legacy"
+transport = "stdio"
+method = "tools/call"
+version = "2025-11-25"
+capabilities = { tasks = { requests = { tools = { call = {} } } } }
+params = { name = "task_echo", arguments = { text = "hi" } }
+pins = "spec"
+note = "no params.task, no task: the peer negotiated but never asked"
+assert = "'task' not in result and result.content[0].text == 'hi'"
+
+[[scenario]]
+id = "legacy/tasks-requests-omits-tools-blocks"
+era = "legacy"
+transport = "stdio"
+method = "tools/call"
+version = "2025-11-25"
+capabilities = { tasks = { requests = { sampling = { createMessage = {} } } } }
+params = { name = "task_echo", arguments = { text = "hi" }, task = { ttl = 1000 } }
+pins = "spec"
+note = "capabilities.tasks.requests names sampling only, so tools/call is not augmentable"
+assert = "'task' not in result and result.content[0].text == 'hi'"
+
 [[scenario]]
 id = "legacy/resources-read"
 era = "legacy"
