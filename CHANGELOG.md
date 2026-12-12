@@ -862,7 +862,7 @@ _Reconstructed from `git log v1.0.0..v1.1.0` (single commit, "making sure cli wo
 
 ---
 
-## Historical phases
+### Historical phases
 
 ### Phase 7 — Native WS guard/interceptor support + reflect API
 
@@ -939,4 +939,12 @@ _Reconstructed from `git log v1.0.0..v1.1.0` (single commit, "making sure cli wo
   `ReadResourceResult`, `GetPromptParams`, `GetPromptResult`
 - Version constants: `LATEST`, `STABLE`, `SUPPORTED`
 
+[2.1.0]: https://github.com/lauren-framework/lauren-mcp/compare/v2.0.2...v2.1.0
+[2.0.2]: https://github.com/lauren-framework/lauren-mcp/compare/v2.0.1...v2.0.2
+[2.0.1]: https://github.com/lauren-framework/lauren-mcp/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/lauren-framework/lauren-mcp/compare/v1.2.2...v2.0.0
+[1.2.2]: https://github.com/lauren-framework/lauren-mcp/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/lauren-framework/lauren-mcp/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/lauren-framework/lauren-mcp/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/lauren-framework/lauren-mcp/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/lauren-framework/lauren-mcp/releases/tag/v1.0.0
