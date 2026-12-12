@@ -77,7 +77,10 @@ scenarios below.
   round-trip requests (`modern/mrtr-*`, over both transports): a `tools/call` returns
   `resultType: "input_required"` with `inputRequests` and a `requestState`, the retry
   (`kind = "mrtr"`: the runner echoes the state and sends the scenario's `answers`)
-  completes, and a tampered state is `-32602` naming `requestState`.
+  completes, and a tampered state is `-32602` naming `requestState`. The batch
+  scenarios (`modern/mrtr-batch-*`) pin that several questions arrive in one round
+  trip, that a partial answer re-asks only the missing keys, and that answering them
+  all completes the call.
   `legacy/tools-call-no-input-required` guards that a legacy peer never sees the new
   shape. These assert
   the field names and values this repo emits; they are not checked against the published
@@ -98,10 +101,11 @@ scenarios below.
   taken from the `2026-07-28` text. Cross-process behaviour (a `requestState` minted by one
   replica resumed on another) is covered by `tests/end_to_end/test_sessionless_multiprocess.py`,
   not by a scenario.
-  Not yet implemented, so unmeasured: several `inputRequests` in one round trip, MRTR
-  through a composed/proxied server, and a modern-era client. MRTR on `tools/call`,
-  `prompts/get` and `resources/read` is implemented but has no scenario yet;
-  `subscriptions/listen` is implemented server-side but has none either.
+  Not yet measured: MRTR on `prompts/get` and `resources/read` (implemented, no
+  scenario), `subscriptions/listen` (implemented server-side, no scenario), MRTR
+  through a composed/proxied server (the harness serves only the default and
+  stateless fixtures, so there is nothing to point a proxy at), and a modern-era
+  client.
 
 Local scenarios supplement the official suite; they never replace it. A scenario that
 pins current behaviour which contradicts the spec is `pins = "current"` and reports

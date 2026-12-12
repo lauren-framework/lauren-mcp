@@ -21,6 +21,7 @@ from lauren_mcp._server._mrtr import (
     McpInputDeclined,
     McpInputRequired,
     MrtrCall,
+    _InputDeferred,
 )
 from lauren_mcp._types import (
     ClientCapabilities,
@@ -39,6 +40,7 @@ from lauren_mcp._types import (
     SamplingMessage,
     TextContent,
 )
+from lauren_mcp.lifecycle import warn_feature
 
 _logger = logging.getLogger(__name__)
 
@@ -349,6 +351,8 @@ class McpToolContext:
     _log_level_state: LogLevelState | None = None
     # Multi round-trip (``input_required``) plumbing; set by the tools/call handler.
     _mrtr: MrtrCall | None = field(default=None, repr=False)
+    # Set only while ``request_inputs(...)`` is collecting a batch.
+    _mrtr_batch: Any = field(default=None, repr=False)
 
     # ---------- cancellation ----------
     # Private — set by the dispatcher when notifications/cancelled arrives.
@@ -461,6 +465,7 @@ class McpToolContext:
         Dropped silently when below the server's minimum level or when the
         transport has no notification channel.
         """
+        warn_feature("logging.setLevel", stacklevel=3)
         if level not in _MCP_TO_PYTHON_LEVEL:
             raise ValueError(f"Unsupported MCP log level: {level!r}")
         if self._log_level_state is not None and not self._log_level_state.allows(level):
@@ -663,6 +668,7 @@ class McpToolContext:
                 if allowed is False:
                     raise McpSamplingPolicyError("Sampling request rejected by application policy")
             await emit("requested")
+            warn_feature("sampling", stacklevel=3)
             request = self._client_rpc("sampling/createMessage", params_dict)
             raw = (
                 await asyncio.wait_for(request, timeout=timeout)
@@ -737,6 +743,7 @@ class McpToolContext:
                 allowed = await allowed
             if allowed is False:
                 raise McpElicitationPolicyError("Elicitation rejected by application policy")
+        warn_feature("elicitation", stacklevel=3)
         request = self._client_rpc("elicitation/create", params)
         raw = (
             await asyncio.wait_for(request, timeout=timeout)
@@ -823,14 +830,34 @@ class McpToolContext:
         if call is not None:
             answer = call.answers.get(key)
             if answer is None:
-                raise McpInputRequired(
-                    InputRequest(
-                        key=key,
-                        method=ELICITATION_METHOD,
-                        params={"mode": "form", "message": message, "requestedSchema": schema},
-                    ),
-                    data,
-                )
+                batch = self._mrtr_batch
+                if batch is not None:
+                    # Inside ``request_inputs(...)``: collect instead of yielding.
+                    batch.add(
+                        InputRequest(
+                            key=key,
+                            method=ELICITATION_METHOD,
+                            params={
+                                "mode": "form",
+                                "message": message,
+                                "requestedSchema": schema,
+                            },
+                        )
+                    )
+                    raise _InputDeferred()
+                else:
+                    raise McpInputRequired(
+                        InputRequest(
+                            key=key,
+                            method=ELICITATION_METHOD,
+                            params={
+                                "mode": "form",
+                                "message": message,
+                                "requestedSchema": schema,
+                            },
+                        ),
+                        data,
+                    )
             return self._accepted_content(key, answer, schema)
         if self._client_rpc is None:
             raise McpElicitationNotAvailable(
@@ -846,6 +873,49 @@ class McpToolContext:
             ElicitParams(message=message, requested_schema=schema).to_dict(),
         )
         return self._accepted_content(key, raw if isinstance(raw, dict) else {}, schema)
+
+    async def request_inputs(
+        self,
+        questions: list[dict[str, Any]],
+        *,
+        data: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Ask several questions as *one* round trip.
+
+        Each entry is ``{"key", "message", "schema"}``.  On a modern peer every
+        question still unanswered is returned together in a single
+        ``input_required`` result, so the client answers them in one retry rather
+        than one round trip per question.  On a legacy peer this is a loop of nested
+        requests, identical to calling :meth:`request_input` in turn.
+
+        Returns the answers in the same order as *questions*.
+        """
+        call = self._mrtr_modern("elicitation")
+        if call is None:
+            return [
+                await self.request_input(**question)  # type: ignore[arg-type]
+                for question in questions
+            ]
+        from lauren_mcp._server._mrtr import InputBatch, McpInputRequired  # noqa: PLC0415
+
+        batch = InputBatch()
+        # ``object.__setattr__`` because the dataclass is frozen; the batch lives
+        # only for the duration of this call.
+        object.__setattr__(self, "_mrtr_batch", batch)
+        answers: list[dict[str, Any]] = []
+        try:
+            for question in questions:
+                try:
+                    answers.append(
+                        await self.request_input(**question)  # type: ignore[arg-type]
+                    )
+                except _InputDeferred:
+                    answers.append({})
+        finally:
+            object.__setattr__(self, "_mrtr_batch", None)
+        if batch.empty():
+            return answers
+        raise McpInputRequired(requests=tuple(batch.pending), data={**(data or {}), **batch.data})
 
     async def request_sample(
         self,

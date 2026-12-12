@@ -42,7 +42,7 @@ try:
 
     _MSGSPEC_AVAILABLE = True
 except ImportError:  # pragma: no cover - exercised via the non-msgspec path
-    msgspec = None
+    msgspec = None  # type: ignore[assignment]
     _MSGSPEC_AVAILABLE = False
 
 # Primitive type → JSON Schema fragment
