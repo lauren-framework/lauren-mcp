@@ -18,6 +18,7 @@ from lauren_mcp._server._dispatcher import (
     CURRENT_REQUEST_ID,
     McpForbiddenError,
     McpInvalidParamsError,
+    McpMissingClientCapability,
     McpResourceNotFoundError,
     current_era,
 )
@@ -40,6 +41,9 @@ from lauren_mcp._types import (
     EmbeddedResource,
     ImageContent,
     JsonRpcRequest,
+    McpElicitationNotAvailable,
+    McpSamplingNotAvailable,
+    McpUrlElicitationNotAvailable,
     ResourceContent,
     ResourceResult,
     TextContent,
@@ -1180,6 +1184,16 @@ def make_tools_call_handler(
                         tool_ctx=ctx,
                     )
 
+            except (
+                McpElicitationNotAvailable,
+                McpUrlElicitationNotAvailable,
+                McpSamplingNotAvailable,
+            ) as exc:
+                # "Processing a request requires a capability the client did not
+                # declare" is a protocol refusal (-32021 with requiredCapabilities),
+                # not a tool bug. Reported as isError, a client had no way to tell it
+                # apart from the tool raising.
+                raise McpMissingClientCapability(exc) from exc
             except _PROTOCOL_ERRORS:
                 raise
             except Exception as exc:

@@ -259,11 +259,12 @@ def test_blanket_except_exception_does_not_swallow_the_round_trip() -> None:
 
 
 def test_modern_client_without_elicitation_capability_is_refused() -> None:
-    res = _rpc(
+    reply = _rpc(
         _client(), {**_meta(sampling={}), "name": "book_flight", "arguments": {"dest": "LIS"}}
-    )["result"]
-    assert res["isError"] is True
-    assert "'elicitation' capability" in res["content"][0]["text"]
+    )
+    # Spec `MissingRequiredClientCapabilityError`: -32021 with requiredCapabilities.
+    assert reply["error"]["code"] == -32021
+    assert reply["error"]["data"]["requiredCapabilities"] == {"elicitation": {}}
 
 
 def test_sampling_round_trip() -> None:

@@ -824,6 +824,9 @@ class CreateMessageResult:
 class McpSamplingNotAvailable(RuntimeError):
     """Raised when the client lacks sampling support or the transport cannot request it."""
 
+    #: Reported as ``data.requiredCapabilities`` on the -32021 error.
+    required_capabilities: dict[str, Any] = {"sampling": {}}
+
 
 class McpSamplingPolicyError(PermissionError):
     """Raised when an application sampling policy rejects a model request."""
@@ -946,6 +949,9 @@ class McpElicitationNotAvailable(RuntimeError):
     advertise the ``elicitation`` capability (or the transport cannot deliver
     server-to-client requests)."""
 
+    #: Reported as ``data.requiredCapabilities`` on the -32021 error.
+    required_capabilities: dict[str, Any] = {"elicitation": {}}
+
 
 @dataclass
 class UrlElicitResult:
@@ -974,6 +980,9 @@ class McpUrlElicitationNotAvailable(RuntimeError):
     """Raised when ``ctx.elicit_url()`` is called but the connected client did not
     advertise the ``urlElicitation`` sub-capability, the ``elicitation`` capability
     is absent, or the transport cannot carry server-to-client requests."""
+
+    #: Reported as ``data.requiredCapabilities`` on the -32021 error.
+    required_capabilities: dict[str, Any] = {"elicitation": {"url": {}}}
 
 
 # ---------------------------------------------------------------------------
