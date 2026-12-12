@@ -125,6 +125,9 @@ class TaskHandle:
 
     task_id: str
     state: TaskState = TaskState.WORKING
+    #: The requested retention from ``params.task.ttl``; ``None`` means unlimited.
+    #: ``Task`` requires the field, so it is always emitted.
+    ttl_ms: int | None = None
 
     def as_wire(self) -> dict[str, Any]:
         """``CreateTaskResult.task`` is a full ``Task``, not a bare id."""
@@ -136,6 +139,7 @@ class TaskHandle:
             "status": self.state.value,
             "createdAt": now,
             "lastUpdatedAt": now,
+            "ttl": self.ttl_ms,
         }
 
 
@@ -184,12 +188,55 @@ class TaskManager:
         return self._store
 
     def enabled_for(self, extensions: Any) -> bool:
-        """True when the peer declared the tasks extension."""
+        """True when the peer declared the tasks extension (the 2026 spelling).
+
+        Kept for callers that already hold the ``extensions`` map; new code should
+        call :meth:`negotiated_for` with the whole capability object, which also
+        understands the ``2025-11-25`` ``capabilities.tasks`` form.
+        """
         from lauren_mcp._extensions import TASKS_EXTENSION  # noqa: PLC0415
 
         if not isinstance(extensions, dict):
             return False
         return TASKS_EXTENSION in extensions
+
+    def negotiated_for(self, caps: Any, request_type: str = "tools/call") -> bool:
+        """True when *caps* lets this peer task-augment *request_type*.
+
+        Tasks are a ``2025-11-25`` feature negotiated through ``capabilities.tasks``;
+        the ``2026-07-28`` extension map (``extensions["io.modelcontextprotocol/tasks"]``)
+        is the spelling that shipped first here and is still honoured.  Lookup is
+        ordered so an undeclared peer gets ``False``:
+
+        * ``caps.tasks.requests[request_type]`` — the peer listed this request type;
+        * ``caps.tasks`` — the peer declared task support generally;
+        * ``caps.extensions[TASKS_EXTENSION]`` — the 2026 extension declaration;
+        * otherwise ``False``.
+
+        ``tasks`` is read from the mapping directly when *caps* is a plain dict, so an
+        unparsed envelope can be passed straight in.
+        """
+        if caps is None:
+            return False
+        if isinstance(caps, dict):
+            tasks = caps.get("tasks")
+            extensions = caps.get("extensions")
+        else:
+            tasks = getattr(caps, "tasks", None)
+            extensions = getattr(caps, "extensions", None)
+
+        if isinstance(tasks, dict):
+            requests = tasks.get("requests")
+            if isinstance(requests, dict):
+                # The schema nests the method under its request family:
+                # ``requests: {"tools": {"call": {}}}`` for ``tools/call``.
+                parent, _, leaf = request_type.partition("/")
+                family = requests.get(parent)
+                # ``requests`` present but silent about this type: the peer named
+                # the types it supports, so everything else is declined.
+                return isinstance(family, dict) and bool(leaf) and leaf in family
+            return True
+        return self.enabled_for(extensions)
 
     def submit(
         self,
@@ -198,6 +245,7 @@ class TaskManager:
         tool: str | None = None,
         work: Callable[[], Awaitable[Any]],
         on_change: Callable[[TaskRecord], Awaitable[None] | None] | None = None,
+        ttl_ms: int | None = None,
     ) -> TaskHandle:
         """Start *work* off the request path and return its handle immediately.
 
@@ -207,7 +255,7 @@ class TaskManager:
         why a task still completes correctly when nothing listens.
         """
         task_id = f"task-{uuid.uuid4().hex[:16]}"
-        record = TaskRecord(task_id=task_id, tool=tool_name or tool or "")
+        record = TaskRecord(task_id=task_id, tool=tool_name or tool or "", ttl_ms=ttl_ms)
         self._store.put(record)
 
         async def _notify() -> None:
@@ -237,7 +285,7 @@ class TaskManager:
 
         self._tasks[task_id] = asyncio.get_running_loop().create_task(_run())
         self._evict()
-        return TaskHandle(task_id=task_id)
+        return TaskHandle(task_id=task_id, ttl_ms=ttl_ms)
 
     def _evict(self) -> None:
         """Keep at most *max_tasks* records, oldest terminal first."""

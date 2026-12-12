@@ -16,6 +16,7 @@ from typing import Any
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
+from lauren_mcp._server._meta_envelope import parse_client_capabilities
 from lauren_mcp._types import (
     JsonRpcNotification,
     JsonRpcRequest,
@@ -48,6 +49,10 @@ async def run_stdio_server(app: Any) -> None:
     # In-flight request tasks: requests run concurrently so the read loop can
     # observe notifications/cancelled while a call is still running.
     pending: set[asyncio.Task[None]] = set()
+    # One connection, one binding: ``initialize`` records the peer's capabilities
+    # on it (legacy requests carry no ``_meta`` envelope to read them from), and
+    # every later request inherits them.
+    binding = TransportBinding(subscription_key=_STDIO_CONNECTION)
 
     try:
         while True:
@@ -69,7 +74,7 @@ async def run_stdio_server(app: Any) -> None:
                 continue
 
             if isinstance(message, JsonRpcRequest):
-                task = asyncio.create_task(_dispatch_and_write(dispatcher, message))
+                task = asyncio.create_task(_dispatch_and_write(dispatcher, message, binding))
                 pending.add(task)
                 task.add_done_callback(pending.discard)
             elif isinstance(message, JsonRpcNotification):
@@ -83,12 +88,17 @@ async def run_stdio_server(app: Any) -> None:
         await app.shutdown()
 
 
-async def _dispatch_and_write(dispatcher: McpDispatcher, message: JsonRpcRequest) -> None:
+async def _dispatch_and_write(
+    dispatcher: McpDispatcher, message: JsonRpcRequest, binding: TransportBinding
+) -> None:
     """Dispatch one request and write its response unless the peer cancelled it."""
 
-    # stdio has exactly one connection: give dispatch a binding so a cancel is
-    # scoped to the same key the notification handler uses.
-    token = CURRENT_BINDING.set(TransportBinding(subscription_key=_STDIO_CONNECTION))
+    if message.method == "initialize":
+        params = message.params if isinstance(message.params, dict) else {}
+        binding.client_capabilities = parse_client_capabilities(params.get("capabilities"))
+
+    # stdio has exactly one connection: the binding gives dispatch a cancel key.
+    token = CURRENT_BINDING.set(binding)
     try:
         response = await dispatcher.dispatch(message)
     finally:

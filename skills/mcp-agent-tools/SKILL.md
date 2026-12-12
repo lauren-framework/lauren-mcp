@@ -400,10 +400,12 @@ catalog that changes at runtime.
 
 ## Task-capable tools (`@mcp_tool(task=True)`)
 
-A server can expose a tool that returns a task handle to a peer that negotiated
-`io.modelcontextprotocol/tasks`. **The bundled clients do not declare that
-extension today**, so `call_tool()` against a `task=True` tool blocks and
-returns the ordinary result — the agent does not need to poll `tasks/get`:
+A server can expose a tool that MAY return a task handle. A task is created
+only when the client asks for one: it sends `params.task` (`{"ttl": 60000}`) and
+negotiated task support for `tools/call` in `capabilities.tasks`. **The bundled
+clients declare neither today**, so `call_tool()` against a `task=True` tool
+blocks and returns the ordinary result — the agent does not need to poll
+`tasks/get`:
 
 ```python
 # Server side (see the using-mcp-server skill):
@@ -414,10 +416,12 @@ async def reindex(self, path: str) -> str: ...
 result = await client.call_tool("reindex", {"path": "/repo"})
 ```
 
-If you add a client that does declare the extension, `tools/call` returns
-`{"task": {"taskId": ..., "state": "working"}}` and you poll `tasks/get`,
-enumerate with `tasks/list`, and stop with `tasks/cancel` (a cancelled or failed
-task is recorded as `cancelled`/`failed`, never left dangling as `working`).
+A client that does declare `capabilities.tasks` (or the 2026
+`io.modelcontextprotocol/tasks` extension) **and** sends `params.task` gets
+`{"task": {"taskId": ..., "status": "working", "ttl": ...}}` and polls
+`tasks/get`, enumerates with `tasks/list`, and stops with `tasks/cancel` (a
+cancelled or failed task is recorded as `cancelled`/`failed`, never left
+dangling as `working`).
 
 ## Startup log output
 

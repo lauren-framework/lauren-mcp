@@ -10,7 +10,9 @@ from lauren.testing import TestClient
 
 from lauren_mcp import McpServerModule, TASKS_EXTENSION, mcp_server, mcp_tool
 
+#: The 2026 extension spelling, plus the ``params.task`` the spec requires.
 _WIRE = {"extensions": {TASKS_EXTENSION: {}}}
+_TASK = {"ttl": 60000}
 
 
 @mcp_server("/mcp")
@@ -27,7 +29,9 @@ class _Server:
 
 
 def _client() -> TestClient:
-    @module(imports=[McpServerModule.for_root(_Server, transport="streamable", stateless_http=True)])
+    @module(
+        imports=[McpServerModule.for_root(_Server, transport="streamable", stateless_http=True)]
+    )
     class _App:
         pass
 
@@ -36,8 +40,14 @@ def _client() -> TestClient:
     return TestClient(app)
 
 
-def _rpc(client: TestClient, method: str, params: dict[str, Any], *,
-         modern: bool = True, caps: dict[str, Any] | None = None) -> dict[str, Any]:
+def _rpc(
+    client: TestClient,
+    method: str,
+    params: dict[str, Any],
+    *,
+    modern: bool = True,
+    caps: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     body_params: dict[str, Any] = dict(params)
     if modern:
         body_params["_meta"] = {
@@ -52,15 +62,24 @@ def _rpc(client: TestClient, method: str, params: dict[str, Any], *,
 
 
 def test_a_negotiated_task_tool_returns_a_handle() -> None:
-    result = _rpc(_client(), "tools/call", {"name": "slow", "arguments": {"n": 3}}, caps=_WIRE)["result"]
+    result = _rpc(
+        _client(),
+        "tools/call",
+        {"name": "slow", "arguments": {"n": 3}, "task": _TASK},
+        caps=_WIRE,
+    )["result"]
     assert "task" in result
     assert result["task"]["status"] == "working"
     assert result["task"]["taskId"].startswith("task-")
+    # ``Task.ttl`` is required and carries the requested retention.
+    assert result["task"]["ttl"] == 60000
 
 
 def test_polling_reaches_the_result() -> None:
     client = _client()
-    handle = _rpc(client, "tools/call", {"name": "slow", "arguments": {"n": 3}}, caps=_WIRE)["result"]["task"]
+    handle = _rpc(
+        client, "tools/call", {"name": "slow", "arguments": {"n": 3}, "task": _TASK}, caps=_WIRE
+    )["result"]["task"]
     task_id = handle["taskId"]
     for _ in range(50):
         reply = _rpc(client, "tasks/get", {"taskId": task_id}, caps=_WIRE)
@@ -78,7 +97,9 @@ def test_polling_reaches_the_result() -> None:
 
 def test_tasks_list_and_result() -> None:
     client = _client()
-    task_id = _rpc(client, "tools/call", {"name": "slow", "arguments": {"n": 1}}, caps=_WIRE)["result"]["task"]["taskId"]
+    task_id = _rpc(
+        client, "tools/call", {"name": "slow", "arguments": {"n": 1}, "task": _TASK}, caps=_WIRE
+    )["result"]["task"]["taskId"]
     import time
 
     time.sleep(0.05)
@@ -91,7 +112,9 @@ def test_tasks_list_and_result() -> None:
 
 def test_cancel_is_idempotent() -> None:
     client = _client()
-    task_id = _rpc(client, "tools/call", {"name": "slow", "arguments": {"n": 1}}, caps=_WIRE)["result"]["task"]["taskId"]
+    task_id = _rpc(
+        client, "tools/call", {"name": "slow", "arguments": {"n": 1}, "task": _TASK}, caps=_WIRE
+    )["result"]["task"]["taskId"]
     first = _rpc(client, "tasks/cancel", {"taskId": task_id}, caps=_WIRE)["result"]
     second = _rpc(client, "tasks/cancel", {"taskId": task_id}, caps=_WIRE)["result"]
     assert first["status"] in ("cancelled", "completed")
@@ -100,7 +123,21 @@ def test_cancel_is_idempotent() -> None:
 
 def test_an_unnegotiated_client_blocks_normally() -> None:
     """No extension declared: today's synchronous result, no task envelope."""
-    result = _rpc(_client(), "tools/call", {"name": "slow", "arguments": {"n": 2}}, caps={})["result"]
+    result = _rpc(
+        _client(),
+        "tools/call",
+        {"name": "slow", "arguments": {"n": 2}, "task": _TASK},
+        caps={},
+    )["result"]
+    assert "task" not in result
+    assert result["content"][0]["text"] == "4"
+
+
+def test_a_declared_peer_without_params_task_blocks() -> None:
+    """The spec's trigger is ``params.task``: no field, no task, even if negotiated."""
+    result = _rpc(_client(), "tools/call", {"name": "slow", "arguments": {"n": 2}}, caps=_WIRE)[
+        "result"
+    ]
     assert "task" not in result
     assert result["content"][0]["text"] == "4"
 
@@ -131,6 +168,11 @@ def test_negotiation_does_not_leak_between_peers() -> None:
 
 
 def test_a_plain_tool_is_never_a_task() -> None:
-    result = _rpc(_client(), "tools/call", {"name": "fast", "arguments": {"n": 1}}, caps=_WIRE)["result"]
+    result = _rpc(
+        _client(),
+        "tools/call",
+        {"name": "fast", "arguments": {"n": 1}, "task": _TASK},
+        caps=_WIRE,
+    )["result"]
     assert "task" not in result
     assert result["content"][0]["text"] == "2"

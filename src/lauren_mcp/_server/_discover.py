@@ -29,6 +29,7 @@ def capabilities_to_dict(
         "prompts",
         "logging",
         "experimental",
+        "tasks",
         "extensions",
     ):
         value = getattr(capabilities, name)
