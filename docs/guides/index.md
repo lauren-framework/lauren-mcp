@@ -17,6 +17,7 @@ Practical, task-oriented guides for every major feature of `lauren-mcp`.
 | [Decorators in Depth](decorators.md) | Complete reference for `@mcp_server`, `@mcp_tool`, `@mcp_resource`, `@mcp_prompt`, and `@mcp_lifespan()`; `McpToolContext`; `ToolAnnotations`; rich type schemas; `BlobResource`/`ToolOutput` |
 | [Multiple Servers](multiple-servers.md) | Connect several MCP servers simultaneously; tool namespacing |
 | [Error Handling](error-handling.md) | Timeouts, `McpCallError`, not-found resources, and retry patterns |
+| [Observability](observability.md) | OpenTelemetry spans, canonical `mcp.*` attributes, the client duration metric, and trace propagation |
 
 ## Examples
 

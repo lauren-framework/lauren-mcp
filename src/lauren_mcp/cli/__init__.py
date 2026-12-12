@@ -32,3 +32,8 @@ app.command("install")(install)
 app.command("conformance")(conformance)
 app.command("hosts")(hosts_cmd)
 app.command("init")(init_cmd)
+from lauren_mcp.cli._registry import init as _registry_init  # noqa: E402, F401
+from lauren_mcp.cli._registry import validate as _registry_validate  # noqa: E402, F401
+
+app.command("registry-init")(_registry_init)
+app.command("registry-validate")(_registry_validate)

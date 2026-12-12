@@ -2414,6 +2414,61 @@ module = McpServerModule.for_root(LaurenMcpMemoryServer)
 
 ---
 
+### ManifestOptions
+
+```python
+@dataclass(frozen=True)
+class ManifestOptions:
+    name: str | None = None
+    url: str | None = None
+    transport: str | None = None
+    stdio: bool = False
+    both: bool = False
+    env: tuple[str, ...] = ()
+    env_secret: tuple[str, ...] = ()
+    package_identifier: str | None = None
+    package_type: str = "pypi"
+    homepage: str | None = None
+    namespace: str | None = None
+    version: str | None = None
+    project_name: str | None = None
+```
+
+Explicit inputs to `build_manifest`; everything unspecified is derived from the
+decorated class and the surrounding `pyproject.toml`.
+
+### build_manifest
+
+```python
+def build_manifest(server_cls: type, *, opts: ManifestOptions) -> dict[str, Any]
+```
+
+Build an MCP Registry `server.json` body (schema revision `2025-12-11`) from an
+`@mcp_server` class. It never builds a Lauren app or binds a socket. Raises
+`ManifestError` for an invalid name or a combination that would advertise a
+non-existent package.
+
+```python
+from lauren_mcp.server import ManifestOptions, build_manifest
+manifest = build_manifest(
+    WeatherServer,
+    opts=ManifestOptions(name="com.acme/weather", url="https://weather.acme.com"),
+)
+```
+
+```json
+{
+  "name": "com.acme/weather",
+  "description": "Weather forecasts. Exposes 2 tools: Get Alerts, Get Forecast.",
+  "version": "1.2.3",
+  "remotes": [{"type": "streamable-http", "url": "https://weather.acme.com/mcp"}]
+}
+```
+
+See `lmcp registry-init` / `lmcp registry-validate` for the CLI surface.
+
+---
+
 ### McpExecutionContext
 
 ```python
@@ -2587,6 +2642,64 @@ model input by default.
   content-redacted `SamplingEvent` outcomes. Sampling is not a direct provider call.
 - `client.on_roots_changed(handler)` registers a callback for roots-change
   notifications and returns an unsubscribe callable.
+
+## Publishing to the MCP Registry
+
+`lmcp` can derive the official MCP Registry's `server.json` (schema revision
+`2025-12-11`) from a decorated server class, so the manifest and the code cannot
+drift. It never publishes and never contacts the registry: publishing stays with
+`mcp-publisher`, so no credentials live in this library.
+
+```bash
+# Remote (Streamable HTTP) server, secrets declared rather than inlined.
+lmcp registry-init app.py:WeatherServer --url https://weather.acme.com \
+  --env ACME_LOG_LEVEL --env-secret ACME_API_KEY --out server.json
+
+# Stdio package instead of a remote endpoint (never both unless --both).
+lmcp registry-init app.py:WeatherServer --stdio --package-identifier acme-weather
+
+# Validate offline, then publish with the official client.
+lmcp registry-validate server.json --check-pypi --strict
+mcp-publisher publish
+```
+
+Derivation rules: `description` is the server class's first docstring paragraph
+plus a tool count and the first three tool titles; `version` is
+`importlib.metadata.version(...)` of the installed distribution; `name` defaults
+to `io.github.<owner>/<repo>` from `[project.urls]` Homepage and must be
+reverse-DNS with exactly one `/`. `remotes[]` is emitted for `streamable`/`sse`
+transports, `packages[]` for `--stdio`, and `env[]` holds `--env KEY`
+(`isRequired: false`) and `--env-secret KEY` (`isRequired: true`,
+`isSecret: true`). Both commands accept `--dry-run`, which prints the manifest
+and the matching `mcp-publisher` command and writes nothing.
+
+`registry-validate` is offline and structural: required `name`/`description`/
+`version`, one-slash name shape, exactly one of `remotes[]`/`packages[]`,
+`remotes[].type` in `{streamable-http, sse}`, `packages[].transport.type ==
+"stdio"`, unique env names, and no `value` on an `isSecret` entry. It exits `0`
+(clean, warnings allowed) or `1` (any error). Version drift against the installed
+distribution and a secret-looking env name without `isSecret` are warnings,
+promoted to errors by `--strict`. `--check-pypi` additionally requires a
+`mcp-name: <name>` line in `README.md`, the marker that lets a PyPI package claim
+its registry record (`mcpName` is the npm equivalent in `package.json`).
+
+### Ownership methods (E-125)
+
+A published record is only usable once you prove the namespace is yours.
+`mcp-publisher` supports six methods: `dns` (a TXT record on the namespace
+domain), `http` (a well-known file on the domain), `github` (a repository under
+the GitHub owner), `github-oidc` (GitHub Actions OIDC), `github-at`
+(github-at protocol) and `anonymous` (unscoped names only). The
+`io.github.<owner>/<repo>` name derived from a GitHub homepage is claimable
+through the `github` method with no DNS work.
+
+### Immutable versions (E-127)
+
+Registry versions are immutable: once published, a version's record cannot be
+edited, and `isLatest` (server-side) marks the current one. A stale or wrong
+version is a permanent orphan, not a typo you can fix in place — which is why
+`registry-validate` carries the strict exit-code contract and CI should run it
+before every release.
 
 ## Exceptions
 
