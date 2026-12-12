@@ -870,8 +870,8 @@ before. With it, the whole endpoint is sessionless:
 | any `POST` carrying a stale `Mcp-Session-Id` | served; the id is ignored (a modern request logs this once per process) |
 | `GET` | `405`, `Allow: POST`. For a modern peer the body names `subscriptions/listen`, its replacement |
 | `DELETE` | `405`, `Allow: POST`: there is no session to tear down |
-| `Mcp-Protocol-Version` naming an unserved revision | `400`, `-32602`, `error.data.supported` lists the served ones |
-| `Mcp-Protocol-Version` disagreeing with `_meta` | `400`, `-32602` |
+| `Mcp-Protocol-Version` naming an unserved revision | `400`, `-32022` (`UNSUPPORTED_PROTOCOL_VERSION`), `error.data.supported` lists the served ones |
+| `Mcp-Protocol-Version` disagreeing with `_meta` | `400`, `-32020` (`HEADER_MISMATCH`) |
 
 `initialize` and `server/discover` are exempt from the header check, because they exist to
 settle or reveal the revision. Requests on the legacy, sessioned path keep their existing
