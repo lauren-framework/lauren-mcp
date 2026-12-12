@@ -379,8 +379,10 @@ structured = result.get("structuredContent")
 
 ### `list_resources() → list[ResourceSchema]`
 
-Returns the server's resource catalogue. Each `ResourceSchema` has `.uri`,
-`.name`, `.description`, and `.mimeType`.
+Returns the server's concrete resource catalogue. Each `ResourceSchema` has
+`.uri`, `.name`, `.description`, and `.mimeType`. Templated resources are served by
+the server's `resources/templates/list` and are not included, so every `.uri` here
+is concrete and can be read as-is.
 
 ### `read_resource(uri) → dict`
 

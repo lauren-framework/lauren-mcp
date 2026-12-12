@@ -142,8 +142,10 @@ if contents:
     print(contents[0].get("text", ""))
 ```
 
-URI templates like `/books/{book_id}` are listed exactly as registered.
-Substitute values yourself when calling `read_resource`:
+A templated resource such as `/books/{book_id}` is advertised as a *template*, not as
+a concrete resource: `list_resources()` returns only concrete URIs, and the template
+is served by `resources/templates/list`. Substitute values yourself when calling
+`read_resource`:
 
 ```python
 book_id = 2

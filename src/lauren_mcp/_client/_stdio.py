@@ -470,6 +470,10 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         )
         return cast("list[ResourceSchema]", items)
 
+    async def list_resource_templates(self) -> list[dict[str, Any]]:
+        result = await self._request("resources/templates/list")
+        return list(result.get("resourceTemplates", []))
+
     async def read_resource(self, uri: str) -> Any:
         result = await self._request("resources/read", {"uri": uri})
         return result

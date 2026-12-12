@@ -158,6 +158,15 @@ class McpClientProtocol(ABC):
         """
 
     @abstractmethod
+    async def list_resource_templates(self) -> list[dict[str, Any]]:
+        """Retrieve the server's resource templates (``resources/templates/list``).
+
+        Returns the raw ``ResourceTemplate`` records. A template's ``uriTemplate`` is
+        RFC 6570 and unrendered; render it with concrete values and pass the result to
+        :meth:`read_resource`.
+        """
+
+    @abstractmethod
     async def read_resource(self, uri: str) -> Any:
         """Read a resource by URI (``resources/read``).
 

@@ -57,6 +57,7 @@ from ._handlers import (
     make_context_factory,
     make_prompts_get_handler,
     make_prompts_list_handler,
+    make_resource_templates_list_handler,
     make_resources_list_handler,
     make_resources_read_handler,
     make_tools_call_handler,
@@ -808,6 +809,7 @@ class McpServerModule:
 
                 # --- resources ---
                 _rl_inner = make_resources_list_handler(catalog.list_resources)
+                _rt_inner = make_resource_templates_list_handler(catalog.list_resources)
                 _rr_inner = make_resources_read_handler(
                     srv,
                     catalog.list_resources,
@@ -822,10 +824,16 @@ class McpServerModule:
                 async def _resources_list(params: dict[str, Any] | None) -> dict[str, Any]:
                     return await _rl_inner(_Req(method="resources/list", params=params))
 
+                async def _resources_templates_list(
+                    params: dict[str, Any] | None,
+                ) -> dict[str, Any]:
+                    return await _rt_inner(_Req(method="resources/templates/list", params=params))
+
                 async def _resources_read(params: dict[str, Any] | None) -> dict[str, Any]:
                     return await _rr_inner(_Req(method="resources/read", params=params))
 
                 dispatcher.register("resources/list", _resources_list)
+                dispatcher.register("resources/templates/list", _resources_templates_list)
                 dispatcher.register("resources/read", _resources_read)
 
                 # --- resources/subscribe, resources/unsubscribe ---

@@ -141,7 +141,17 @@ class BookServer:
         if book is None:
             return f"Book {book_id} not found."
         return f"{book['title']} by {book['author']} ({book['year']})"
+
+    @mcp_resource("/books/catalogue")
+    async def book_catalogue(self) -> str:
+        """A concrete resource (no URI variables)."""
+        return ", ".join(b["title"] for b in BOOKS)
 ```
+
+A URI with a placeholder is a *template*: it is advertised by
+`resources/templates/list` (as `uriTemplate`, unrendered), not by `resources/list`.
+`/books/catalogue` has no placeholder, so it appears in `resources/list`. Reading
+`/books/1` still resolves through the template.
 
 ---
 

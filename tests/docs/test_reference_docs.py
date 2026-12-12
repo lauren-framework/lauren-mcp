@@ -83,6 +83,11 @@ _REF_SERVER = textwrap.dedent("""\
             "Return an order as a JSON string."
             return json.dumps({"id": int(order_id), "status": "open"})
 
+        @mcp_resource("/orders/current", mime_type="application/json")
+        async def current_order(self) -> str:
+            "A concrete resource (no URI variables) -- listed by resources/list."
+            return json.dumps({"id": 0, "status": "open"})
+
         @mcp_prompt(name="product_analysis")
         async def product_analysis_prompt(self, category: str,
                                           tone: str = "professional") -> str:
@@ -220,7 +225,9 @@ class TestServerReferenceDecorators:
 
     async def test_mcp_resource_uri_template_registered(self, ref_client):
         resources = await asyncio.wait_for(ref_client.list_resources(), timeout=5.0)
-        assert any("orders" in r.uri for r in resources)
+        uris = [r.uri for r in resources]
+        assert "/orders/current" in uris
+        assert all("{" not in uri for uri in uris)
 
     async def test_mcp_prompt_name_override(self, ref_client):
         prompts = await asyncio.wait_for(ref_client.list_prompts(), timeout=5.0)

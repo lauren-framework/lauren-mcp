@@ -78,6 +78,11 @@ _CATALOGUE_SERVER_SCRIPT = textwrap.dedent("""\
                 return f"Item {item_id} not found."
             return f"{item[\'name\']} -- ${item[\'price\']:.2f}"
 
+        @mcp_resource("/catalogue/current")
+        async def catalogue_snapshot(self) -> str:
+            "A concrete resource (no URI variables)."
+            return ", ".join(i["name"] for i in CATALOGUE)
+
         @mcp_prompt()
         async def recommend(self, budget: str) -> str:
             "Generate a recommendation prompt for a given budget."
@@ -347,9 +352,11 @@ class TestToolInvocation:
 
 
 class TestResources:
-    async def test_list_resources_returns_one_resource(self, catalogue_client):
+    async def test_list_resources_returns_concrete_only(self, catalogue_client):
         resources = await asyncio.wait_for(catalogue_client.list_resources(), timeout=5.0)
-        assert len(resources) == 1
+        uris = [r.uri for r in resources]
+        assert "/catalogue/current" in uris
+        assert all("{" not in uri for uri in uris)
 
     async def test_resource_is_resource_schema_instance(self, catalogue_client):
         resources = await asyncio.wait_for(catalogue_client.list_resources(), timeout=5.0)
@@ -357,7 +364,7 @@ class TestResources:
 
     async def test_resource_uri_template_contains_catalogue(self, catalogue_client):
         resources = await asyncio.wait_for(catalogue_client.list_resources(), timeout=5.0)
-        assert "catalogue" in resources[0].uri
+        assert any("catalogue" in r.uri for r in resources)
 
     async def test_read_resource_item_1_contains_widget_a(self, catalogue_client):
         result = await asyncio.wait_for(catalogue_client.read_resource("/catalogue/1"), timeout=5.0)

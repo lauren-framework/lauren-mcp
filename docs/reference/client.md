@@ -241,12 +241,14 @@ Raises `McpCallError` on a JSON-RPC error response.
 ```python
 async def list_resources() -> list[ResourceSchema]
 ```
-Retrieve the server's resource catalogue (`resources/list`).
+Retrieve the server's concrete resources (`resources/list`). Templated resources are
+served by the server's `resources/templates/list` and are not included.
 
 ```python
 async def read_resource(uri: str) -> Any
 ```
-Read a resource by exact URI (`resources/read`).
+Read a resource by exact URI (`resources/read`). A rendered URI for a template
+(`/items/7` for `/items/{id}`) is accepted.
 
 ```python
 async def subscribe_resource(uri: str) -> None

@@ -82,6 +82,8 @@ async def run_scenario(
             value: Any = [t.name for t in await client.list_tools()]
         elif op == "list_resources":
             value = [r.uri for r in await client.list_resources()]
+        elif op == "list_resource_templates":
+            value = [t.get("uriTemplate") for t in await client.list_resource_templates()]
         elif op == "list_prompts":
             value = [p.name for p in await client.list_prompts()]
         elif op == "call_tool":
