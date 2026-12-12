@@ -19,6 +19,7 @@ from lauren import (
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
+from lauren_mcp._server._meta_envelope import parse_client_capabilities
 from lauren_mcp._server._otel import carrier_from_headers, use_carrier
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -345,14 +346,7 @@ def mcp_ws_controller(
 
         def _capture_client_capabilities(self, msg: JsonRpcRequest) -> None:
             params = msg.params if isinstance(msg.params, dict) else {}
-            raw_caps = params.get("capabilities") or {}
-            caps = ClientCapabilities(
-                roots=raw_caps.get("roots"),
-                sampling=raw_caps.get("sampling"),
-                elicitation=raw_caps.get("elicitation"),
-                experimental=raw_caps.get("experimental"),
-                extensions=raw_caps.get("extensions"),
-            )
+            caps = parse_client_capabilities(params.get("capabilities"))
             self._client_capabilities = caps
             binding = getattr(self, "_binding", None)
             if binding is not None:

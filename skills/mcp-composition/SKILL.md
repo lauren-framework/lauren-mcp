@@ -326,7 +326,8 @@ async def build_from_lauren(app_url: str) -> type:
   no task flag, so a proxy never returns a task handle; if the remote itself
   returns an `input_required` envelope it is passed through as above (it is not
   turned into a task). In both cases a task handle appears only when the
-  *local* peer negotiated the tasks extension.
+  *local* peer declared `capabilities.tasks` (or the 2026 extension) **and**
+  sent `params.task` on the call.
 - **Presentation.** The prefix is applied to the registered name; a proxied
   tool has no local `summarise=` / `max_tokens=` hint, so it uses the server's
   `PresentationPolicy` defaults. Mounted tools keep the hint they were declared

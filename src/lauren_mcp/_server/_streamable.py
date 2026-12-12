@@ -38,7 +38,10 @@ from lauren_mcp._server._dispatcher import McpDispatcher
 from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import negotiate_version
 from lauren_mcp._server._listen import ListenStream
-from lauren_mcp._server._meta_envelope import declares_modern_envelope
+from lauren_mcp._server._meta_envelope import (
+    declares_modern_envelope,
+    parse_client_capabilities,
+)
 from lauren_mcp._server._otel import carrier_from_headers, use_carrier
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -681,14 +684,7 @@ def mcp_streamable_http_controller(
             )
             version = negotiate_version(client_version, self._dispatcher.served_revisions)
             session = self._sessions.create(version)
-            raw_caps = params.get("capabilities") or {}
-            session.client_capabilities = ClientCapabilities(
-                roots=raw_caps.get("roots"),
-                sampling=raw_caps.get("sampling"),
-                elicitation=raw_caps.get("elicitation"),
-                experimental=raw_caps.get("experimental"),
-                extensions=raw_caps.get("extensions"),
-            )
+            session.client_capabilities = parse_client_capabilities(params.get("capabilities"))
             with use_carrier(carrier_from_headers(request.headers)):
                 response = await self._dispatcher.dispatch(msg)
             return _json_response(

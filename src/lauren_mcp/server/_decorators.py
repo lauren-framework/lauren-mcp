@@ -904,6 +904,11 @@ def mcp_tool(
             spelling when ``LAUREN_MCP_SCHEMA_POLICY=legacy``.  An explicit
             ``output_schema`` is finalized with the same policy;
             ``structured_output=False`` only suppresses auto-detection.
+        task: Declare that this tool MAY run as a task.  A task is created only
+            when the caller asks for one (``params.task``, with ``ttl`` as the
+            requested retention) *and* negotiated task support for
+            ``tools/call`` in ``capabilities.tasks``.  A caller that asks for
+            neither gets the ordinary blocking result.
     """
     _reject_bare_use("mcp_tool", _bare[0] if _bare else None, "@mcp_tool()")
     if _bare:

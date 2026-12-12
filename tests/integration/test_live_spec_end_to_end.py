@@ -112,14 +112,20 @@ def test_mrtr_round_trip_on_the_live_server() -> None:
     assert final["content"][0]["text"] == "Ada"
 
 
-def test_task_extension_on_the_live_server() -> None:
+def test_task_needs_both_negotiation_and_params_task() -> None:
+    """`params.task` IS the request to create one; declaring a capability is not enough."""
     c = _client()
-    caps = {"extensions": {TASKS_EXTENSION: {}}}
-    handle = _post(c, "tools/call", {"name": "slow", "arguments": {"n": 2}}, caps=caps).json()["result"]
-    assert "task" in handle
+    caps = {"tasks": {"requests": {"tools": {"call": {}}}}}
+    # negotiated, but no `params.task` -> a plain blocking result
+    plain = _post(c, "tools/call", {"name": "slow", "arguments": {"n": 2}}, caps=caps).json()["result"]
+    assert "task" not in plain
+    # negotiated and requested -> a handle
+    handle = _post(
+        c, "tools/call", {"name": "slow", "arguments": {"n": 2}, "task": {"ttl": 60000}}, caps=caps
+    ).json()["result"]
     assert handle["task"]["status"] == "working"
-    # the handle is a full Task
-    assert {"taskId", "status", "createdAt", "lastUpdatedAt"} <= set(handle["task"])
+    assert {"taskId", "status", "createdAt", "lastUpdatedAt", "ttl"} <= set(handle["task"])
+    assert handle["task"]["ttl"] == 60000
 
 
 async def test_listen_ack_precedes_frames_and_carries_subscription_id() -> None:

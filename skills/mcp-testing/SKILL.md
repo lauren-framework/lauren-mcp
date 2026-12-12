@@ -349,9 +349,10 @@ built with `transport="streamable"` (or `"all"`); a legacy peer gets `-32601`.
 ## Pattern 5: the tasks extension against a real server
 
 A `@mcp_tool(task=True)` tool returns a task handle **only** to a peer that
-declared `io.modelcontextprotocol/tasks` in its capabilities. Test it over the
-real controller by sending that capability in the modern `_meta` envelope, then
-poll `tasks/get` — exactly what a task-capable client does:
+negotiated task support (the `2025-11-25` `capabilities.tasks`, or the 2026
+`io.modelcontextprotocol/tasks` extension) **and** sent `params.task` on the
+call. Test it over the real controller by sending both, then poll `tasks/get` —
+exactly what a task-capable client does:
 
 ```python
 import asyncio, json, pytest
@@ -399,21 +400,22 @@ async def test_task_tool_returns_a_handle_and_completes(app):
             return r.json()
 
         first = await rpc(1, "tools/call", _params(
-            name="slow_add", arguments={"a": 2, "b": 3},
+            name="slow_add", arguments={"a": 2, "b": 3}, task={"ttl": 60000},
         ))
         handle = first["result"]["task"]
-        assert handle["state"] == "working"
+        assert handle["status"] == "working"
+        assert handle["ttl"] == 60000
         assert handle["taskId"].startswith("task-")
 
         task_id = handle["taskId"]
         record = {}
         for _ in range(50):
             record = (await rpc(2, "tasks/get", _params(taskId=task_id)))["result"]
-            if record["state"] in ("completed", "failed"):
+            if record["status"] in ("completed", "failed"):
                 break
             await asyncio.sleep(0.01)
 
-        assert record["state"] == "completed"
+        assert record["status"] == "completed"
         assert record["result"]["content"][0]["text"] == "5"
 ```
 
@@ -430,10 +432,10 @@ assert denied["error"]["code"] == -32601
 assert denied["error"]["data"]["extension"] == TASKS_EXTENSION
 assert denied["error"]["data"]["notSupported"] is True
 
+# the extension is declared, but no params.task: the spec's trigger is absent
 plain = (await client.post("/mcp/", content=json.dumps({
     "jsonrpc": "2.0", "id": 3, "method": "tools/call",
-    "params": {"_meta": {META_REVISION_KEY: MODERN},
-               "name": "slow_add", "arguments": {"a": 1, "b": 1}},
+    "params": _params(name="slow_add", arguments={"a": 1, "b": 1}),
 }).encode(), headers={"content-type": "application/json"})).json()
 assert "task" not in plain["result"]
 ```

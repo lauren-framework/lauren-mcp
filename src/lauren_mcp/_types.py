@@ -146,6 +146,10 @@ class ClientCapabilities:
     sampling: dict[str, Any] | None = None
     elicitation: dict[str, Any] | None = None
     experimental: dict[str, Any] | None = None
+    #: Task augmentation (``2025-11-25``): ``{"list": {}, "cancel": {},
+    #: "requests": {"tools": {"call": {}}}}``.  The older spelling of the same
+    #: negotiation as the ``extensions`` entry below.
+    tasks: dict[str, Any] | None = None
     #: Namespaced extensions the client implements (``io.modelcontextprotocol/tasks``).
     extensions: dict[str, Any] | None = None
 
@@ -160,6 +164,9 @@ class ServerCapabilities:
     logging: dict[str, Any] | None = None
     completions: dict[str, Any] | None = None
     experimental: dict[str, Any] | None = None
+    #: Task augmentation we offer (``2025-11-25``): which request types a peer may
+    #: augment with ``params.task``.
+    tasks: dict[str, Any] | None = None
     #: Namespaced extensions this server implements.
     extensions: dict[str, Any] | None = None
 
