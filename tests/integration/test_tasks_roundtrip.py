@@ -54,7 +54,7 @@ def _rpc(client: TestClient, method: str, params: dict[str, Any], *,
 def test_a_negotiated_task_tool_returns_a_handle() -> None:
     result = _rpc(_client(), "tools/call", {"name": "slow", "arguments": {"n": 3}}, caps=_WIRE)["result"]
     assert "task" in result
-    assert result["task"]["state"] == "working"
+    assert result["task"]["status"] == "working"
     assert result["task"]["taskId"].startswith("task-")
 
 
@@ -66,12 +66,12 @@ def test_polling_reaches_the_result() -> None:
         reply = _rpc(client, "tasks/get", {"taskId": task_id}, caps=_WIRE)
         assert "result" in reply, reply
         record = reply["result"]
-        if record["state"] in ("completed", "failed"):
+        if record["status"] in ("completed", "failed"):
             break
         import time
 
         time.sleep(0.01)
-    assert record["state"] == "completed"
+    assert record["status"] == "completed"
     # The stored result is the tool-call result the synchronous path would return.
     assert record["result"]["content"][0]["text"] == "6"
 
@@ -93,8 +93,8 @@ def test_cancel_is_idempotent() -> None:
     task_id = _rpc(client, "tools/call", {"name": "slow", "arguments": {"n": 1}}, caps=_WIRE)["result"]["task"]["taskId"]
     first = _rpc(client, "tasks/cancel", {"taskId": task_id}, caps=_WIRE)["result"]
     second = _rpc(client, "tasks/cancel", {"taskId": task_id}, caps=_WIRE)["result"]
-    assert first["state"] in ("cancelled", "completed")
-    assert second["state"] == first["state"]
+    assert first["status"] in ("cancelled", "completed")
+    assert second["status"] == first["status"]
 
 
 def test_an_unnegotiated_client_blocks_normally() -> None:

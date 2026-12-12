@@ -74,18 +74,26 @@ class TaskRecord:
             self.state = state
 
     def as_wire(self) -> dict[str, Any]:
+        """The spec's ``Task`` (``GetTaskResult = Result & Task``).
+
+        The field is ``status``, the timestamps are ``createdAt``/``lastUpdatedAt`` and
+        the human-readable note is ``statusMessage``. ``revision`` is this library's
+        addition for cheap change detection; nothing in the spec forbids it.
+        """
+        import datetime as _dt  # noqa: PLC0415
+
         out: dict[str, Any] = {
             "taskId": self.task_id,
-            "state": self.state.value,
+            "status": self.state.value,
+            "createdAt": _dt.datetime.fromtimestamp(self.created_at, tz=_dt.UTC).isoformat(),
+            "lastUpdatedAt": _dt.datetime.fromtimestamp(self.updated_at, tz=_dt.UTC).isoformat(),
             "revision": self.revision,
             "tool": self.tool,
-            "createdAt": self.created_at,
-            "updatedAt": self.updated_at,
         }
+        if self.error is not None:
+            out["statusMessage"] = self.error
         if self.result is not None:
             out["result"] = self.result
-        if self.error is not None:
-            out["error"] = self.error
         return out
 
     def as_status_notification(self) -> dict[str, Any]:
@@ -116,7 +124,16 @@ class TaskHandle:
     state: TaskState = TaskState.WORKING
 
     def as_wire(self) -> dict[str, Any]:
-        return {"taskId": self.task_id, "state": self.state.value}
+        """``CreateTaskResult.task`` is a full ``Task``, not a bare id."""
+        import datetime as _dt  # noqa: PLC0415
+
+        now = _dt.datetime.now(tz=_dt.UTC).isoformat()
+        return {
+            "taskId": self.task_id,
+            "status": self.state.value,
+            "createdAt": now,
+            "lastUpdatedAt": now,
+        }
 
 
 @runtime_checkable
