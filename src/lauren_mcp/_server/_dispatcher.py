@@ -198,11 +198,14 @@ class McpDispatcher:
         return method in self._stream_handlers
 
     def _observe_extensions(self, meta: Any) -> None:
-        """Record the peer's extension declarations for this request."""
+        """Record the peer's extension declarations for *this* request.
+
+        Called unconditionally: an empty or absent declaration must clear the
+        previous request's, or one client declaring an extension would make its
+        methods routable for the next client that declared nothing.
+        """
         caps = getattr(meta, "client_capabilities", None)
-        extensions = getattr(caps, "extensions", None)
-        if extensions:
-            self.extensions.observe_client(extensions)
+        self.extensions.observe_client(getattr(caps, "extensions", None))
 
     def _unknown_method(self, request: JsonRpcRequest) -> JsonRpcErrorResponse:
         return build_error_response(

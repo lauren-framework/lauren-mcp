@@ -111,6 +111,24 @@ def test_an_unnegotiated_client_cannot_call_tasks_get() -> None:
     assert out["error"]["data"]["extension"] == TASKS_EXTENSION
 
 
+def test_negotiation_does_not_leak_between_peers() -> None:
+    """A peer that declared tasks must not make the methods routable for the next.
+
+    The registry is a dispatcher singleton; the declaration rides on the request, so
+    observing an empty declaration has to clear the previous one.
+    """
+    client = _client()
+    # 1. a peer that declares the extension can use the methods
+    declared = _rpc(client, "tasks/list", {}, caps=_WIRE)["result"]
+    assert "tasks" in declared
+    # 2. a peer that declares nothing gets "not supported", not the handler's error
+    undeclared = _rpc(client, "tasks/list", {}, caps={})["error"]
+    assert undeclared["code"] == -32601
+    assert undeclared["data"]["notSupported"] is True
+    # 3. and the declaring peer still works afterwards
+    assert "tasks" in _rpc(client, "tasks/list", {}, caps=_WIRE)["result"]
+
+
 def test_a_plain_tool_is_never_a_task() -> None:
     result = _rpc(_client(), "tools/call", {"name": "fast", "arguments": {"n": 1}}, caps=_WIRE)["result"]
     assert "task" not in result
