@@ -165,11 +165,31 @@ class ServerCapabilities:
 
 
 @dataclass
+class Icon:
+    """One sized icon a client may render (spec ``ImageContent``-adjacent ``Icon``)."""
+
+    src: str
+    mimeType: str | None = None
+    sizes: list[str] | None = None
+    theme: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"src": self.src}
+        for key in ("mimeType", "sizes", "theme"):
+            value = getattr(self, key)
+            if value is not None:
+                out[key] = value
+        return out
+
+
+@dataclass
 class Implementation:
     """Name/version pair identifying a software implementation."""
 
     name: str
     version: str
+    #: Optional sized icons (spec ``Implementation extends BaseMetadata, Icons``).
+    icons: list[Any] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -315,6 +335,8 @@ class ToolSchema:
     outputSchema: dict[str, Any] | None = None
     annotations: dict[str, Any] | None = None
     title: str | None = None
+    #: Optional sized icons (spec: `extends BaseMetadata, Icons`).
+    icons: list[Any] | None = None
 
 
 @dataclass
@@ -440,6 +462,8 @@ class ResourceSchema:
     description: str | None = None
     mimeType: str | None = None
     title: str | None = None
+    #: Optional sized icons (spec: `extends BaseMetadata, Icons`).
+    icons: list[Any] | None = None
     annotations: ResourceAnnotations | None = None
 
 
@@ -508,6 +532,8 @@ class PromptSchema:
     description: str | None = None
     arguments: list[PromptArgument] = field(default_factory=list)
     title: str | None = None
+    #: Optional sized icons (spec: `extends BaseMetadata, Icons`).
+    icons: list[Any] | None = None
 
 
 @dataclass

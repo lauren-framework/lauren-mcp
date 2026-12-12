@@ -610,6 +610,8 @@ def _tool_list_entry(t: McpToolMeta) -> dict[str, Any]:
     entry: dict[str, Any] = {"name": t.name}
     if t.title is not None:
         entry["title"] = t.title
+    if t.icons is not None:
+        entry["icons"] = t.icons
     entry["description"] = t.description
     entry["inputSchema"] = t.input_schema
     if t.annotations is not None:
