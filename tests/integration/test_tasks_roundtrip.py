@@ -84,8 +84,9 @@ def test_tasks_list_and_result() -> None:
     time.sleep(0.05)
     listed = _rpc(client, "tasks/list", {}, caps=_WIRE)["result"]["tasks"]
     assert any(t["taskId"] == task_id for t in listed)
+    # `GetTaskPayloadResult` is the original request's result type, unwrapped.
     result = _rpc(client, "tasks/result", {"taskId": task_id}, caps=_WIRE)["result"]
-    assert result["result"]["content"][0]["text"] == "2"
+    assert result["content"][0]["text"] == "2"
 
 
 def test_cancel_is_idempotent() -> None:

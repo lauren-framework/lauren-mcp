@@ -103,6 +103,6 @@ def test_discover_round_trip_stdio() -> None:
         proc.stdin.flush()
         res = json.loads(proc.stdout.readline())["result"]
         assert res["supportedVersions"][0] == MODERN
-        assert res["serverInfo"]["name"]
+        assert res["_meta"]["io.modelcontextprotocol/serverInfo"]["name"]
     finally:
         harness.stop(proc)

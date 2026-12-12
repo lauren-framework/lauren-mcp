@@ -45,7 +45,7 @@ def test_build_result_shape_and_order() -> None:
         instructions=None,
         served_revisions=SUPPORTED,
     )
-    assert res["serverInfo"] == {"name": "s", "version": "9"}
+    assert res["_meta"]["io.modelcontextprotocol/serverInfo"] == {"name": "s", "version": "9"}
     assert res["supportedVersions"][0] == MODERN
     assert res["supportedVersions"][1:] == sorted(LEGACY_REVISIONS, reverse=True)
     assert "instructions" not in res
@@ -57,7 +57,7 @@ def test_capabilities_to_dict_completions() -> None:
 
 def test_discover_without_session_or_meta() -> None:
     res = _rpc(_client(), "server/discover")["result"]
-    assert res["serverInfo"]["name"] == "_Srv"
+    assert res["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "_Srv"
     assert MODERN in res["supportedVersions"] and "2025-11-25" in res["supportedVersions"]
 
 
@@ -77,7 +77,7 @@ def test_discover_capabilities_match_initialize() -> None:
     # modern-era method, so the legacy ``initialize`` result must not advertise it.
     assert disc["capabilities"].pop("subscriptions") == {"listen": True}
     assert disc["capabilities"] == init["capabilities"]
-    assert disc["serverInfo"] == init["serverInfo"]
+    assert disc["_meta"]["io.modelcontextprotocol/serverInfo"] == init["serverInfo"]
     assert disc["instructions"] == init["instructions"] == "hello"
 
 

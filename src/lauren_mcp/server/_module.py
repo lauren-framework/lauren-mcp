@@ -777,11 +777,17 @@ class McpServerModule:
                     record = task_manager.get(str(params.get("taskId", "")))
                     if record is None:
                         raise McpInvalidParamsError("taskId", "no such task")
-                    return {
-                        "taskId": record.task_id,
-                        "state": record.state.value,
-                        "result": record.result,
-                    }
+                    # `GetTaskPayloadResult`: "The structure matches the result type of
+                    # the original request. For example, a tools/call task would return
+                    # the CallToolResult structure." So the payload is the stored result
+                    # itself, unwrapped. Before the task finishes there is nothing to
+                    # return yet, which is a bad request rather than an empty envelope.
+                    if not record.state.terminal or record.result is None:
+                        raise McpInvalidParamsError(
+                            "taskId", f"task {record.task_id!r} has no result yet"
+                        )
+                    payload: dict[str, Any] = record.result
+                    return payload
 
                 dispatcher.register("tasks/get", _tasks_get)
                 dispatcher.register("tasks/list", _tasks_list)
