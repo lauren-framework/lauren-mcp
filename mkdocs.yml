@@ -91,6 +91,7 @@ nav:
     - Error Handling: guides/error-handling.md
     - Testing: guides/testing.md
     - Transport Security: guides/transport-security.md
+    - Host compatibility: guides/host-compatibility.md
     - Authorization: guides/authorization.md
     - MCP Server (full): guides/mcp-server.md
     - MCP Client (full): guides/mcp-client.md
@@ -105,6 +106,7 @@ nav:
     - Client API: reference/client.md
     - CLI: reference/cli.md
     - Conformance: reference/conformance.md
+    - Feature lifecycle: reference/deprecation-lifecycle.md
     - Wire Types: reference/types.md
   - Generated Reference:
     - Server: generated-reference/server.md

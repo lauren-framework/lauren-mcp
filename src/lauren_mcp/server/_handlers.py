@@ -712,6 +712,10 @@ def _model_dump(obj: Any) -> dict[str, Any]:
 
 def _coerce_tool_result(result: Any, meta: McpToolMeta) -> dict[str, Any]:
     """Coerce a tool's raw return value into the tools/call result shape."""
+    if isinstance(result, dict) and result.get("resultType") == "input_required":
+        # A proxy tool forwarding a remote ``input_required`` passes the envelope
+        # through untouched; reshaping it would drop ``requestState``.
+        return result
     structured: dict[str, Any] | None = None
     is_error = False
 

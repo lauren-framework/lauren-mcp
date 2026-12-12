@@ -369,6 +369,38 @@ pins = "spec"
 note = "a legacy peer without the elicitation capability never sees input_required"
 assert = "result.isError == True and 'resultType' not in result and 'inputRequests' not in result and 'requestState' not in result"
 
+[[scenario]]
+id = "modern/mrtr-batch-input-required-stdio"
+kind = "modern"
+era = "modern"
+transport = "stdio"
+method = "tools/call"
+params = { name = "survey", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+assert = "result.resultType == 'input_required' and set(result.inputRequests.keys()) == {'name', 'city'} and len(result.requestState) > 0"
+
+[[scenario]]
+id = "modern/mrtr-batch-partial-resume-stdio"
+kind = "mrtr"
+era = "modern"
+transport = "stdio"
+method = "tools/call"
+params = { name = "survey", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+answers = { name = { action = "accept", content = { v = "Ada" } } }
+assert = "first.resultType == 'input_required' and result.resultType == 'input_required' and set(result.inputRequests.keys()) == {'city'}"
+
+[[scenario]]
+id = "modern/mrtr-batch-resume-stdio"
+kind = "mrtr"
+era = "modern"
+transport = "stdio"
+method = "tools/call"
+params = { name = "survey", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = { elicitation = {} } } }
+pins = "spec"
+answers = { name = { action = "accept", content = { v = "Ada" } }, city = { action = "accept", content = { v = "Lisbon" } } }
+assert = "first.resultType == 'input_required' and result.resultType == 'complete' and result.content[0].text == 'Ada|Lisbon'"
+
 # ---- sessionless Streamable HTTP, PRD #9 ----
 # Modern era (default server): no session is read, minted or required; GET and DELETE
 # have nothing to open or close; the version header, when sent, must agree with _meta.

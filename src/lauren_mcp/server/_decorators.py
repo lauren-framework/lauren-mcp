@@ -8,7 +8,7 @@ import re
 import typing
 import warnings
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from lauren_mcp._server._context import McpToolContext
 from lauren_mcp._server._envelope import validate_declared_cache
@@ -40,6 +40,8 @@ from ._meta import (
 from ._presentation import PresentationHint
 from ._schema import SchemaBuilder
 from ._validate import resolve_validation_mode
+
+_F = TypeVar("_F", bound=Callable[..., Any])
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -870,7 +872,7 @@ def mcp_tool(
     structured_output: bool | None = None,
     strict: bool = True,
     schema_policy: SchemaPolicy | None = None,
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+) -> Callable[[_F], _F]:
     """Method decorator that exposes a coroutine as an MCP tool.
 
     Args:
@@ -904,7 +906,7 @@ def mcp_tool(
     if _bare:
         raise TypeError("@mcp_tool() takes keyword arguments only, e.g. @mcp_tool(name='x')")
 
-    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+    def decorator(fn: _F) -> _F:
         if annotations is not None and not isinstance(annotations, ToolAnnotations):
             raise TypeError("annotations must be a ToolAnnotations instance or None")
 
@@ -1014,7 +1016,7 @@ def mcp_resource(
     title: str | None = None,
     mime_type: str | None = None,
     annotations: ResourceAnnotations | None = None,
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+) -> Callable[[_F], _F]:
     """Method decorator that exposes a coroutine as an MCP resource.
 
     Args:
@@ -1030,7 +1032,7 @@ def mcp_resource(
     """
     _reject_bare_use("mcp_resource", uri_template, '@mcp_resource("res://{id}")')
 
-    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+    def decorator(fn: _F) -> _F:
         from ._uri import compile_uri_template
 
         resolved_name = name if name is not None else fn.__name__
@@ -1130,7 +1132,7 @@ def mcp_prompt(
     *,
     description: str | None = None,
     title: str | None = None,
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+) -> Callable[[_F], _F]:
     """Method decorator that exposes a coroutine as an MCP prompt.
 
     Args:
@@ -1140,7 +1142,7 @@ def mcp_prompt(
     """
     _reject_bare_use("mcp_prompt", name, "@mcp_prompt()")
 
-    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+    def decorator(fn: _F) -> _F:
         resolved_name = name if name is not None else fn.__name__
         top_desc, param_descs = parse_docstring(fn)
         resolved_desc = description if description is not None else top_desc
@@ -1188,7 +1190,7 @@ def mcp_prompt(
     return decorator
 
 
-def mcp_lifespan(*_bare: Any) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+def mcp_lifespan(*_bare: Any) -> Callable[[_F], _F]:
     """Method decorator marking an async generator as the server's lifespan hook.
 
     The generator runs once at server startup; the dict it yields becomes
@@ -1209,7 +1211,7 @@ def mcp_lifespan(*_bare: Any) -> Callable[[Callable[..., Any]], Callable[..., An
     if _bare:
         raise TypeError("@mcp_lifespan() takes no arguments")
 
-    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+    def decorator(fn: _F) -> _F:
         if not inspect.isasyncgenfunction(fn):
             raise TypeError(
                 "@mcp_lifespan() requires an async generator method (async def with a single yield)"
@@ -1225,7 +1227,7 @@ def mcp_completion(
     argument: str | None = None,
     *,
     ref_type: str = "ref/prompt",
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+) -> Callable[[_F], _F]:
     """Method decorator that registers a completion function for a prompt or resource.
 
     Parameters
@@ -1264,7 +1266,7 @@ def mcp_completion(
         )
     arg_name: str = argument
 
-    def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+    def decorator(fn: _F) -> _F:
         meta = McpCompletionMeta(
             ref_type=ref_type,
             target_name=target,

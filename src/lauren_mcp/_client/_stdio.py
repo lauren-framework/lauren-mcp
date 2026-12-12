@@ -96,6 +96,7 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
         self._cwd = cwd
         self._env = dict(env) if env is not None else None
         self._init_features(
+            client_info=client_info,
             protocol_version=protocol_version,
             roots=roots,
             progress_handler=progress_handler,
@@ -296,7 +297,11 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
                     "jsonrpc": "2.0",
                     "method": method,
                     "id": req_id,
-                    **({"params": params} if params is not None else {}),
+                    **(
+                        {"params": self._with_meta(params)}
+                        if params is not None or self._needs_meta()
+                        else {}
+                    ),
                 }
             )
             return await fut
