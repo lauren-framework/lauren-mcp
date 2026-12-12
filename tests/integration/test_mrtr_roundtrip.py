@@ -259,9 +259,26 @@ def test_blanket_except_exception_does_not_swallow_the_round_trip() -> None:
 
 
 def test_modern_client_without_elicitation_capability_is_refused() -> None:
-    reply = _rpc(
-        _client(), {**_meta(sampling={}), "name": "book_flight", "arguments": {"dest": "LIS"}}
+    # The schema pins `MissingRequiredClientCapabilityError` to HTTP 400, so a helper
+    # that asserts 200 everywhere cannot measure this case: post directly.
+    c = _client()
+    body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            **_meta(sampling={}),
+            "name": "book_flight",
+            "arguments": {"dest": "LIS"},
+        },
+    }
+    r = c.post(
+        "/mcp/",
+        content=json.dumps(body).encode(),
+        headers={"content-type": "application/json"},
     )
+    assert r.status_code == 400
+    reply = r.json()
     # Spec `MissingRequiredClientCapabilityError`: -32021 with requiredCapabilities.
     assert reply["error"]["code"] == -32021
     assert reply["error"]["data"]["requiredCapabilities"] == {"elicitation": {}}

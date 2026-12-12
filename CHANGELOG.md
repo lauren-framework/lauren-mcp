@@ -9,7 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **Streamable HTTP answered `200 OK` for errors the schema pins to another status.**
+  A `MissingRequiredClientCapabilityError` (-32021) or a body-derived
+  `UnsupportedProtocolVersionError` (-32022) now returns `400`, and a request for an
+  unimplemented method returns `404` with `-32601`, instead of all three arriving as
+  `200`. `HeaderMismatchError` (-32020) still returns `400`; `INVALID_PARAMS` (-32602)
+  still returns `200`, because the schema does not pin it. One table,
+  `status_for()` in `_server/_streamable.py`, is used by every whole-response return on
+  the transport (sessionless and legacy sessioned POST JSON, a refused
+  `subscriptions/listen`). stdio and WebSocket are unchanged; so is a JSON-RPC error
+  written as a frame inside an already-open SSE stream, whose status was decided when the
+  stream opened. The Streamable HTTP client now reads the JSON-RPC body of a `4xx` so it
+  surfaces the error code (`-32021`, `-32601`, ...) instead of a generic `HTTP 400`.
 
 ## [2.1.0] — 2026-12-12
 

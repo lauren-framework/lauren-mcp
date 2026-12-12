@@ -5,10 +5,10 @@
    "reason": "needs a client driver for the suite's client mode"
   }
  },
- "date": "2026-12-11",
+ "date": "2026-12-12",
  "era": {
   "legacy": 18,
-  "modern": 31
+  "modern": 36
  },
  "gate": {
   "policy": "legacy is frozen; modern may only grow",
@@ -61,6 +61,11 @@
   "modern/prompts-list-envelope-stdio": "pass",
   "modern/resources-list-envelope-http": "pass",
   "modern/resources-list-envelope-stdio": "pass",
+  "modern/status-200-invalid-params": "pass",
+  "modern/status-400-header-mismatch": "pass",
+  "modern/status-400-missing-capability": "pass",
+  "modern/status-400-unsupported-version": "pass",
+  "modern/status-404-unknown-method": "pass",
   "modern/tools-call-result-type-http": "pass",
   "modern/tools-call-result-type-stdio": "pass",
   "modern/tools-call-sessionless-http": "pass",
@@ -74,8 +79,8 @@
   "local": {
    "debt": 0,
    "fail": 0,
-   "pass": 49,
-   "total": 49
+   "pass": 54,
+   "total": 54
   },
   "official": {
    "pass": 24,

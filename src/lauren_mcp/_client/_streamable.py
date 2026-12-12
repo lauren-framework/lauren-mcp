@@ -8,7 +8,12 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
-from lauren_mcp._types import Implementation
+from lauren_mcp._types import (
+    Implementation,
+    JsonRpcErrorResponse,
+    JsonRpcResponse,
+    parse_message,
+)
 
 from ._base_remote import _McpBaseRemoteClient
 from ._otel_client import inject_trace_headers
@@ -177,7 +182,9 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
             return
         if resp.status_code >= 400:
             text = await self._bounded_text(resp)
-            raise McpCallError(f"HTTP {resp.status_code}: {text[:200]}", code=-32000)
+            if not self._dispatch_error_body(text):
+                raise McpCallError(f"HTTP {resp.status_code}: {text[:200]}", code=-32000)
+            return
 
         content_type = resp.headers.get("content-type", "")
         if "text/event-stream" in content_type:
@@ -188,6 +195,25 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
             text = await self._bounded_text(resp)
             if text.strip():
                 self._dispatch_message(text)
+
+    def _dispatch_error_body(self, text: str) -> bool:
+        """Dispatch a 4xx/5xx body that is a JSON-RPC response; True when it was one.
+
+        Streamable HTTP carries protocol meaning in the status — the MCP errors
+        ``-32020``/``-32021``/``-32022`` are ``400`` and an unimplemented method is
+        ``404`` — but the body is still the JSON-RPC response the caller branches on.
+        Flattening it into a generic ``HTTP 400`` would lose the error code, so a
+        response body is routed to its pending request as usual.  A body that is not
+        JSON-RPC (a proxy's HTML page, say) is left to the caller's generic error.
+        """
+        try:
+            msg = parse_message(text)
+        except Exception:  # noqa: BLE001
+            return False
+        if not isinstance(msg, (JsonRpcResponse, JsonRpcErrorResponse)):
+            return False
+        self._dispatch_message(text)
+        return True
 
     async def _bounded_text(self, response: Any) -> str:
         """Read a response body up to the configured cap; never trust a peer's size."""
@@ -285,8 +311,14 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
             "POST", f"{self._url}/", content=json.dumps(body).encode(), headers=headers
         ) as resp:
             if resp.status_code >= 400:
+                # The body is still the JSON-RPC response (-32602 for an undeliverable
+                # stream, say), so surface its code rather than a generic HTTP error.
+                text = (await resp.aread()).decode()
+                payload = json.loads(text) if text.strip() else {}
+                error = payload.get("error") or {}
                 raise McpCallError(
-                    f"HTTP {resp.status_code}: {(await resp.aread())[:200]!r}", code=-32000
+                    error.get("message", f"HTTP {resp.status_code}"),
+                    code=error.get("code", -32000),
                 )
             content_type = resp.headers.get("content-type", "")
             if "text/event-stream" not in content_type:

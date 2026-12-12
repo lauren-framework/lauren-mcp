@@ -605,6 +605,16 @@ sessionless traffic (removed in `2026-07-28`): make tool calls idempotent or car
 dedupe key. Set `LAUREN_MCP_MRTR_SECRET` (or pass `mrtr_codec`) to the same value on every
 replica so a `requestState` verifies on any of them.
 
+**HTTP status of a JSON-RPC error.** A response returned as a whole HTTP body (POST JSON,
+sessionless or legacy sessioned, and a refused `subscriptions/listen`) maps its code
+through `status_for()` in `_server/_streamable.py`: `-32020` (`HEADER_MISMATCH`),
+`-32021` (`MISSING_REQUIRED_CLIENT_CAPABILITY`) and `-32022`
+(`UNSUPPORTED_PROTOCOL_VERSION`) are `400`; an unimplemented method (`-32601`) is `404`.
+Anything else, `-32602` included, stays `200`, because JSON-RPC does not pin it. The
+`404` is this transport only: stdio and WebSocket have no status and keep the bare
+`-32601`. A JSON-RPC error written as a frame *inside* an already-open SSE stream cannot
+change the status that stream was opened with.
+
 ### Change notifications (`subscriptions/listen`)
 
 `2026-07-28` replaces the Streamable HTTP GET channel and per-resource

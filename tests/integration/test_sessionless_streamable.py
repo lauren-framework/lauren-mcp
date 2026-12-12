@@ -250,9 +250,9 @@ class TestStatelessHttp:
     def test_server_to_client_request_is_unavailable_not_hung(self) -> None:
         client = TestClient(_app(stateless_http=True))
         r = _rpc(client, _req(1, "tools/call", {"name": "ask", "arguments": {}}))
-        assert r.status_code == 200
         # A capability the client never declared is a protocol refusal (-32021), not a
-        # tool failure; the point of the test is that it answers rather than hangs.
+        # tool failure; the schema pins its HTTP status to 400.
+        assert r.status_code == 400
         error = r.json()["error"]
         assert error["code"] == -32021
         assert error["data"]["requiredCapabilities"] == {"elicitation": {}}
