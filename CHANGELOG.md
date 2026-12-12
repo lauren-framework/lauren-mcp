@@ -11,6 +11,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Nothing yet.
 
+## [2.0.1] — 2026-12-12
+
+### Fixed
+
+- **Extension negotiation leaked between peers.** `ExtensionRegistry` is a dispatcher
+  singleton, but an extension declaration rides on the per-request `_meta` envelope.
+  Once one client declared `io.modelcontextprotocol/tasks`, the `tasks/*` methods
+  stayed routable for every later client that declared nothing, so an unnegotiated
+  peer got the handler's `-32602` instead of `-32601` with `notSupported`. The peer
+  view is now replaced on every request, and an absent declaration clears the previous
+  one. Regression test: `test_negotiation_does_not_leak_between_peers`.
+- **`lmcp inspect` execution gate.** `--allow-exec` was demanded for any local target,
+  so no scenario could exit 0. It now follows the documented rule: the command line
+  may name a file (the operator's own instruction); a scenario naming one needs
+  `--allow-exec`. Exit codes are 0 pass, 1 assertion, 2 command-bearing, 3 file target
+  without opt-in, as documented.
+- **`lmcp hosts`** printed a `jetbrains — no profile` line unconditionally, so the
+  matrix read as eleven hosts. It appears only under `--include-unverified`.
+
+### Added
+
+- `lmcp inspect --presentation --host <id>` renders the catalogue in the mode that
+  host would receive (a deferring host gets the compact record).
+- `examples/demo_server.py` and `examples/scenarios/*.json`: the reference server and
+  the four scenario fixtures the CLI documentation and tests refer to.
+
+### Documentation
+
+- All eight `skills/*/SKILL.md` files cover the 2.0 feature set: `subscriptions/listen`,
+  `server/discover`, MRTR, the tasks extension, presentation, host profiles and client
+  eras, with the rules that are easy to get wrong (exception handlers do not wrap task
+  execution; `TestClient`'s `http://testserver` default meets loopback-only transport
+  security).
+- `docs/guides/{decorators,mcp-client,tool-context}.md` and `docs/reference/cli.md`
+  document presentation, tasks, `request_inputs`, `listen()` and the host and registry
+  commands.
+
 ## [2.0.0] — 2026-12-12
 
 This release completes the implementation of all twenty PRDs in the
