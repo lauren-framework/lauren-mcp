@@ -145,7 +145,7 @@ def check_protocol_header(
     if header not in served:
         return build_error_response(
             request_id,
-            McpErrorCode.INVALID_PARAMS,
+            McpErrorCode.UNSUPPORTED_PROTOCOL_VERSION,
             f"Unsupported {_PROTOCOL_HEADER} header",
             data=supported,
         )
@@ -156,7 +156,7 @@ def check_protocol_header(
     if declared is not None and declared != header:
         return build_error_response(
             request_id,
-            McpErrorCode.INVALID_PARAMS,
+            McpErrorCode.HEADER_MISMATCH,
             f"{_PROTOCOL_HEADER} header does not match the _meta protocolVersion",
             data=supported,
         )

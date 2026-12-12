@@ -124,10 +124,10 @@ def test_modern_notification_accepted_without_session() -> None:
 
 def test_narrowed_to_legacy_disables_modern() -> None:
     client = TestClient(_app(protocol_eras=frozenset(LEGACY_REVISIONS)))
-    # A modern envelope naming an unserved revision gets a precise -32602 (with the
+    # A modern envelope naming an unserved revision gets a precise -32022 (with the
     # served list), not a session 400: that peer can never have a session.
     r = _rpc(client, _call(1, meta=True))
-    assert r.json()["error"]["code"] == -32602
+    assert r.json()["error"]["code"] == -32022
     assert MODERN not in r.json()["error"]["data"]["supported"]
     assert _rpc(client, _call(2, meta=False)).status_code == 400  # legacy still needs a session
 

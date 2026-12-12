@@ -170,7 +170,7 @@ class TestFourXx:
     def test_header_disagreeing_with_meta_is_400(self) -> None:
         r = _rpc(TestClient(_app()), _req(1, "tools/list", _META), **{_PROTO: "2025-11-25"})
         assert r.status_code == 400
-        assert r.json()["error"]["code"] == -32602
+        assert r.json()["error"]["code"] == -32020  # HEADER_MISMATCH
 
     def test_discover_ignores_the_header_check(self) -> None:
         r = _rpc(TestClient(_app()), _req(1, "server/discover", _META), **{_PROTO: "1999-01-01"})

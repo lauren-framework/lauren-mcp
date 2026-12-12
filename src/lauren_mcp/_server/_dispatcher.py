@@ -242,7 +242,7 @@ class McpDispatcher:
         if version not in self.served_revisions:
             return build_error_response(
                 id=request.id,
-                code=McpErrorCode.INVALID_PARAMS,
+                code=McpErrorCode.UNSUPPORTED_PROTOCOL_VERSION,
                 message="Unsupported protocol version",
                 data={"supported": ordered_revisions(self.served_revisions)},
             )

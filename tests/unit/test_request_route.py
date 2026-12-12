@@ -96,16 +96,16 @@ class TestCheckProtocolHeader:
     def test_every_served_revision_is_accepted(self, revision: str) -> None:
         assert check_protocol_header(_req(), {_HDR: revision}) is None
 
-    def test_unserved_revision_is_invalid_params_listing_served(self) -> None:
+    def test_unserved_revision_is_unsupported_version_listing_served(self) -> None:
         err = check_protocol_header(_req(), {_HDR: "1999-01-01"})
         assert err is not None
-        assert err.error.code == -32602
+        assert err.error.code == -32022  # UNSUPPORTED_PROTOCOL_VERSION
         assert err.id == 1
         assert MODERN in err.error.data["supported"]
 
-    def test_header_must_match_meta_revision(self) -> None:
+    def test_header_mismatch_uses_the_spec_code(self) -> None:
         err = check_protocol_header(_modern(), {_HDR: "2025-11-25"})
-        assert err is not None and err.error.code == -32602
+        assert err is not None and err.error.code == -32020  # HEADER_MISMATCH
         assert "does not match" in err.error.message
 
     def test_matching_header_and_meta_is_fine(self) -> None:

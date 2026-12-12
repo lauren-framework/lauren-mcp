@@ -123,4 +123,4 @@ async def test_narrowed_served_revisions_disable_modern() -> None:
     # ...and a peer that explicitly declares an unserved revision gets a precise error
     # (server/discover, PRD #2) instead of being silently served as a legacy peer.
     resp = await d.dispatch(JsonRpcRequest(id=1, method="probe", params=_MODERN_META))
-    assert resp.to_json().count("-32602") == 1
+    assert resp.to_json().count("-32022") == 1  # UNSUPPORTED_PROTOCOL_VERSION
