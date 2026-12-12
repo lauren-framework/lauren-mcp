@@ -822,9 +822,9 @@ peers are unaffected.
  "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}}
 ```
 
-The result carries `protocolVersions` (served revisions, modern first), `capabilities`
+The result carries `supportedVersions` (served revisions, modern first), `capabilities`
 and `serverInfo` (the same values `initialize` returns) and `instructions` when set with
-`McpServerModule.for_root(..., instructions="...")`. `protocolVersions` follows
+`McpServerModule.for_root(..., instructions="...")`. `supportedVersions` follows
 `protocol_eras`. `server/discover` needs no session and is answered even when the request
 names a revision the server does not serve, so a peer can always learn what is served.
 

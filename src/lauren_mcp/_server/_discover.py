@@ -3,7 +3,7 @@
 A modern peer sends no ``initialize``; it asks ``server/discover`` for what the
 handshake used to return.  The result describes the same server, with the same
 values, as ``initialize`` (one capability builder serves both).  The result field
-names mirror ``InitializeResult``; ``protocolVersions`` is the list of served
+names mirror ``InitializeResult``; ``supportedVersions`` is the list of served
 revisions, modern first.
 """
 
@@ -55,6 +55,7 @@ def build_discover_result(
     served_revisions: Collection[str],
     completions: bool = False,
     listen: bool = False,
+    cache_ttl_ms: int = 0,
 ) -> dict[str, Any]:
     """Build the ``server/discover`` result.
 
@@ -65,7 +66,11 @@ def build_discover_result(
     if listen:
         caps["subscriptions"] = {"listen": True}
     result: dict[str, Any] = {
-        "protocolVersions": ordered_revisions(served_revisions),
+        # `DiscoverResult extends CacheableResult`; `ttlMs: 0` is the schema's "do not
+        # cache" hint, and the served list only changes on redeploy.
+        "ttlMs": cache_ttl_ms,
+        "cacheScope": "public",
+        "supportedVersions": ordered_revisions(served_revisions),
         "capabilities": caps,
         "serverInfo": {"name": server_info.name, "version": server_info.version},
     }

@@ -49,7 +49,7 @@ def test_discover_round_trip_streamable_http() -> None:
     r = _post(_client(), "server/discover", {"_meta": _META})
     assert r.status_code == 200
     assert "mcp-session-id" not in r.headers
-    assert r.json()["result"]["protocolVersions"][0] == MODERN
+    assert r.json()["result"]["supportedVersions"][0] == MODERN
 
 
 def test_modern_request_with_meta_reaches_tool() -> None:
@@ -102,7 +102,7 @@ def test_discover_round_trip_stdio() -> None:
         proc.stdin.write(json.dumps(req).encode() + b"\n")
         proc.stdin.flush()
         res = json.loads(proc.stdout.readline())["result"]
-        assert res["protocolVersions"][0] == MODERN
+        assert res["supportedVersions"][0] == MODERN
         assert res["serverInfo"]["name"]
     finally:
         harness.stop(proc)
