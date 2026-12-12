@@ -995,8 +995,16 @@ McpServerModule.for_root(Server, extensions=[TASKS_EXTENSION])
 
 - The declaration rides on the capability object (`extensions` on both
   `ClientCapabilities` and `ServerCapabilities`), so it works in both eras.
-- `tools/call` returns `{"task": {"taskId": "task-…", "state": "working"}}`.
-- `tasks/get` polls (`state`, `revision`, timestamps, `result` when terminal);
+- `task=True` is a declaration that a tool *may* run as a task. A task is created
+  only when the peer asks for one: `params.task` (`TaskMetadata`, `{"ttl": ...}`)
+  plus task support for `tools/call` negotiated in `capabilities.tasks`
+  (`{"requests": {"tools": {"call": {}}}}`). A conforming `2025-11-25` peer that
+  declares `capabilities.tasks` but sends no `params.task` gets the blocking
+  result; so does a peer that omitted `tools` from `tasks.requests`.
+- `TaskMetadata.ttl` becomes the record's `ttl` (milliseconds from creation; `null`
+  when the peer did not ask for retention).
+- `tools/call` returns `{"task": {"taskId": "task-…", "status": "working", "ttl": ...}}`.
+- `tasks/get` polls (`status`, `revision`, timestamps, `ttl`, `result` when terminal);
   `tasks/list` enumerates newest first, which is how a reconnected client re-discovers its
   work now that sessions are gone; `tasks/cancel` is idempotent; `tasks/result` returns the
   accumulated content.

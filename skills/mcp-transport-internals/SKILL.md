@@ -276,13 +276,16 @@ capability is, and per-URI subscriptions only when `resources.subscribe` is.
 and answers `is_negotiated()` / `owner_of()`. It is per-process: the dispatcher
 calls `_observe_extensions()` on each request, reading
 `RequestMeta.client_capabilities` from the modern `_meta`
-(`.../clientCapabilities.extensions`), and observations accumulate and are
-never cleared — once any peer declares an extension, its methods become
-routable for the process. The **`task=True` gate is separate and stricter**: it
-reads the current request's capabilities (the tool context's, else
-`current_request_meta().client_capabilities`), so it follows a legacy
-`initialize` declaration but not an earlier peer's. `TASKS_EXTENSION ==
-"io.modelcontextprotocol/tasks"`.
+(`.../clientCapabilities.extensions`), and observations *replace* the previous
+one — a declaration belongs to the request that carried it, so one peer's
+declaration never makes a method routable for the next. A `2025-11-25` peer
+declares tasks through `capabilities.tasks`, which `_observe_extensions()` folds
+into the same view. The **`task=True` gate is separate and stricter**: it reads
+the current request's capabilities, falling back to the connection's (the tool
+context's, else `current_request_meta().client_capabilities`), and
+`TaskManager.negotiated_for(caps, "tools/call")` reads
+`caps.tasks.requests[type]` → `caps.tasks` → the extension map → `False`.
+`TASKS_EXTENSION == "io.modelcontextprotocol/tasks"`.
 
 ```python
 from lauren_mcp import TASKS_EXTENSION, TaskManager, InMemoryTaskStore, TaskRecord, TaskState
@@ -297,7 +300,8 @@ manager.get(handle.task_id)              # TaskRecord | None  (tasks/get)
 manager.list()                           # newest first        (tasks/list)
 manager.cancel(handle.task_id)           # idempotent          (tasks/cancel)
 manager.result_of(handle.task_id)        #                            (tasks/result)
-manager.enabled_for({"io.modelcontextprotocol/tasks": {}})  # True
+manager.enabled_for({"io.modelcontextprotocol/tasks": {}})  # True (2026 spelling)
+manager.negotiated_for(caps, "tools/call")   # the ordered read both spellings
 ```
 
 A task is an `asyncio.Task` with an externally visible id, started off the
@@ -308,11 +312,13 @@ Durability is stated honestly: an in-memory store survives a transport drop and
 a client restart **within the process lifetime**, not a process restart; inject
 another `TaskStore` for that.
 
-`@mcp_tool(task=True)` is consumed in `make_tools_call_handler`: only when
-`meta.task` and the peer's extensions include the id does `tools/call` return
-`{"task": {...}}`; otherwise the call blocks exactly as before. `for_root()`
-advertises the extension in `ServerCapabilities.extensions` only if some tool
-has `task=True`, and registers the four methods against the extension id.
+`@mcp_tool(task=True)` is only a declaration that the tool MAY run as a task.
+`make_tools_call_handler` creates one only when `meta.task` **and**
+`params.task` (`TaskMetadata`; its `ttl` becomes `TaskRecord.ttl_ms`) **and**
+`task_manager.negotiated_for(caps, "tools/call")` all hold; otherwise the call
+blocks exactly as before. `for_root()` advertises `capabilities.tasks` and
+`ServerCapabilities.extensions[TASKS_EXTENSION]` only if some tool has
+`task=True`, and registers the four methods against the extension id.
 
 ---
 
@@ -680,13 +686,13 @@ class McpExecutionContext:
 ### Task-capable tools run before the method call
 
 `make_tools_call_handler` checks `meta.task` **after the guards** and *before*
-invoking the method. If the peer declared the tasks extension, it returns the
-handle immediately; `_execute_with_interceptors` (and therefore the method and
+invoking the method. If the peer asked (`params.task`) and negotiated tasks for
+`tools/call`, it returns the handle immediately; `_execute_with_interceptors` (and therefore the method and
 its interceptors) runs inside the task. Per-tool **exception handlers run on
 the synchronous path only** — code at step 9's `except Exception` wraps the
 `await _execute_with_interceptors(...)`, which on a task call has already
 returned the handle, so a tool that wants its failures visible to a poller
-should record them (the task store records `state="failed"` with `error`).
+should record them (the task store records `status="failed"` with `statusMessage`).
 
 ### How it differs from transport-level guards
 

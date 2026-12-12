@@ -22,6 +22,7 @@ from lauren.types import ExecutionContext, Headers, Request, Response
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
+from lauren_mcp._server._meta_envelope import parse_client_capabilities
 from lauren_mcp._server._otel import carrier_from_headers, use_carrier
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -32,6 +33,7 @@ from lauren_mcp._server._transport_security import (
     TransportSecuritySettings,
 )
 from lauren_mcp._types import (
+    ClientCapabilities,
     JsonRpcErrorResponse,
     JsonRpcNotification,
     JsonRpcRequest,
@@ -110,6 +112,10 @@ def mcp_http_sse_controller(
             self._sessions = sessions
             self._registry = registry
             self._subscriptions = subscriptions
+            #: ``initialize`` capabilities per session.  Legacy requests carry no
+            #: ``_meta`` envelope, so this is the only record of what the peer
+            #: negotiated (e.g. ``capabilities.tasks``).
+            self._client_caps: dict[str, ClientCapabilities] = {}
 
         @get("/sse")
         async def open_stream(self, request: Request) -> EventStream:
@@ -140,6 +146,7 @@ def mcp_http_sse_controller(
                     self._registry.unregister(registry_key)
                     self._subscriptions.unsubscribe_all(session_id)
                     self._sessions.remove(session_id)
+                    self._client_caps.pop(session_id, None)
 
             return EventStream(_generator())
 
@@ -212,6 +219,11 @@ def mcp_http_sse_controller(
                 return Response(body=b"", status=202)
 
             if isinstance(msg, JsonRpcRequest):
+                if msg.method == "initialize":
+                    params = msg.params if isinstance(msg.params, dict) else {}
+                    caps = parse_client_capabilities(params.get("capabilities"))
+                    if caps is not None:
+                        self._client_caps[session_id] = caps
 
                 async def _send_notification(payload: dict[str, Any]) -> None:
                     await queue.put(json.dumps(payload))
@@ -225,7 +237,7 @@ def mcp_http_sse_controller(
                     # Legacy SSE cannot carry server-to-client requests, so
                     # sampling / elicitation are unavailable on this transport.
                     client_rpc=None,
-                    client_capabilities=None,
+                    client_capabilities=self._client_caps.get(session_id),
                 )
                 token = CURRENT_BINDING.set(binding)
                 try:

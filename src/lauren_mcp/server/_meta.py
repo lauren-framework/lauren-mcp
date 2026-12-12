@@ -85,7 +85,8 @@ class McpToolMeta:
     title: str | None = None
     #: Optional sized icons (spec: `Tool extends BaseMetadata, Icons`).
     icons: list[dict[str, Any]] | None = None
-    #: The tool runs as a task when the peer negotiated the tasks extension.
+    #: The tool MAY run as a task.  A task is created only when the peer asks for one
+    #: with ``params.task`` *and* negotiated task support for ``tools/call``.
     task: bool = False
     # --- Feature: pipe chains / FieldDescriptor validation ---
     #: Per-parameter pipe chains collected at decoration time.

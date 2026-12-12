@@ -24,6 +24,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it from `resources/templates/list` instead.
   Covered by the `legacy/resources-templates-list` spec-pinned conformance scenario.
 
+- **Tasks are now negotiated the way the spec says.** `tools/call` gated task mode on
+  the `2026-07-28` extension map (`clientCapabilities.extensions["io.modelcontextprotocol/tasks"]`)
+  and ignored `params.task`, so a conforming `2025-11-25` client declaring
+  `capabilities.tasks` received a plain `CallToolResult`, while a client that declared
+  the extension and sent nothing got a task it never asked for.
+  `TaskManager.negotiated_for(caps, request_type)` now reads, in order,
+  `capabilities.tasks.requests[type]` → `capabilities.tasks` → the extension map →
+  `False`; a task is created only when `params.task` (`TaskMetadata`) is present and
+  task support for `tools/call` was negotiated. `@mcp_tool(task=True)` remains the
+  author's declaration that a tool *may* run as a task.
+- **`TaskMetadata.ttl` reaches `TaskRecord.ttl_ms`** and is emitted as the `Task`'s
+  required `ttl` on the `tools/call` handle and on `tasks/get`.
+- **`capabilities.tasks` is advertised** (`{"list": {}, "cancel": {}, "requests":
+  {"tools": {"call": {}}}}`) in `initialize` and `server/discover` when a task-aware
+  tool exists; the extension map is still advertised for peers that only speak it.
+- New `pins = "spec"` conformance scenarios
+  (`legacy/tasks-request-returns-handle`, `legacy/tasks-no-params-task-blocks`,
+  `legacy/tasks-requests-omits-tools-blocks`); the scenario runner can now declare
+  client `capabilities` at `initialize`.
+
 ## [2.1.0] — 2026-12-12
 
 Twelve PRs of spec-conformance work, found by testing against the published MCP schemas

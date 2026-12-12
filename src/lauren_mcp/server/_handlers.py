@@ -1112,17 +1112,21 @@ def make_tools_call_handler(
             if _guards:
                 await _run_tool_guards(_guards, exec_ctx, container, owning_module)
 
-            # 8. Task-capable tools return a handle when the peer negotiated tasks.
-            # The capabilities come from the request envelope, not the tool context:
-            # a tool need not declare a context parameter to be task-capable.
-            if meta.task and task_manager is not None:
+            # 8. Task-capable tools return a handle only when the *peer asked*.
+            # The spec (``TaskAugmentedRequestParams``): "To create a task, requestors
+            # send a request with the ``task`` field included in the request params",
+            # and augmentation is negotiated through ``capabilities.tasks``.  So a
+            # ``task=True`` tool is only a declaration that it MAY run as a task:
+            # no ``params.task`` (or no negotiated capability for this request type)
+            # means today's blocking result.  ``@mcp_tool(task=False)`` never augments.
+            task_aug = params.get("task")
+            if meta.task and isinstance(task_aug, dict) and task_manager is not None:
                 caps = getattr(ctx, "_client_capabilities", None) if ctx is not None else None
-                extensions = (
-                    getattr(caps, "extensions", None)
-                    if caps is not None
-                    else getattr(current_request_meta().client_capabilities, "extensions", None)
-                )
-                if task_manager.enabled_for(extensions):
+                if caps is None:
+                    caps = current_request_meta().client_capabilities
+                if task_manager.negotiated_for(caps, "tools/call"):
+                    ttl = task_aug.get("ttl")
+                    ttl_ms = ttl if isinstance(ttl, int) and not isinstance(ttl, bool) else None
 
                     async def _work() -> Any:
                         return await _execute_with_interceptors(
@@ -1149,7 +1153,7 @@ def make_tools_call_handler(
 
                     return {
                         "task": task_manager.submit(
-                            tool_name=meta.name, work=_work, on_change=_status
+                            tool_name=meta.name, work=_work, on_change=_status, ttl_ms=ttl_ms
                         ).as_wire()
                     }
 

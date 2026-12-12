@@ -7,7 +7,7 @@
  },
  "date": "2026-12-12",
  "era": {
-  "legacy": 20,
+  "legacy": 23,
   "modern": 32
  },
  "gate": {
@@ -35,6 +35,9 @@
   "legacy/stateless-http-call-without-session": "pass",
   "legacy/stateless-http-get-405": "pass",
   "legacy/stateless-http-initialize-mints-no-session": "pass",
+  "legacy/tasks-no-params-task-blocks": "pass",
+  "legacy/tasks-request-returns-handle": "pass",
+  "legacy/tasks-requests-omits-tools-blocks": "pass",
   "legacy/tools-call-echo": "pass",
   "legacy/tools-call-no-input-required": "pass",
   "legacy/tools-list-no-envelope": "pass",
@@ -77,8 +80,8 @@
   "local": {
    "debt": 0,
    "fail": 0,
-   "pass": 52,
-   "total": 52
+   "pass": 55,
+   "total": 55
   },
   "official": {
    "pass": 24,

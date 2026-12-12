@@ -235,11 +235,18 @@ async def reindex(self, path: str) -> str:
     ...
 ```
 
-When the peer negotiated the `io.modelcontextprotocol/tasks` extension, `tools/call`
-returns `{"task": {"taskId": "...", "state": "working"}}` immediately and the work runs
-off the request path; the client polls `tasks/get`, enumerates with `tasks/list`, and
-stops it with `tasks/cancel`. A client that did not negotiate gets today's blocking
-result, unchanged. Failures are recorded as `state: "failed"` rather than hanging.
+`task=True` means the tool *may* run as a task; a task is created only when the
+client asks. The request must carry `params.task` (`{"ttl": 60000}`, the requested
+retention in milliseconds) **and** the client must have negotiated task support for
+`tools/call` in `capabilities.tasks` (`{"requests": {"tools": {"call": {}}}}`; the
+`2026-07-28` extension map `io.modelcontextprotocol/tasks` is honoured too). Then
+`tools/call` returns `{"task": {"taskId": "...", "status": "working", "ttl": 60000}}`
+immediately and the work runs off the request path; the client polls `tasks/get`,
+enumerates with `tasks/list`, and stops it with `tasks/cancel`. A client that did not
+ask — no `params.task`, or a `tasks.requests` that omits `tools` — gets today's
+blocking result, unchanged. Failures are recorded as `status: "failed"` rather than
+hanging. The server advertises `capabilities.tasks` in `initialize` and
+`server/discover` when any tool declares `task=True`.
 
 ### Output schema
 

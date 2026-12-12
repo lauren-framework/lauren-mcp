@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from lauren import Scope, injectable, module, post_construct, pre_destruct
 
-from lauren_mcp._extensions import TASKS_EXTENSION, ExtensionRegistry
+from lauren_mcp._extensions import TASKS_CAPABILITY, TASKS_EXTENSION, ExtensionRegistry
 from lauren_mcp._mcp_version import SUPPORTED
 from lauren_mcp._server._auth import resolve_enforcement
 from lauren_mcp._server._catalog import McpCatalogManager
@@ -30,6 +30,7 @@ from lauren_mcp._server._listen import (
     list_method_for_notification,
     parse_listen_params,
 )
+from lauren_mcp._server._meta_envelope import parse_client_capabilities
 from lauren_mcp._server._mrtr import SECRET_ENV as MRTR_SECRET_ENV
 from lauren_mcp._server._mrtr import MrtrStateCodec
 from lauren_mcp._server._registry import McpConnectionRegistry
@@ -403,8 +404,12 @@ class McpServerModule:
                 ),
                 prompts={"listChanged": True} if prompts and want_prom else None,
                 logging={},
-                # Declared so a peer can negotiate; only routable once the client
-                # declares it back (see ``ExtensionRegistry``).
+                # ``2025-11-25`` spelling: the request types a peer may augment with
+                # ``params.task``.  Declared so a conforming client can negotiate.
+                tasks=TASKS_CAPABILITY if any(t.task for t in tools) else None,
+                # The ``2026-07-28`` extension spelling, kept for peers that only
+                # declare the extension.  Only routable once the client declares it
+                # back (see ``ExtensionRegistry``).
                 extensions={TASKS_EXTENSION: {}} if any(t.task for t in tools) else None,
             )
         else:
@@ -651,13 +656,7 @@ class McpServerModule:
                     params = params or {}
                     client_caps_raw = params.get("capabilities") or {}
                     client_info_raw = params.get("clientInfo") or {}
-                    client_caps = ClientCapabilities(
-                        roots=client_caps_raw.get("roots"),
-                        sampling=client_caps_raw.get("sampling"),
-                        elicitation=client_caps_raw.get("elicitation"),
-                        experimental=client_caps_raw.get("experimental"),
-                        extensions=client_caps_raw.get("extensions"),
-                    )
+                    client_caps = parse_client_capabilities(client_caps_raw) or ClientCapabilities()
                     client_info = Implementation(
                         name=client_info_raw.get("name", "unknown"),
                         version=client_info_raw.get("version", "0.0.0"),

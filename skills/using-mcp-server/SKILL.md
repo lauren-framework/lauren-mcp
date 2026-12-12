@@ -40,7 +40,8 @@ Use this skill when you need to:
     always_load=False,   # mark for hosts that defer tool definitions
     output_schema=None,  # Pydantic model / dataclass / TypedDict / JSON Schema dict
     structured_output=None,  # None=auto, True=force, False=disable
-    task=False,          # run as a task when the peer negotiated the tasks extension
+    task=False,          # MAY run as a task: only when the peer sends params.task
+                         # and negotiated capabilities.tasks for tools/call
 )
 
 @mcp_resource(uri_template, *, name=None, description=None, title=None,
@@ -511,9 +512,11 @@ A legacy peer's bytes are unchanged.
 
 ## `@mcp_tool(task=True)` — the tasks extension
 
-A tool that takes minutes need not hold one request open. With `task=True` and a
-peer that declared `io.modelcontextprotocol/tasks`, `tools/call` returns a
-handle immediately and the work runs off the request path:
+A tool that takes minutes need not hold one request open. `task=True` declares
+that the tool **may** run as a task; one is created only when the caller asks:
+it sends `params.task` (`TaskMetadata`, `{"ttl": 60000}`) and negotiated task
+support for `tools/call` in `capabilities.tasks`. The `tools/call` then returns
+a handle immediately and the work runs off the request path:
 
 ```python
 from lauren_mcp import mcp_tool
@@ -524,50 +527,52 @@ async def reindex(self, path: str) -> str:
     ...
 ```
 
-The response is `{"task": {"taskId": "task-…", "state": "working"}}`. The peer
-declares the extension in the capabilities of the request that calls the tool —
-`clientCapabilities.extensions` in the modern per-request `_meta`:
+The response is `{"task": {"taskId": "task-…", "status": "working", "ttl": 60000}}`.
+A `2025-11-25` peer declares `capabilities.tasks` at `initialize`:
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
- "params": {
-   "name": "reindex", "arguments": {"path": "src"},
-   "_meta": {
-     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-     "io.modelcontextprotocol/clientCapabilities": {
-       "extensions": {"io.modelcontextprotocol/tasks": {}}
-     }}}}
+{"protocolVersion": "2025-11-25",
+ "capabilities": {"tasks": {"list": {}, "cancel": {},
+                            "requests": {"tools": {"call": {}}}}},
+ "clientInfo": {"name": "my-client", "version": "1"}}
 ```
 
-A request that does not carry the declaration blocks and returns its normal
-result. Two caveats worth knowing:
+and puts `"task": {"ttl": 60000}` in the `tools/call` params. The server
+advertises the same object in `initialize`/`server/discover` when a task-aware
+tool exists. The 2026 spelling — `clientCapabilities.extensions:
+{"io.modelcontextprotocol/tasks": {}}` in the per-request `_meta` — is still
+honoured, but `params.task` is what creates the task either way.
 
-- The **gate** reads the current request's capabilities and falls back to the
-  connection's; a legacy client that declared the extension at `initialize`
-  therefore gets a task handle, and a modern client that stops declaring it
-  goes back to blocking.
-- The four **methods** are gated by a process-wide registry that only the
-  `_meta` observation feeds, so a caller whose declaration never appeared in a
-  modern `_meta` — including a purely legacy client — gets `-32601` with
+A request without `params.task` blocks and returns its normal result, and so
+does one whose `tasks.requests` omits `tools`. Two caveats worth knowing:
+
+- The **gate** is ordered: the current request's capabilities first, then the
+  connection's (`initialize` at stdio/SSE/WS, the session on Streamable HTTP).
+  Between the two task spellings it reads `capabilities.tasks.requests[type]`
+  → `capabilities.tasks` → the extension map, so an undeclared request type is
+  declined even when `tasks` itself is present.
+- The four **methods** are routable when the same negotiated view declares the
+  extension, so a purely legacy `capabilities.tasks` client can call them. A
+  caller that declared neither gets `-32601` with
   `data.extension == "io.modelcontextprotocol/tasks"` and `data.notSupported`.
 
 | Method | params | result |
 |---|---|---|
-| `tasks/get` | `{"taskId": ...}` | the record: `taskId`, `state`, `revision`, `tool`, `createdAt`, `updatedAt`, plus `result`/`error` |
+| `tasks/get` | `{"taskId": ...}` | the record: `taskId`, `status`, `revision`, `tool`, `createdAt`, `lastUpdatedAt`, `ttl`, plus `result`/`statusMessage` |
 | `tasks/list` | `{}` | `{"tasks": [...]}`, newest first |
 | `tasks/cancel` | `{"taskId": ...}` | the record, now `cancelled` (idempotent on a terminal task) |
-| `tasks/result` | `{"taskId": ...}` | `{"taskId", "state", "result"}` |
+| `tasks/result` | `{"taskId": ...}` | the original request's result, unwrapped |
 
-`state` is one of `working`, `input_required`, `completed`, `failed`,
+`status` is one of `working`, `input_required`, `completed`, `failed`,
 `cancelled`, `expired`. A raised exception is recorded as `failed` with
-`error`, so a poller never hangs.
+`statusMessage`, so a poller never hangs.
 
 Durability is honest: `InMemoryTaskStore` survives a transport drop and a client
 restart **within this process's lifetime**, not a process restart. Inject a
 different `TaskStore` for more. A peer that did **not** negotiate the extension
 gets the normal blocking result, byte-identical to a tool without `task=True`.
-`for_root()` advertises the extension in `ServerCapabilities.extensions` only
-when some tool has `task=True`.
+`for_root()` advertises `capabilities.tasks` and the extension map in
+`ServerCapabilities` only when some tool has `task=True`.
 
 ## Presentation budget — `summarise=`, `max_tokens=`, `verbatim=`
 

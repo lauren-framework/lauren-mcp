@@ -142,6 +142,10 @@ def _make_raw_streamable_ctrl(path: str, **kwargs: Any) -> Any:
     ctrl._sessions = sessions
     ctrl._registry = registry
     ctrl._subscriptions = ResourceSubscriptionManager()
+    ctrl._client_caps = {}
+    # Built with `object.__new__`, so every attribute `__init__` would set must be
+    # assigned here too; the controller now records per-session capabilities.
+    ctrl._client_caps = {}
     return ctrl
 
 
@@ -324,6 +328,7 @@ class TestSseOpenStream:
         ctrl._sessions = sessions
         ctrl._registry = registry
         ctrl._subscriptions = ResourceSubscriptionManager()
+        ctrl._client_caps = {}
 
         mock_request = MagicMock(spec=LaurenRequest)
         mock_request.headers = {}
@@ -350,6 +355,7 @@ class TestSseOpenStream:
         ctrl._sessions = sessions
         ctrl._registry = registry
         ctrl._subscriptions = ResourceSubscriptionManager()
+        ctrl._client_caps = {}
 
         mock_request = MagicMock()
         mock_request.headers = {}
@@ -422,6 +428,7 @@ class TestSseRequestDispatch:
         ctrl._sessions = sessions
         ctrl._registry = registry
         ctrl._subscriptions = ResourceSubscriptionManager()
+        ctrl._client_caps = {}
 
         session_id = "rpc-dispatch-sess"
         queue = sessions.create(session_id)
@@ -468,6 +475,7 @@ async def test_sse_handle_rpc_body_read_exception() -> None:
     ctrl._sessions = sessions
     ctrl._registry = registry
     ctrl._subscriptions = ResourceSubscriptionManager()
+    ctrl._client_caps = {}
 
     session_id = "body-err-sess"
     queue = sessions.create(session_id)
@@ -1544,6 +1552,7 @@ async def test_sse_stream_disconnect_cleans_resource_subscriptions() -> None:
     ctrl._sessions = SseSessionStore()
     ctrl._registry = McpConnectionRegistry()
     ctrl._subscriptions = ResourceSubscriptionManager()
+    ctrl._client_caps = {}
 
     result = await ctrl.open_stream(_make_mock_request())
     session_id = next(iter(ctrl._sessions._sessions))

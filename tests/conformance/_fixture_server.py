@@ -51,6 +51,11 @@ class ConformanceServer:
         await anyio.sleep(seconds)
         return "slept"
 
+    @mcp_tool(task=True)
+    async def task_echo(self, text: str = "x") -> str:
+        """A task-capable tool: a handle only when the peer sends ``params.task``."""
+        return text
+
     @mcp_tool()
     async def confirm_booking(self, destination: str, ctx: McpToolContext) -> str:
         """Ask the user to confirm (multi round-trip request on a modern peer)."""
