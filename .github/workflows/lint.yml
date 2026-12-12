@@ -68,6 +68,31 @@ jobs:
         run: uv run --dev nox -s typecheck
 
   # --------------------------------------------------------------------------
+  # typing — a consumer's view: mypy --strict over tests/typing
+  # Unlike `mypy` above, this job never continues on error: it is the PEP 561
+  # guarantee that the decorators do not erase the wrapped signature.
+  # --------------------------------------------------------------------------
+  typing:
+    name: typing (consumer, strict)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: false
+
+      - name: Run mypy --strict over the consumer fixture
+        run: uv run --dev mypy --strict tests/typing/
+
+  # --------------------------------------------------------------------------
   # llms-txt-sync — verify llms-full.txt covers all public symbols
   # --------------------------------------------------------------------------
   llms-txt-sync:

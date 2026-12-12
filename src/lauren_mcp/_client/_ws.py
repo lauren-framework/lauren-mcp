@@ -69,7 +69,9 @@ class McpWebSocketClient(_McpBaseRemoteClient):
             **feature_kwargs,
         )
         self._url = url
-        self._ws = None  # The live websockets connection object
+        # The live websockets connection object; the type is only available when the
+        # optional dependency is installed, so it is deliberately un-annotated here.
+        self._ws: Any = None
 
     # ------------------------------------------------------------------
     # Public lifecycle

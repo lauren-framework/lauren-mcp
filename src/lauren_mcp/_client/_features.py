@@ -15,8 +15,14 @@ from typing import Any, Literal
 
 from lauren_mcp._client._cache import ListCache
 from lauren_mcp._mcp_version import LATEST, MODERN, MODERN_REVISIONS, SUPPORTED
+from lauren_mcp._server._meta_envelope import (
+    META_CLIENT_CAPABILITIES,
+    META_CLIENT_INFO,
+    META_PROTOCOL_VERSION,
+)
 from lauren_mcp._toolset_digest import DIGEST_META_KEY
 from lauren_mcp._types import (
+    Implementation,
     JsonRpcNotification,
     JsonRpcRequest,
     McpErrorCode,
@@ -84,6 +90,7 @@ class _ClientFeaturesMixin:
         sampling_handler: ServerRequestHandler | None = None,
         elicitation_handler: ServerRequestHandler | None = None,
         sampling_tools: bool = False,
+        client_info: Implementation | None = None,
         era: Era = "legacy",
         pin_toolset_digest: str | None = None,
         on_toolset_change: Callable[[str | None, str], Any] | None = None,
@@ -95,6 +102,7 @@ class _ClientFeaturesMixin:
                 f"unsupported protocol_version {protocol_version!r}; "
                 f"choose one of {sorted(SUPPORTED)}"
             )
+        self._client_info = client_info or Implementation(name="lauren-mcp-client", version="1.0.0")
         self._era = era
         self._negotiated_era = None
         self._toolset_digest_pin = pin_toolset_digest
@@ -122,6 +130,39 @@ class _ClientFeaturesMixin:
         self._elicitation_handler = elicitation_handler
         self._sampling_tools: bool = sampling_tools
         self._list_cache = ListCache()
+
+    # ------------------------------------------------------------------
+    # Modern per-request ``_meta`` envelope
+    # ------------------------------------------------------------------
+
+    def _needs_meta(self) -> bool:
+        """True when this connection speaks the modern era (per-request ``_meta``)."""
+        return self._negotiated_era == "modern" or self._era == "modern"
+
+    def _with_meta(self, params: Any) -> Any:
+        """Return *params* with the modern envelope merged in, or unchanged.
+
+        A legacy connection is left exactly as it was (byte for byte).  A
+        caller-supplied ``_meta`` is preserved; our keys win so the revision cannot be
+        spoofed by accident.
+        """
+        if not self._needs_meta():
+            return params
+        envelope: dict[str, Any] = {
+            META_PROTOCOL_VERSION: self._negotiated_protocol_version
+            or self._requested_protocol_version,
+            META_CLIENT_INFO: {
+                "name": self._client_info.name,
+                "version": self._client_info.version,
+            },
+        }
+        caps = self._build_client_capabilities()
+        if caps:
+            envelope[META_CLIENT_CAPABILITIES] = caps
+        merged: dict[str, Any] = dict(params) if isinstance(params, dict) else {}
+        existing = merged.get("_meta")
+        merged["_meta"] = {**(existing if isinstance(existing, dict) else {}), **envelope}
+        return merged
 
     def _check_toolset_digest(self, result: dict[str, Any]) -> None:
         """Compare a tools/list digest to the pin, or apply trust-on-first-use.
