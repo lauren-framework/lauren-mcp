@@ -119,6 +119,7 @@ def parse_request_meta(params: Mapping[str, Any] | None) -> RequestMeta:
             sampling=caps.get("sampling"),
             elicitation=caps.get("elicitation"),
             experimental=caps.get("experimental"),
+            extensions=caps.get("extensions"),
         )
 
     log_level = raw.get(META_LOG_LEVEL)

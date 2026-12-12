@@ -36,6 +36,19 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
+class _NullExtensions:
+    """Stand-in before a registrar attaches the real registry."""
+
+    def owner_of(self, method: str) -> str | None:
+        return None
+
+    def is_negotiated(self, extension_id: str) -> bool:
+        return False
+
+
+_NULL_EXTENSIONS = _NullExtensions()
+
 #: Id of the request whose handler task is running (inherited by the handler
 #: task), so handlers that only receive ``params`` can register their context
 #: for cancellation.
@@ -133,6 +146,8 @@ class McpDispatcher:
         self._peer_cancelled: set[tuple[str | int, str | None]] = set()
         #: Revisions this dispatcher serves (``for_root(protocol_eras=...)``).
         self.served_revisions: frozenset[str] = SUPPORTED
+        #: Extension ownership and negotiation (set by the registrar).
+        self.extensions: Any = _NULL_EXTENSIONS
         #: Cache policy advertised on modern list results (set by the registrar).
         #: ``None`` means modern results get ``resultType`` only.
         self.envelope: EnvelopePolicy | None = None
@@ -181,6 +196,20 @@ class McpDispatcher:
     def has_stream(self, method: str) -> bool:
         """True when *method* is registered with :meth:`register_stream`."""
         return method in self._stream_handlers
+
+    def _observe_extensions(self, meta: Any) -> None:
+        """Record the peer's extension declarations for this request."""
+        caps = getattr(meta, "client_capabilities", None)
+        extensions = getattr(caps, "extensions", None)
+        if extensions:
+            self.extensions.observe_client(extensions)
+
+    def _unknown_method(self, request: JsonRpcRequest) -> JsonRpcErrorResponse:
+        return build_error_response(
+            id=request.id,
+            code=McpErrorCode.METHOD_NOT_FOUND,
+            message=f"Method not found: {request.method!r}",
+        )
 
     def resolve_era(
         self, params: dict[str, Any] | None = None, header: str | None = None
@@ -302,10 +331,20 @@ class McpDispatcher:
         if era is ProtocolEra.MODERN and request.method in MODERN_REMOVED_METHODS:
             handler = None  # removed in the modern era (not "helpfully" kept alive)
         if handler is None:
+            return self._unknown_method(request)
+        # An extension method exists but the peer did not declare the extension:
+        # that is "not supported", not "you typed it wrong".
+        self._observe_extensions(meta)
+        owner = self.extensions.owner_of(request.method)
+        if owner is not None and not self.extensions.is_negotiated(owner):
             return build_error_response(
                 id=request.id,
                 code=McpErrorCode.METHOD_NOT_FOUND,
-                message=f"Method not found: {request.method!r}",
+                message=(
+                    f"Method {request.method!r} belongs to extension {owner!r}, "
+                    "which this client did not declare"
+                ),
+                data={"extension": owner, "notSupported": True},
             )
 
         # The connection a request arrived on scopes its cancel: ids are chosen by
