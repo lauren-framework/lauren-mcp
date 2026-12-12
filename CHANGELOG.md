@@ -9,6 +9,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [2.0.0] — 2026-12-12
+
+This release completes the implementation of all twenty PRDs in the
+`2026-11` MCP landscape plan: the modern (`2026-07-28`) era end to end, the
+legacy-era repairs, the conformance harness, and the ecosystem tooling.
+
+### Breaking changes
+
+- **`mcp_lifespan` is a decorator factory.** Bare `@mcp_lifespan` raises `TypeError`;
+  write `@mcp_lifespan()`.
+- **Every decorator rejects bare use.** `@mcp_tool`, `@mcp_resource`, `@mcp_prompt`,
+  `@mcp_completion` and `@mcp_server` used without a call raise `TypeError` instead of
+  misreading the decorated function as an argument.
+- **`@mcp_server` no longer applies `@injectable`.** It attaches metadata only;
+  `for_root()` applies the injectable.
+- **Transport security is on by default.** A non-loopback `Host` gets `403` until
+  `allowed_hosts` is set; `transport_security="warn"` and `False` exist for migration.
+- **Tool exceptions return an `isError` result**, not `-32603`.
+- **A modern peer calling `initialize` gets `-32601`**: the handshake was removed in
+  `2026-07-28`.
+- **The client sends the modern `_meta` envelope** once a connection negotiates
+  `2026-07-28`; legacy connections are byte-identical. `era=` defaults to `"legacy"`,
+  so traffic to a 2025 server does not change unless asked.
+
+### Modern era (`2026-07-28`)
+
+- **Dual-era core**: per-request era resolution, sessionless modern HTTP,
+  `for_root(protocol_eras=)`.
+- **`server/discover`** and the per-request `_meta` envelope.
+- **Result envelope**: `resultType`, `ttlMs`, `cacheScope`, with list caching.
+- **Multi round-trip requests**: `input_required` for `tools/call`, `prompts/get` and
+  `resources/read`; several questions in one round trip via `ctx.request_inputs()`;
+  method-bound, signed `requestState`; proxied servers forward the envelope.
+- **`subscriptions/listen`**: one long-lived stream multiplexing resource, list and log
+  changes, bounded queues and a drop policy.
+- **Sessionless Streamable HTTP**: no session is read, minted or required.
+- **Tasks extension**: `@mcp_tool(task=True)` returns a handle; `tasks/get`,
+  `tasks/list`, `tasks/cancel`, `tasks/result`; honest in-process durability.
+- **Client parity**: cancellation, `era=` selection with `server/discover`,
+  `discover()`, `Last-Event-ID`, modern `_meta`, bundled-client MRTR round trip.
+
+### Legacy-era repairs
+
+- **Cancellation** on WS, stdio, Streamable HTTP and SSE, scoped to the connection that
+  sent the request so two clients sharing an id cannot cancel each other.
+- **Transport security**: Host/Origin guard on by default; toolset digest with client
+  pinning; untrusted-server hardening (bounded timeout, response cap, same-origin-only
+  redirect).
+- **OAuth**: RFC 8707 resource indicators, audience enforcement, CIMD,
+  `JwksTokenVerifier` (RS256/ES256 behind the `jwt` extra), verifier chains and subject
+  binding.
+- **JSON Schema 2020-12 alignment** for emitted schemas.
+
+### Tooling and ecosystem
+
+- **Presentation budget**: `summarise=`/`max_tokens=`/`verbatim=`, `PresentationPolicy`,
+  compact projection, per-tool digests, output clamping.
+- **Host compatibility profiles**: ten evidenced hosts, `lmcp hosts`, `lmcp init`, and
+  subtract-only capability degradation.
+- **MCP Registry publishing**: `server.json` derivation and validation,
+  `lmcp registry-init` / `registry-validate`.
+- **OpenTelemetry** spans and metrics aligned with the MCP semantic conventions.
+- **Deprecation lifecycle**: `lauren_mcp.lifecycle`, once-per-process warnings, a
+  generated table, `lmcp inspect --features`.
+- **Inspector**: `lmcp inspect` prints schemas, emits a versioned JSON document, runs
+  scenario files with an exit-code contract, records/diffs, and shows a redacted
+  transcript.
+- **Packaging and typing**: `TypeVar`-bound decorators, `tests/typing/` checked under
+  `mypy --strict`, and CI jobs for the dependency floor, ceiling, prereleases, extras,
+  typing and wheel contents.
+
+### Python support
+
+- Python 3.15 is supported; 3.11 through 3.15 are tested.
+
+
 ### Added
 
 - `lmcp inspect` is a developer tool rather than a lister (PRD #20): it prints each

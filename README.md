@@ -109,7 +109,7 @@ Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no up
 | 2025-03-26 | Streamable HTTP | Supported |
 | 2025-06-18 | Streamable HTTP | Supported |
 | 2025-11-25 | Streamable HTTP | Supported (default) |
-| 2026-07-28 | Streamable HTTP (sessionless) | Partial: era core only, see below |
+| 2026-07-28 | Streamable HTTP (sessionless) | Supported: `server/discover`, result envelope, MRTR, `subscriptions/listen`, tasks extension |
 
 ## Server features
 
