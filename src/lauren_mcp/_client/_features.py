@@ -261,7 +261,12 @@ class _ClientFeaturesMixin:
         )
         if found is not None and modern:
             capabilities = found.get("capabilities")
-            server_info = found.get("serverInfo")
+            # The spec carries identity in `_meta`; accept the top-level spelling too
+            # so a client can talk to a server that predates the correction.
+            meta = found.get("_meta")
+            server_info = (
+                meta.get("io.modelcontextprotocol/serverInfo") if isinstance(meta, dict) else None
+            ) or found.get("serverInfo")
             if isinstance(capabilities, dict):
                 self._server_capabilities = dict(capabilities)
             if isinstance(server_info, dict):

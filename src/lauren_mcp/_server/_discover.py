@@ -72,7 +72,14 @@ def build_discover_result(
         "cacheScope": "public",
         "supportedVersions": ordered_revisions(served_revisions),
         "capabilities": caps,
-        "serverInfo": {"name": server_info.name, "version": server_info.version},
+        # The spec places server identity in `_meta`, not as a result field:
+        # `_meta['io.modelcontextprotocol/serverInfo']`.
+        "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+                "name": server_info.name,
+                "version": server_info.version,
+            }
+        },
     }
     if instructions is not None:
         result["instructions"] = instructions

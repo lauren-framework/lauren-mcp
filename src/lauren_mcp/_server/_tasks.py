@@ -41,7 +41,6 @@ class TaskState(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
-    EXPIRED = "expired"
 
     @property
     def terminal(self) -> bool:
@@ -50,7 +49,6 @@ class TaskState(StrEnum):
             TaskState.COMPLETED,
             TaskState.FAILED,
             TaskState.CANCELLED,
-            TaskState.EXPIRED,
         }
 
 
@@ -66,6 +64,9 @@ class TaskRecord:
     updated_at: float = field(default_factory=time.time)
     result: Any = None
     error: str | None = None
+    #: Retention in milliseconds from creation, or ``None`` for unlimited. Required on
+    #: the wire by the schema; this store keeps records for the process's lifetime.
+    ttl_ms: int | None = None
 
     def touch(self, state: TaskState | None = None) -> None:
         self.revision += 1
@@ -89,6 +90,8 @@ class TaskRecord:
             "lastUpdatedAt": _dt.datetime.fromtimestamp(self.updated_at, tz=_dt.UTC).isoformat(),
             "revision": self.revision,
             "tool": self.tool,
+            # Required by the schema (`ttl: number | null`); null means unlimited.
+            "ttl": self.ttl_ms,
         }
         if self.error is not None:
             out["statusMessage"] = self.error
