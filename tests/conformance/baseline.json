@@ -8,7 +8,7 @@
  "date": "2026-12-12",
  "era": {
   "legacy": 23,
-  "modern": 34
+  "modern": 39
  },
  "gate": {
   "policy": "legacy is frozen; modern may only grow",
@@ -69,6 +69,11 @@
   "modern/resources-read-cache-fields": "pass",
   "modern/resources-read-cache-fields-http": "pass",
   "modern/resources-templates-list-envelope": "pass",
+  "modern/status-200-invalid-params": "pass",
+  "modern/status-400-header-mismatch": "pass",
+  "modern/status-400-missing-capability": "pass",
+  "modern/status-400-unsupported-version": "pass",
+  "modern/status-404-unknown-method": "pass",
   "modern/tools-call-result-type-http": "pass",
   "modern/tools-call-result-type-stdio": "pass",
   "modern/tools-call-sessionless-http": "pass",
@@ -82,8 +87,8 @@
   "local": {
    "debt": 0,
    "fail": 0,
-   "pass": 57,
-   "total": 57
+   "pass": 62,
+   "total": 62
   },
   "official": {}
  },

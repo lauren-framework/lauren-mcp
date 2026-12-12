@@ -889,6 +889,26 @@ before. With it, the whole endpoint is sessionless:
 settle or reveal the revision. Requests on the legacy, sessioned path keep their existing
 answers: `400` for a missing `Mcp-Session-Id`, `404` for an unknown one.
 
+#### HTTP status of a JSON-RPC error
+
+Every response this transport returns as a whole HTTP body (POST JSON on both the
+sessionless and legacy sessioned paths, and a refused `subscriptions/listen`) maps its
+error code through one table, `status_for()` in `_server/_streamable.py`:
+
+| Error | Code | HTTP status |
+|---|---|---|
+| `HEADER_MISMATCH` | `-32020` | `400` |
+| `MISSING_REQUIRED_CLIENT_CAPABILITY` | `-32021` | `400` |
+| `UNSUPPORTED_PROTOCOL_VERSION` | `-32022` | `400` |
+| `METHOD_NOT_FOUND` (method not implemented) | `-32601` | `404` |
+| anything else, `INVALID_PARAMS` (`-32602`) included | — | `200` |
+
+The first three and the `404` are what the published schema pins; the rest is left alone
+because JSON-RPC is transport-agnostic about it. A `404` is raised only by this transport:
+stdio and WebSocket have no status, so they keep answering the bare `-32601`. The mapping
+covers whole responses, not a JSON-RPC error written as a frame *inside* an already-open
+SSE stream — that stream returned `200` when it opened, so its status cannot change.
+
 What a sessionless request cannot do, and the substitute:
 
 * **Server-to-client requests** (`ctx.elicit()`, `ctx.sample()`, `ctx.list_roots()`) have no

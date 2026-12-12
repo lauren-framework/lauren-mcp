@@ -286,6 +286,38 @@ class TestMcpStreamableHttpClient:
         with pytest.raises(McpCallError, match="HTTP 400"):
             await client._send_raw({"jsonrpc": "2.0", "method": "bad", "id": 1})
 
+    async def test_send_raw_400_jsonrpc_body_surfaces_the_error_code(self):
+        """A 4xx body that is a JSON-RPC error keeps its code, not a generic HTTP one."""
+        from lauren_mcp._client._stdio import McpCallError
+        from lauren_mcp._client._streamable import McpStreamableHttpClient
+
+        real_async_client = httpx.AsyncClient
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            rid = json.loads(request.content)["id"]
+            refusal = _json_rpc_error(rid, -32021, "Server requires the elicitation capability")
+            return httpx.Response(
+                400, headers={"content-type": "application/json"}, content=refusal.encode()
+            )
+
+        transport = httpx.MockTransport(_handler)
+
+        def _factory(*args: Any, **kwargs: Any) -> Any:
+            kwargs["transport"] = transport
+            return real_async_client(*args, **kwargs)
+
+        with patch("lauren_mcp._client._streamable.httpx.AsyncClient") as MockClient:
+            MockClient.side_effect = _factory
+            client = McpStreamableHttpClient("http://testserver/mcp", max_retries=0)
+            try:
+                await client._start_connection()
+                with pytest.raises(McpCallError) as info:
+                    await client._request("tools/call", {"name": "ask"})
+            finally:
+                await client._close_connection()
+        assert info.value.code == -32021
+        assert "elicitation" in str(info.value)
+
     async def test_send_raw_network_exception_raises_mcp_call_error(self):
         from lauren_mcp._client._stdio import McpCallError
 

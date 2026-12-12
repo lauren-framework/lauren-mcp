@@ -17,6 +17,11 @@ Node process cannot reach an in-process app.
 
 Recorded in `tests/conformance/baseline.json`.
 
+**Repo-local scenarios: 54 total, 54 pass, 0 debt, 0 fail** (18 legacy, 36 modern; run with
+`lmcp conformance --era all`, the default is legacy only). Ten of them are new with the
+sessionless Streamable HTTP work (see below), and five `modern/status-*` scenarios pin
+the schema's HTTP statuses.
+
 **Repo-local scenarios: 51 total, 51 pass, 0 debt, 0 fail** (18 legacy, 33 modern; run with
 
 **Repo-local scenarios: 52 total, 52 pass, 0 debt, 0 fail** (20 legacy, 32 modern; run with
@@ -116,6 +121,13 @@ scenarios below.
   taken from the `2026-07-28` text. Cross-process behaviour (a `requestState` minted by one
   replica resumed on another) is covered by `tests/end_to_end/test_sessionless_multiprocess.py`,
   not by a scenario.
+  The schema's HTTP statuses are pinned by five `modern/status-*` scenarios, the first
+  local scenarios whose assertion comes from the published text rather than this repo's
+  behaviour: `-32021` and a body-derived `-32022` are `400`
+  (`modern/status-400-missing-capability`, `modern/status-400-unsupported-version`), an
+  unimplemented method is `404` with `-32601` (`modern/status-404-unknown-method`), the
+  header-derived `-32020` keeps its `400` (`modern/status-400-header-mismatch`), and
+  `-32602` stays `200` because the schema does not pin it (`modern/status-200-invalid-params`).
   Not yet measured: MRTR on `prompts/get` and `resources/read` (implemented, no
   scenario), `subscriptions/listen` (implemented server-side, no scenario), MRTR
   through a composed/proxied server (the harness serves only the default and

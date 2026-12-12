@@ -228,6 +228,33 @@ def _json_response(
     return Response(body=payload.encode(), status=status, headers=Headers(all_headers))
 
 
+#: HTTP status each JSON-RPC error code carries when the response is a whole HTTP
+#: body.  The published schema pins only these: ``HEADER_MISMATCH`` (-32020),
+#: ``MISSING_REQUIRED_CLIENT_CAPABILITY`` (-32021) and
+#: ``UNSUPPORTED_PROTOCOL_VERSION`` (-32022) MUST be ``400``, and a method the server
+#: does not implement (``METHOD_NOT_FOUND``, -32601) is ``404``.  Anything else,
+#: ``-32602`` included, is left at ``200``: JSON-RPC is transport-agnostic about it.
+_HTTP_STATUS: dict[int, int] = {
+    McpErrorCode.HEADER_MISMATCH: 400,
+    McpErrorCode.MISSING_REQUIRED_CLIENT_CAPABILITY: 400,
+    McpErrorCode.UNSUPPORTED_PROTOCOL_VERSION: 400,
+    McpErrorCode.METHOD_NOT_FOUND: 404,
+}
+
+
+def status_for(response: JsonRpcResponse | JsonRpcErrorResponse) -> int:
+    """The HTTP status a whole JSON-RPC response carries over Streamable HTTP.
+
+    This is the only place the mapping lives, so every POST branch that returns a
+    response as an HTTP body agrees.  It applies to this transport only: stdio and
+    WebSocket have no status, and a JSON-RPC error written as a frame *inside* an
+    already-open SSE stream cannot change the status the stream was opened with.
+    """
+    if not isinstance(response, JsonRpcErrorResponse):
+        return 200
+    return _HTTP_STATUS.get(response.error.code, 200)
+
+
 def _sessionless_refusal(verb: str, route: RequestRoute) -> Response:
     """``405`` for ``GET`` / ``DELETE`` on a sessionless request (nothing to open or close)."""
     if route.era is ProtocolEra.MODERN:
@@ -608,7 +635,7 @@ def mcp_streamable_http_controller(
                     CURRENT_BINDING.reset(token)
                 if self._dispatcher.was_peer_cancelled(msg.id, _STATELESS_CONNECTION):
                     return Response(body=b"", status=202)
-                return _json_response(response.to_json())
+                return _json_response(response.to_json(), status=status_for(response))
 
             # SSE: buffer notifications and return them before the final response.
             async def _run() -> str:
@@ -673,7 +700,7 @@ def mcp_streamable_http_controller(
                 )
             opened = await self._dispatcher.open_stream(msg, era=ProtocolEra.MODERN)
             if isinstance(opened, JsonRpcErrorResponse):
-                return _json_response(opened.to_json())
+                return _json_response(opened.to_json(), status=status_for(opened))
             opened.expires_at = token_expires_at
             return EventStream(_listen_events(request, opened), keep_alive=hub.config.keep_alive_s)
 
@@ -689,6 +716,7 @@ def mcp_streamable_http_controller(
                 response = await self._dispatcher.dispatch(msg)
             return _json_response(
                 response.to_json(),
+                status=status_for(response),
                 headers=[(_SESSION_HEADER, session.session_id), (_PROTOCOL_HEADER, version)],
             )
 
@@ -771,6 +799,7 @@ def mcp_streamable_http_controller(
                     return Response(body=b"", status=202)
                 return _json_response(
                     response.to_json(),
+                    status=status_for(response),
                     headers=[(_PROTOCOL_HEADER, session.protocol_version)],
                 )
 

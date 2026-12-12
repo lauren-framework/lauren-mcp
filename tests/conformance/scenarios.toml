@@ -17,6 +17,62 @@ suite         = "@modelcontextprotocol/conformance"
 suite_version = "0.1.16"          # bump deliberately, never float
 era_default   = "legacy"
 
+[[scenario]]
+id = "modern/status-400-missing-capability"
+kind = "http"
+era = "modern"
+transport = "streamable"
+method = "tools/call"
+params = { name = "confirm_booking", arguments = { destination = "LIS" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientInfo" = { name = "lmcp-conformance", version = "0" }, "io.modelcontextprotocol/clientCapabilities" = {} } }
+pins = "spec"
+note = "MissingRequiredClientCapabilityError (-32021): the schema pins HTTP 400"
+assert = "status == 400 and body.error.code == -32021 and body.error.data.requiredCapabilities == {'elicitation': {}}"
+
+[[scenario]]
+id = "modern/status-400-unsupported-version"
+kind = "http"
+era = "modern"
+transport = "streamable"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2099-01-01" } }
+pins = "spec"
+note = "body-derived UnsupportedProtocolVersionError (-32022): the schema pins HTTP 400"
+assert = "status == 400 and body.error.code == -32022 and '2026-07-28' in body.error.data.supported"
+
+[[scenario]]
+id = "modern/status-404-unknown-method"
+kind = "http"
+era = "modern"
+transport = "streamable"
+method = "no/such/method"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+pins = "spec"
+note = "an unimplemented method over Streamable HTTP is 404 carrying -32601"
+assert = "status == 404 and body.error.code == -32601"
+
+[[scenario]]
+id = "modern/status-200-invalid-params"
+kind = "http"
+era = "modern"
+transport = "streamable"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = 20260728 } }
+pins = "spec"
+note = "INVALID_PARAMS (-32602) is not pinned to a status by the schema: it stays 200"
+assert = "status == 200 and body.error.code == -32602"
+
+[[scenario]]
+id = "modern/status-400-header-mismatch"
+kind = "http"
+era = "modern"
+transport = "streamable"
+method = "tools/list"
+params = { _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28" } }
+headers = { "mcp-protocol-version" = "2025-11-25" }
+pins = "spec"
+note = "HeaderMismatchError (-32020) from the header path keeps its 400"
+assert = "status == 400 and body.error.code == -32020"
+
 # ---- legacy era: frozen.  A regression here breaks fielded hosts. ----
 # All four versions in src/lauren_mcp/_mcp_version.py SUPPORTED are pinned.
 [[scenario]]
