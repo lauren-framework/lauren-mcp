@@ -396,8 +396,14 @@ class TestInspectCmd:
             if hasattr(coro, "close"):
                 coro.close()  # type: ignore[union-attr]
 
+        import typer
+
         with patch("asyncio.run", side_effect=_drain_and_return) as mock_run:
-            inspect_cmd("ws://localhost:8000/ws", transport="ws")
+            # ``inspect`` now exits with the scenario exit code; ``None`` is typer's
+            # spelling of 0.
+            with pytest.raises(typer.Exit) as info:
+                inspect_cmd("ws://localhost:8000/ws", transport="ws")
+        assert info.value.exit_code in (None, 0)
         mock_run.assert_called_once()
 
     async def test_inspect_async_ws_url(self) -> None:
@@ -438,6 +444,11 @@ class TestInspectCmd:
         mock_tool = MagicMock()
         mock_tool.name = "greet"
         mock_tool.description = "Greet someone."
+        # The catalogue now prints the schema, so the fake needs a real one.
+        mock_tool.inputSchema = {"type": "object", "properties": {}}
+        mock_tool.outputSchema = None
+        mock_tool.annotations = None
+        mock_tool.title = None
 
         mock_resource = MagicMock()
         mock_resource.uri = "file:///test"

@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `lmcp inspect` is a developer tool rather than a lister (PRD #20): it prints each
+  tool's `inputSchema`, resource `uri`/`mimeType` and prompt arguments; `--json`
+  emits a versioned document (`schemaVersion: 1`) on stdout with logs on stderr;
+  `--call NAME --args JSON` invokes one tool and `--raw` prints the envelope
+  unchanged; `--script` runs a JSON scenario with assertions and a stable exit-code
+  contract (0 pass, 1 assertion, 2 refused, 3 local target needs `--allow-exec`);
+  `--record`/`--diff` capture and replay a scenario; and nothing spawns a local
+  server without `--allow-exec`.
+
 - Budget-aware tool presentation (PRD #14): `@mcp_tool(summarise=, max_tokens=,
   verbatim=, always_load=)` and a server-level `PresentationPolicy`. `compact` mode
   emits name, title, a one-sentence summary, tags, annotations and the validation

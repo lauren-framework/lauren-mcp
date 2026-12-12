@@ -82,6 +82,33 @@ def inspect_cmd(
         ),
     ] = "",
     transport: Annotated[str, typer.Option()] = "ws",
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Emit the versioned catalogue document")
+    ] = False,
+    script: Annotated[str | None, typer.Option("--script", help="Run a scenario JSON file")] = None,
+    record: Annotated[
+        str | None, typer.Option("--record", help="Write a scenario bundle to this file")
+    ] = None,
+    diff: Annotated[
+        str | None, typer.Option("--diff", help="Re-run and compare against a recorded bundle")
+    ] = None,
+    transcript: Annotated[
+        bool, typer.Option("--transcript", help="Show raw frames (redacted) instead of a summary")
+    ] = False,
+    interactive: Annotated[
+        bool, typer.Option("--interactive", help="Read :commands from stdin")
+    ] = False,
+    allow_exec: Annotated[
+        bool,
+        typer.Option("--allow-exec", help="Permit a scenario to spawn a server"),
+    ] = False,
+    call: Annotated[
+        str | None, typer.Option("--call", help="Call this tool and print its raw result")
+    ] = None,
+    args: Annotated[str | None, typer.Option("--args", help="JSON arguments for --call")] = None,
+    raw: Annotated[
+        bool, typer.Option("--raw", help="Print the call result envelope unchanged")
+    ] = False,
     features: Annotated[
         bool,
         typer.Option("--features", help="Print the feature lifecycle table and exit"),
@@ -96,19 +123,20 @@ def inspect_cmd(
     chars_per_token: Annotated[
         float, typer.Option("--chars-per-token", help="Estimator ratio (default 3.6)")
     ] = 3.6,
-    as_json: Annotated[bool, typer.Option("--json", help="Emit the presentation as JSON")] = False,
 ) -> None:
-    """Connect to an MCP server and list its tools, resources, and prompts."""
+    """Connect to an MCP server and inspect its tools, resources, and prompts."""
+    from lauren_mcp.cli._inspect._scenario import ScenarioError  # noqa: PLC0415
+
     if features:
         from lauren_mcp.lifecycle import FEATURES  # noqa: PLC0415
 
         typer.echo("Feature lifecycle (deprecated features keep working):")
-        for record in sorted(FEATURES.values(), key=lambda r: r.key):
-            state = record.status.value
-            if record.is_deprecated:
-                state = f"deprecated since {record.deprecated_in}"
-            typer.echo(f"  {record.key}: {state} — {record.title}")
-        return
+        for feature in sorted(FEATURES.values(), key=lambda r: r.key):
+            state = feature.status.value
+            if feature.is_deprecated:
+                state = f"deprecated since {feature.deprecated_in}"
+            typer.echo(f"  {feature.key}: {state} — {feature.title}")
+        raise typer.Exit(code=0)
     if presentation:
         asyncio.run(
             _inspect_presentation(
@@ -119,42 +147,301 @@ def inspect_cmd(
                 as_json=as_json,
             )
         )
-        return
-    if not file_spec_or_url:
-        raise typer.BadParameter("a server file or URL is required unless --features is given")
-    asyncio.run(_inspect_async(file_spec_or_url, transport))
+        raise typer.Exit(code=0)
+
+    try:
+        code = asyncio.run(
+            _inspect_v2(
+                file_spec_or_url,
+                transport,
+                as_json=as_json,
+                script=script,
+                record=record,
+                diff=diff,
+                transcript=transcript,
+                interactive=interactive,
+                allow_exec=allow_exec,
+                call=call,
+                args=args,
+                raw=raw,
+            )
+        )
+    except ScenarioError as exc:
+        typer.echo(str(exc), err=True)
+        code = exc.exit_code
+    raise typer.Exit(code=code)
 
 
-async def _inspect_async(file_spec_or_url: str, transport: str) -> None:
+async def _inspect_presentation(
+    file_spec_or_url: str,
+    transport: str,
+    *,
+    mode: str | None,
+    chars_per_token: float,
+    as_json: bool,
+) -> None:
+    """Render the catalogue as a host would receive it, with byte/token totals."""
+    import json as _json  # noqa: PLC0415
+
     from lauren_mcp._client._factory import McpServer  # noqa: PLC0415
+    from lauren_mcp.server._presentation import (  # noqa: PLC0415
+        PresentationHint,
+        PresentationPolicy,
+        chars_over_four,
+        project_entry,
+        toolset_digest,
+    )
 
+    policy = PresentationPolicy(
+        mode="compact" if mode == "compact" else "full",
+        chars_per_token=chars_per_token,
+        estimator=lambda text: chars_over_four(text, chars_per_token),
+    )
     if file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://")):
         client = _make_remote_client(McpServer, file_spec_or_url, transport)
     else:
-        # Local file spec: run server in subprocess and connect via stdio.
         server_cls = resolve_server_class(file_spec_or_url)
         script = _make_stdio_script(server_cls, transport)
         client = McpServer.stdio([sys.executable, "-c", script], max_retries=0)
+
+    await client.connect()
     try:
-        await client.connect()
-
         tools = await client.list_tools()
-        resources = await client.list_resources()
-        prompts = await client.list_prompts()
-
-        typer.echo(f"\nTools ({len(tools)}):")
-        for t in tools:
-            typer.echo(f"  {t.name}: {t.description}")
-
-        typer.echo(f"\nResources ({len(resources)}):")
-        for r in resources:
-            typer.echo(f"  {r.uri}: {r.name}")
-
-        typer.echo(f"\nPrompts ({len(prompts)}):")
-        for p in prompts:
-            typer.echo(f"  {p.name}: {p.description}")
     finally:
         await client.close()
+
+    rows: list[dict[str, Any]] = []
+    entries: list[dict[str, Any]] = []
+    for tool in tools:
+        entry = {
+            "name": tool.name,
+            "description": tool.description,
+            "inputSchema": tool.inputSchema,
+        }
+        projected = project_entry(entry, PresentationHint(), policy, mode=policy.mode)
+        text = _json.dumps(projected, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        entries.append(projected)
+        rows.append(
+            {
+                "name": tool.name,
+                "bytes": len(text.encode()),
+                "est_tokens": policy.estimator(text),
+                "desc_chars": len(str(projected.get("description") or "")),
+            }
+        )
+    payload = _json.dumps(entries, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    summary = {
+        "mode": policy.mode,
+        "tools": rows,
+        "total_bytes": len(payload.encode()),
+        "total_est_tokens": policy.estimator(payload),
+        "digest": toolset_digest(entries, policy=policy),
+    }
+    if as_json:
+        typer.echo(_json.dumps(summary, indent=2))
+        return
+    typer.echo(f"mode    {summary['mode']}")
+    typer.echo("tool                 bytes  est_tokens  desc_chars")
+    for row in rows:
+        typer.echo(
+            f"{row['name']:<20} {row['bytes']:>6} {row['est_tokens']:>11} {row['desc_chars']:>11}"
+        )
+    typer.echo(f"tools/list total     {summary['total_bytes']:,} bytes  digest {summary['digest']}")
+    typer.echo(
+        f"footnote: est_tokens is chars/{chars_per_token} - approximate, "
+        "+/-20% on mixed prose/JSON."
+    )
+
+
+async def _inspect_async(file_spec_or_url: str, transport: str) -> None:
+    """Catalogue listing, the pre-#80 entry point (kept for its callers and tests)."""
+    await _inspect_v2(
+        file_spec_or_url,
+        transport,
+        as_json=False,
+        script=None,
+        record=None,
+        diff=None,
+        transcript=False,
+        interactive=False,
+        allow_exec=False,
+        call=None,
+        args=None,
+        raw=False,
+    )
+
+
+async def _inspect_v2(
+    file_spec_or_url: str,
+    transport: str,
+    *,
+    as_json: bool,
+    script: str | None,
+    record: str | None,
+    diff: str | None,
+    transcript: bool,
+    interactive: bool,
+    allow_exec: bool,
+    call: str | None,
+    args: str | None,
+    raw: bool,
+) -> int:
+    import json as _json  # noqa: PLC0415
+
+    from lauren_mcp.cli._inspect import EXIT_TARGET_NEEDS_OPT_IN  # noqa: PLC0415
+    from lauren_mcp.cli._inspect._transcript import FrameRecorder  # noqa: PLC0415
+
+    remote = file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://"))
+    if (script is not None or call is not None) and not remote and not allow_exec:
+        typer.echo("refusing to spawn a local server without --allow-exec", err=True)
+        return EXIT_TARGET_NEEDS_OPT_IN
+
+    client = _make_inspect_client(file_spec_or_url, transport)
+    recorder = FrameRecorder(client)
+    with recorder:
+        await client.connect()
+        try:
+            code = await _inspect_drive(
+                client,
+                as_json=as_json,
+                script=script,
+                record=record,
+                diff=diff,
+                interactive=interactive,
+                allow_exec=allow_exec,
+                call=call,
+                args=args,
+                raw=raw,
+            )
+        finally:
+            await client.close()
+    if transcript:
+        typer.echo(
+            _json.dumps({"schemaVersion": 1, "frames": recorder.frames}, indent=2, default=str)
+        )
+    return code
+
+
+async def _inspect_drive(
+    client: Any,
+    *,
+    as_json: bool,
+    script: str | None,
+    record: str | None,
+    diff: str | None,
+    interactive: bool,
+    allow_exec: bool,
+    call: str | None,
+    args: str | None,
+    raw: bool,
+) -> int:
+    import json as _json  # noqa: PLC0415
+    from pathlib import Path as _Path  # noqa: PLC0415
+
+    from lauren_mcp.cli._inspect import (  # noqa: PLC0415
+        EXIT_ASSERTION_FAILED,
+        EXIT_OK,
+        catalogue_document,
+        render_catalogue,
+        run_scenario,
+    )
+    from lauren_mcp.cli._inspect._scenario import load_scenario  # noqa: PLC0415
+
+    if interactive:
+        return await _inspect_repl(client, as_json=as_json)
+
+    if script is not None:
+        document = load_scenario(script)
+        code, steps = await run_scenario(client, document, allow_exec=allow_exec)
+        if record is not None:
+            _Path(record).write_text(
+                _json.dumps({"scenario": document, "steps": steps}, indent=2),
+                encoding="utf-8",
+            )
+        if as_json:
+            typer.echo(_json.dumps({"schemaVersion": 1, "steps": steps}, indent=2, default=str))
+        elif code != EXIT_OK:
+            failed = next((s for s in steps if s.get("passed") is False), {})
+            typer.echo(f"assertion failed: {failed.get('assert')}", err=True)
+        return code
+
+    if diff is not None:
+        recorded = _json.loads(_Path(diff).read_text(encoding="utf-8"))
+        _, steps = await run_scenario(client, recorded.get("scenario") or {}, allow_exec=allow_exec)
+        if _json.dumps(recorded.get("steps") or [], sort_keys=True, default=str) != _json.dumps(
+            steps, sort_keys=True, default=str
+        ):
+            typer.echo("diff: the replay differs from the recording", err=True)
+            return EXIT_ASSERTION_FAILED
+        typer.echo("diff: clean")
+        return EXIT_OK
+
+    if call is not None:
+        parsed = _json.loads(args) if args else {}
+        result = await client.call_tool(call, parsed)
+        if raw:
+            typer.echo(_json.dumps(result, indent=2, default=str))
+        else:
+            typer.echo(_json.dumps({"tool": call, "result": result}, indent=2, default=str))
+        return EXIT_OK
+
+    tools = await client.list_tools()
+    resources = await client.list_resources()
+    prompts = await client.list_prompts()
+    document = catalogue_document(tools, resources, prompts)
+    if as_json:
+        typer.echo(_json.dumps(document, indent=2, default=str))
+    else:
+        typer.echo(render_catalogue(document))
+    return EXIT_OK
+
+
+async def _inspect_repl(client: Any, *, as_json: bool) -> int:
+    """Read ``:command`` lines from stdin; answers on the next line when asked."""
+    import json as _json  # noqa: PLC0415
+
+    from lauren_mcp.cli._inspect import EXIT_OK  # noqa: PLC0415
+
+    steps: list[dict[str, Any]] = []
+    pending: str | None = None
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        if pending is not None:
+            steps.append({"op": pending, "answer": _json.loads(line)})
+            pending = None
+            continue
+        if not line.startswith(":"):
+            continue
+        name, _, rest = line[1:].partition(" ")
+        if name in ("quit", "q"):
+            break
+        if name == "call":
+            payload = _json.loads(rest) if rest.strip() else {}
+            steps.append({"op": "call_tool", "request": payload})
+        elif name == "tools":
+            steps.append(
+                {"op": "list_tools", "result": [t.name for t in await client.list_tools()]}
+            )
+        elif name == "ping":
+            await client.ping()
+            steps.append({"op": "ping", "result": None})
+        else:
+            pending = name
+    if as_json:
+        typer.echo(_json.dumps({"schemaVersion": 1, "steps": steps}, indent=2, default=str))
+    return EXIT_OK
+
+
+def _make_inspect_client(file_spec_or_url: str, transport: str) -> Any:
+    from lauren_mcp._client._factory import McpServer  # noqa: PLC0415
+
+    if file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://")):
+        return _make_remote_client(McpServer, file_spec_or_url, transport)
+    server_cls = resolve_server_class(file_spec_or_url)
+    script = _make_stdio_script(server_cls, transport)
+    return McpServer.stdio([sys.executable, "-c", script], max_retries=0)
 
 
 # ---------------------------------------------------------------------------
@@ -435,87 +722,6 @@ def conformance(
             update_baseline=update_baseline,
             list_only=list_only,
         )
-    )
-
-
-async def _inspect_presentation(
-    file_spec_or_url: str,
-    transport: str,
-    *,
-    mode: str | None,
-    chars_per_token: float,
-    as_json: bool,
-) -> None:
-    """Render the catalogue as a host would receive it, with byte/token totals."""
-    import json as _json  # noqa: PLC0415
-
-    from lauren_mcp._client._factory import McpServer  # noqa: PLC0415
-    from lauren_mcp.server._presentation import (  # noqa: PLC0415
-        PresentationHint,
-        PresentationPolicy,
-        chars_over_four,
-        project_entry,
-        toolset_digest,
-    )
-
-    policy = PresentationPolicy(
-        mode="compact" if mode == "compact" else "full",
-        chars_per_token=chars_per_token,
-        estimator=lambda text: chars_over_four(text, chars_per_token),
-    )
-    if file_spec_or_url.startswith(("ws://", "wss://", "http://", "https://")):
-        client = _make_remote_client(McpServer, file_spec_or_url, transport)
-    else:
-        server_cls = resolve_server_class(file_spec_or_url)
-        script = _make_stdio_script(server_cls, transport)
-        client = McpServer.stdio([sys.executable, "-c", script], max_retries=0)
-
-    await client.connect()
-    try:
-        tools = await client.list_tools()
-    finally:
-        await client.close()
-
-    rows: list[dict[str, Any]] = []
-    entries: list[dict[str, Any]] = []
-    for tool in tools:
-        entry = {
-            "name": tool.name,
-            "description": tool.description,
-            "inputSchema": tool.inputSchema,
-        }
-        projected = project_entry(entry, PresentationHint(), policy, mode=policy.mode)
-        text = _json.dumps(projected, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        entries.append(projected)
-        rows.append(
-            {
-                "name": tool.name,
-                "bytes": len(text.encode()),
-                "est_tokens": policy.estimator(text),
-                "desc_chars": len(str(projected.get("description") or "")),
-            }
-        )
-    payload = _json.dumps(entries, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    summary = {
-        "mode": policy.mode,
-        "tools": rows,
-        "total_bytes": len(payload.encode()),
-        "total_est_tokens": policy.estimator(payload),
-        "digest": toolset_digest(entries, policy=policy),
-    }
-    if as_json:
-        typer.echo(_json.dumps(summary, indent=2))
-        return
-    typer.echo(f"mode    {summary['mode']}")
-    typer.echo("tool                 bytes  est_tokens  desc_chars")
-    for row in rows:
-        typer.echo(
-            f"{row['name']:<20} {row['bytes']:>6} {row['est_tokens']:>11} {row['desc_chars']:>11}"
-        )
-    typer.echo(f"tools/list total     {summary['total_bytes']:,} bytes  digest {summary['digest']}")
-    typer.echo(
-        f"footnote: est_tokens is chars/{chars_per_token} - approximate, "
-        "+/-20% on mixed prose/JSON."
     )
 
 

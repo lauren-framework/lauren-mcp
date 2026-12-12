@@ -191,6 +191,11 @@ class TestInspectCli:
         mock_tool = MagicMock()
         mock_tool.name = "my_tool"
         mock_tool.description = "Does something"
+        # The catalogue prints the schema now, so the fake must carry one.
+        mock_tool.inputSchema = {"type": "object", "properties": {}}
+        mock_tool.outputSchema = None
+        mock_tool.annotations = None
+        mock_tool.title = None
 
         mock_client = AsyncMock()
         mock_client.list_tools = AsyncMock(return_value=[mock_tool])
