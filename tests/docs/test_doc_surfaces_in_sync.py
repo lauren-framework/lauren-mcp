@@ -25,11 +25,24 @@ def _extras_in(text: str) -> list[str]:
     return re.findall(r"lauren-mcp\[([a-z]+)\]", text)
 
 
-@pytest.mark.parametrize("extra", _EXTRAS)
-def test_every_declared_extra_appears_in_readme_and_llms(extra: str) -> None:
+#: Deprecated aliases. `[sse]` still resolves, but the install docs deliberately stop
+#: advertising it (installation.md is the only place that names it, in a note).
+_DEPRECATED_EXTRAS = {"sse"}
+_ADVERTISED = [e for e in _EXTRAS if e not in _DEPRECATED_EXTRAS]
+
+
+@pytest.mark.parametrize("extra", _ADVERTISED)
+def test_every_advertised_extra_appears_in_readme_and_llms(extra: str) -> None:
     """An extra nobody documents is an extra nobody installs."""
     assert f"lauren-mcp[{extra}]" in _README, f"README omits the {extra!r} extra"
     assert f"lauren-mcp[{extra}]" in _LLMS, f"llms.txt omits the {extra!r} extra"
+
+
+def test_deprecated_aliases_are_not_advertised() -> None:
+    """`test_metadata.py::test_no_sse_extra_in_install_instructions` states the rule."""
+    for extra in _DEPRECATED_EXTRAS:
+        assert f"lauren-mcp[{extra}]" not in _README
+        assert f"lauren-mcp[{extra}]" not in _LLMS
 
 
 def test_llms_full_copies_are_identical() -> None:
