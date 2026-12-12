@@ -117,7 +117,7 @@ it with a `ws`, `sse`, `both` or `all` transport rather than leave those endpoin
 
 | Check | Rule |
 |---|---|
-| signature | the `TokenVerifier` (default `HmacTokenVerifier`: HS256 only, key of at least 32 bytes, constant-time compare, signature checked before the payload is parsed; `alg: none` and every other algorithm rejected) |
+| signature | the `TokenVerifier` (`HmacTokenVerifier` by default, or `JwksTokenVerifier` from the `jwt` extra; `HmacTokenVerifier` is HS256 only, key of at least 32 bytes, constant-time compare, signature checked before the payload is parsed; `alg: none` and every other algorithm rejected) |
 | audience | `aud` (string or list) and an RFC 8707 `resource` echo must contain this server's canonical URI, compared exactly: no prefix match, trailing slash significant, entries that are not valid resource URIs (a bare client id) never match |
 | missing audience | rejected (`require_audience=True`, the default); accepted only with `require_audience=False`, and even then a token that names *another* resource is rejected |
 | issuer | `iss` must equal `ResourcePolicy.issuer` exactly when one is configured; a missing `iss` is rejected then |
@@ -130,11 +130,51 @@ inbound header. With no credentials at all the challenge carries no `error` code
 6750 requires. The response body is a fixed string: nothing from the request or the token
 is reflected, and nothing about them is logged.
 
+### Several verifiers, and subject binding
+
+`TokenVerifierChain([...])` tries verifiers in order and uses the first that
+authenticates the token, so an issuer or algorithm migration needs no flag day:
+
+```python
+from lauren_mcp import HmacTokenVerifier, JwksTokenVerifier, TokenVerifierChain
+
+verifier = TokenVerifierChain([
+    JwksTokenVerifier("https://auth.example.com/jwks.json"),
+    HmacTokenVerifier(legacy_secret),
+])
+```
+
+A verifier raises `TokenRejected` for a token it does not own; anything else it
+raises is treated as "unavailable for this token", so a broken backend neither
+accepts nor rejects the whole world.
+
+To bind a token to the request, `ResourcePolicy(require_subject=True)` rejects a
+token with no `sub`, and `subject_binding=("tenant", fn)` additionally requires that
+claim to equal `fn(subject)` for this request — a valid token for another tenant is
+refused even though its signature, audience and expiry are fine.
+
 ### Your own verifier (RS256, JWKS, introspection)
 
-`HmacTokenVerifier` is the dependency-free default. `lauren-mcp` ships no asymmetric
-signature verification (it would add a runtime dependency), so for RS256/JWKS tokens
-either verify at a gateway in front of the server, or implement `TokenVerifier`. It only
+`HmacTokenVerifier` is the dependency-free default. For RS256/ES256 tokens use
+`JwksTokenVerifier`, which verifies against a JWKS document; it lives behind the `jwt`
+extra (`pip install 'lauren-mcp[jwt]'`) because it needs `cryptography`, so the runtime
+dependencies stay `lauren`/`anyio`/`jsonschema`. Without that extra it raises
+`ImportError` from its constructor, so a missing dependency is a startup error rather
+than a silently skipped check.
+
+```python
+from lauren_mcp import JwksTokenVerifier
+
+verifier = JwksTokenVerifier(
+    "https://auth.example.com/jwks.json", issuer="https://auth.example.com"
+)
+```
+
+It accepts only RS256 (RSA >= 2048) and ES256 (P-256), selects the key by `kid`
+(rejecting an unknown one rather than trying every key), verifies before parsing the
+payload, requires an https `jwks_uri`, and caches the key set.
+
+For anything else (introspection, a vendor SDK) implement `TokenVerifier`. It only
 establishes authenticity; the audience, issuer, expiry and scope checks always run after
 it, so a custom verifier cannot forget them:
 

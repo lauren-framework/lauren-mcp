@@ -829,6 +829,7 @@ def make_tools_call_handler(
     owning_module: type | None = None,
     server_metadata: dict[str, Any] | None = None,
     mrtr_codec: MrtrStateCodec | None = None,
+    task_manager: Any | None = None,
 ) -> _Handler:
     """Return an async handler for tools/call.
 
@@ -1066,7 +1067,32 @@ def make_tools_call_handler(
             if _guards:
                 await _run_tool_guards(_guards, exec_ctx, container, owning_module)
 
-            # 8. Call the method, wrapped in interceptors and exception handlers.
+            # 8. Task-capable tools return a handle when the peer negotiated tasks.
+            # The capabilities come from the request envelope, not the tool context:
+            # a tool need not declare a context parameter to be task-capable.
+            if meta.task and task_manager is not None:
+                caps = getattr(ctx, "_client_capabilities", None) if ctx is not None else None
+                extensions = (
+                    getattr(caps, "extensions", None)
+                    if caps is not None
+                    else getattr(current_request_meta().client_capabilities, "extensions", None)
+                )
+                if task_manager.enabled_for(extensions):
+
+                    async def _work() -> Any:
+                        return await _execute_with_interceptors(
+                            meta,
+                            method,
+                            kwargs,
+                            exec_ctx,
+                            container,
+                            owning_module,
+                            tool_ctx=ctx,
+                        )
+
+                    return {"task": task_manager.submit(tool_name=meta.name, work=_work).as_wire()}
+
+            # 9. Call the method, wrapped in interceptors and exception handlers.
             try:
                 if meta.timeout is not None:
                     try:

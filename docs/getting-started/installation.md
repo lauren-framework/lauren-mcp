@@ -15,7 +15,8 @@ generation:
 | `pip install "lauren-mcp[msgspec]"` | Core + `msgspec>=0.18` | Rich JSON Schema generation for `msgspec.Struct` parameters |
 | `pip install "lauren-mcp[cli]"` | Core + Typer, Uvicorn, WebSocket, and HTTP client dependencies | The `lmcp` command (`run`, `dev`, `inspect`, `call`, `install`) |
 | `pip install "lauren-mcp[otel]"` | Core + `opentelemetry-api>=1.27` | OpenTelemetry tracing (`instrument_otel=True`) |
-| `pip install "lauren-mcp[all]"` | Core + WS + HTTP + pydantic + msgspec + CLI + OpenTelemetry | Everything |
+| `pip install "lauren-mcp[jwt]"` | Core + `cryptography>=42` | `JwksTokenVerifier`: RS256/ES256 token verification |
+| `pip install "lauren-mcp[all]"` | Core + WS + HTTP + pydantic + msgspec + CLI + OpenTelemetry + JWKS | Everything |
 
 !!! note "HTTP extras cover both SSE transports"
     The `[http]` extra installs `httpx` and `httpx-sse`, which are used by both

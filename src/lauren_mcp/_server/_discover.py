@@ -23,7 +23,14 @@ def capabilities_to_dict(
 ) -> dict[str, Any]:
     """Wire form of *capabilities*; shared by ``initialize`` and ``server/discover``."""
     out: dict[str, Any] = {}
-    for name in ("tools", "resources", "prompts", "logging", "experimental"):
+    for name in (
+        "tools",
+        "resources",
+        "prompts",
+        "logging",
+        "experimental",
+        "extensions",
+    ):
         value = getattr(capabilities, name)
         if value is not None:
             out[name] = value

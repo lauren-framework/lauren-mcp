@@ -16,14 +16,21 @@ from ._client._protocol import (
     McpUntrustedRedirectError,
 )
 from ._client._stdio import McpCallError
+from ._extensions import (
+    TASKS_EXTENSION,
+    ExtensionDeclaration,
+    ExtensionRegistry,
+)
 from ._mcp_version import LATEST, STABLE, SUPPORTED
 from ._resource import canonicalize_resource
 from ._server._auth import (
     HmacTokenVerifier,
+    JwksTokenVerifier,
     OAuthSettings,
     ResourcePolicy,
     TokenRejected,
     TokenVerifier,
+    TokenVerifierChain,
 )
 from ._server._context import LogLevel, McpToolContext
 from ._server._dispatcher import McpForbiddenError
@@ -32,6 +39,14 @@ from ._server._event_store import EventStore, InMemoryEventStore
 from ._server._exec_context import McpExecutionContext
 from ._server._listen import ListenConfig
 from ._server._mrtr import McpInputDeclined, McpInputRequired, MrtrStateCodec
+from ._server._tasks import (
+    InMemoryTaskStore,
+    TaskHandle,
+    TaskManager,
+    TaskRecord,
+    TaskState,
+    TaskStore,
+)
 from ._server._transport_security import McpTransportSecurityGuard, TransportSecuritySettings
 from ._types import (
     AnyContent,
@@ -125,6 +140,15 @@ __all__ = [
     "McpServer",
     "McpClientProtocol",
     "McpCallError",
+    "TASKS_EXTENSION",
+    "TaskHandle",
+    "TaskManager",
+    "TaskRecord",
+    "TaskState",
+    "TaskStore",
+    "InMemoryTaskStore",
+    "ExtensionDeclaration",
+    "ExtensionRegistry",
     "McpEraMismatch",
     "McpRequestCancelled",
     "McpToolsetDigestMismatch",
@@ -143,6 +167,8 @@ __all__ = [
     "TokenVerifier",
     "TokenRejected",
     "HmacTokenVerifier",
+    "JwksTokenVerifier",
+    "TokenVerifierChain",
     "canonicalize_resource",
     "ClientCredentialsProvider",
     "CimdDocument",

@@ -873,6 +873,89 @@ client = McpServer.streamable_http(url, era="modern")  # fails fast on a 2025 se
 ```
 
 ---
+### TaskHandle / TaskState / TaskRecord / TaskStore
+
+```python
+class TaskState(StrEnum):
+    WORKING = "working"; INPUT_REQUIRED = "input_required"
+    COMPLETED = "completed"; FAILED = "failed"
+    CANCELLED = "cancelled"; EXPIRED = "expired"
+
+@dataclass(frozen=True)
+class TaskHandle:          # what tools/call returns on a task-capable call
+    task_id: str
+    state: TaskState = TaskState.WORKING
+    def as_wire(self) -> dict   # {"taskId": ..., "state": ...}
+
+@dataclass
+class TaskRecord:          # what tasks/get reports
+    task_id: str; tool: str; state: TaskState
+    revision: int; created_at: float; updated_at: float
+    result: Any = None; error: str | None = None
+    def as_wire(self) -> dict
+```
+
+`TaskStore` is a protocol (`put`, `get`, `all`, `delete`); `InMemoryTaskStore` is the
+default and survives a transport drop and a client restart within the process, not a
+process restart. `TaskManager(store=...)` accepts another implementation.
+
+### ExtensionDeclaration / ExtensionRegistry
+
+```python
+@dataclass(frozen=True)
+class ExtensionDeclaration:
+    id: str
+    version: str | None = None
+    @classmethod
+    def from_map(cls, extension_id: str, payload: Any) -> ExtensionDeclaration  # tolerant
+
+registry = ExtensionRegistry()
+registry.declare(TASKS_EXTENSION)            # what we offer
+registry.observe_client({"io.modelcontextprotocol/tasks": {}})   # what the peer offered
+registry.is_negotiated(TASKS_EXTENSION)      # -> True
+registry.register_method("tasks/get", TASKS_EXTENSION)
+registry.owner_of("tasks/get")               # -> the extension id
+registry.as_map()                            # wire shape, or None
+```
+
+The reader accepts `{}`, `{"version": "..."}` and a bare `true`, so a peer is never
+rejected over how it spelled its declaration.
+
+---
+### Tasks extension (`io.modelcontextprotocol/tasks`)
+
+A tool that takes minutes should not hold one JSON-RPC request open. Declare it with
+`@mcp_tool(task=True)`; when the peer negotiates the extension the call returns a handle
+immediately and the work continues off the request path.
+
+```python
+from lauren_mcp import TASKS_EXTENSION, McpServerModule
+
+@mcp_tool(task=True)
+async def reindex(self, path: str) -> str: ...
+
+McpServerModule.for_root(Server, extensions=[TASKS_EXTENSION])
+```
+
+- The declaration rides on the capability object (`extensions` on both
+  `ClientCapabilities` and `ServerCapabilities`), so it works in both eras.
+- `tools/call` returns `{"task": {"taskId": "task-…", "state": "working"}}`.
+- `tasks/get` polls (`state`, `revision`, timestamps, `result` when terminal);
+  `tasks/list` enumerates newest first, which is how a reconnected client re-discovers its
+  work now that sessions are gone; `tasks/cancel` is idempotent; `tasks/result` returns the
+  accumulated content.
+- **A client that did not negotiate gets today's blocking behaviour** — same result,
+  `isError` semantics unchanged, no task envelope. Calling a `tasks/*` method without the
+  extension is `-32601` with `data.notSupported = true` and `data.extension`, so "not
+  supported" is distinguishable from a typo.
+- Failure is recorded, not raised: an exception becomes `state: "failed"` with an
+  `error` string, so a poller never hangs on a dead `working`.
+- `TaskManager(store=...)` takes any `TaskStore`; the default `InMemoryTaskStore`
+  survives a transport drop and a client restart **within the process**, not a process
+  restart. That is the honest promise; inject a store for more.
+
+---
+
 ### Feature lifecycle (`lauren_mcp.lifecycle`)
 
 Every MCP feature lauren-mcp implements, whether it is active or deprecated, and what
@@ -891,7 +974,6 @@ warn_feature("sampling")  # warns once per process; a no-op for an active key
 from it.
 
 ---
-
 ### McpToolsetDigestMismatch / McpUntrustedRedirectError
 
 Both subclass `McpCallError`.
@@ -1125,6 +1207,66 @@ class ResourcePolicy:
 exactly (canonicalised; no prefix match).  A token naming another resource is rejected
 even when `require_audience=False`.
 
+### JwksTokenVerifier
+
+Asymmetric token verification (RS256 / ES256) against a JWKS document. It is
+**optional**: the constructor raises `ImportError` unless `cryptography` is
+installed (the `jwt` extra), so the runtime dependencies stay
+`lauren`/`anyio`/`jsonschema`.
+
+```python
+from lauren_mcp import JwksTokenVerifier, OAuthSettings, ResourcePolicy
+
+settings = OAuthSettings(
+    verifier=JwksTokenVerifier("https://auth.example.com/jwks.json",
+                               issuer="https://auth.example.com"),
+    resource_policy=ResourcePolicy(canonical_uri="https://tools.example.com/mcp"),
+)
+```
+
+Only `RS256` (RSA >= 2048) and `ES256` (P-256) are accepted; `alg: none`, `HS*` and
+every other algorithm are rejected. The key is chosen by `kid` (an unknown `kid` is
+rejected, never tried against every key), the signature is checked before the payload
+is parsed, the URI must be https, and the key set is cached for `max_age` seconds.
+Audience, expiry and scope are still checked afterwards by `check_claims`.
+
+---
+### TokenVerifierChain
+
+Try several verifiers in order; the first that authenticates the token wins. Useful
+during an issuer or algorithm migration (an old HS256 key while moving to JWKS, or two
+authorization servers).
+
+```python
+from lauren_mcp import JwksTokenVerifier, TokenVerifierChain, HmacTokenVerifier
+
+verifier = TokenVerifierChain([
+    JwksTokenVerifier("https://auth.example.com/jwks.json"),
+    HmacTokenVerifier(legacy_secret),          # tokens still minted by the old issuer
+])
+```
+
+Each verifier raises `TokenRejected` for a token it does not own; a verifier that
+raises anything else is treated as unavailable for that token and the chain moves on,
+so one broken backend neither accepts nor rejects everything. Sync and async
+verifiers both work. Audience, expiry, scope and subject are still checked by
+`check_claims` after the chain returns.
+
+### Subject binding
+
+`ResourcePolicy(require_subject=True)` rejects a token with no `sub`.
+`subject_binding=(claim, expected_for)` additionally requires that claim to match the
+value `expected_for(subject)` returns for this request — for example the tenant
+resolved from the request path — so a valid token for another tenant is refused.
+
+```python
+policy = ResourcePolicy(
+    canonical_uri="https://tools.example.com/mcp",
+    subject_binding=("tenant", lambda subject: tenant_for_request(subject)),
+)
+```
+
+---
 ### TokenVerifier
 
 ```python
