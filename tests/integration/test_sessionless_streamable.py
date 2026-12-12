@@ -251,9 +251,11 @@ class TestStatelessHttp:
         client = TestClient(_app(stateless_http=True))
         r = _rpc(client, _req(1, "tools/call", {"name": "ask", "arguments": {}}))
         assert r.status_code == 200
-        result = r.json()["result"]
-        assert result["isError"] is True
-        assert "'elicitation' capability" in result["content"][0]["text"]
+        # A capability the client never declared is a protocol refusal (-32021), not a
+        # tool failure; the point of the test is that it answers rather than hangs.
+        error = r.json()["error"]
+        assert error["code"] == -32021
+        assert error["data"]["requiredCapabilities"] == {"elicitation": {}}
 
     def test_option_requires_the_streamable_transport(self) -> None:
         with pytest.raises(ValueError, match="stateless_http"):

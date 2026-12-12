@@ -316,8 +316,14 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
         except RpcError as exc:
             return {"first": _wrap(first), "result": None, "error": _wrap(exc.error)}
     init = _handshake(client, sc.version)
-    result = init if sc.method == "initialize" else client.request(sc.method, sc.params or {})
-    return {"result": _wrap(result), "response_headers": client.init_headers}
+    # A JSON-RPC error is a legitimate observation, not a broken scenario: the modern
+    # and mrtr kinds already expose `error`, so the legacy kind does too. Without this
+    # only a *successful* legacy reply could be asserted.
+    try:
+        result = init if sc.method == "initialize" else client.request(sc.method, sc.params or {})
+    except RpcError as exc:
+        return {"result": None, "error": _wrap(exc.error), "response_headers": client.init_headers}
+    return {"result": _wrap(result), "error": None, "response_headers": client.init_headers}
 
 
 def run_scenario(

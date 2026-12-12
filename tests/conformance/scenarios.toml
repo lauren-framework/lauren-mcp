@@ -366,8 +366,8 @@ transport = "stdio"
 method = "tools/call"
 params = { name = "confirm_booking", arguments = { destination = "LIS" } }
 pins = "spec"
-note = "a legacy peer without the elicitation capability never sees input_required"
-assert = "result.isError == True and 'resultType' not in result and 'inputRequests' not in result and 'requestState' not in result"
+note = "a legacy peer without the elicitation capability never sees input_required; the spec answers -32021"
+assert = "error.code == -32021 and error.data.requiredCapabilities == {'elicitation': {}} and 'inputRequests' not in (result or {})"
 
 [[scenario]]
 id = "modern/mrtr-batch-input-required-stdio"
