@@ -8,7 +8,7 @@
  "date": "2026-12-12",
  "era": {
   "legacy": 23,
-  "modern": 37
+  "modern": 39
  },
  "gate": {
   "policy": "legacy is frozen; modern may only grow",
@@ -66,6 +66,8 @@
   "modern/prompts-list-envelope-stdio": "pass",
   "modern/resources-list-envelope-http": "pass",
   "modern/resources-list-envelope-stdio": "pass",
+  "modern/resources-read-cache-fields": "pass",
+  "modern/resources-read-cache-fields-http": "pass",
   "modern/resources-templates-list-envelope": "pass",
   "modern/status-200-invalid-params": "pass",
   "modern/status-400-header-mismatch": "pass",
@@ -85,8 +87,8 @@
   "local": {
    "debt": 0,
    "fail": 0,
-   "pass": 60,
-   "total": 60
+   "pass": 62,
+   "total": 62
   },
   "official": {}
  },

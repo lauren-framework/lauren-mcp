@@ -17,27 +17,42 @@ from typing import Any, Final, Literal
 
 from lauren_mcp._era import ProtocolEra
 
+CacheScope = Literal["private", "public"]
+_SCOPES: Final = ("private", "public")
+
 #: Value of ``resultType`` on a finished result.
 RESULT_TYPE_COMPLETE: Final = "complete"
 
-#: List methods whose results are cacheable (``ttlMs`` + ``cacheScope``).
-LIST_METHODS: Final = (
-    "tools/list",
-    "resources/list",
-    "resources/templates/list",
-    "prompts/list",
-)
+#: Methods whose results are cacheable (``ttlMs`` + ``cacheScope``) and the
+#: default scope when no policy is declared.  Every default is ``"private"`` at
+#: ``ttl_ms`` 0, so an undeclared server advertises exactly what a list did before
+#: ``resources/read`` joined the set — the fields present, "do not cache" in
+#: meaning.  A resource body is per-caller, which is why ``resources/read`` must
+#: never default to ``"public"``.
+CACHEABLE_METHODS: Final[Mapping[str, CacheScope]] = {
+    "tools/list": "private",
+    "resources/list": "private",
+    "resources/templates/list": "private",
+    "prompts/list": "private",
+    "resources/read": "private",
+}
 
-CacheScope = Literal["private", "public"]
-_SCOPES: Final = ("private", "public")
+#: Method names whose results carry cache fields.  Retained for callers that
+#: only need the names; :data:`CACHEABLE_METHODS` also carries the default scope.
+LIST_METHODS: Final = tuple(CACHEABLE_METHODS)
+
+
+def _default_policy_for(method: str) -> CachePolicy:
+    """``ttl_ms=0`` in the method's default scope (no caching, correctly scoped)."""
+    return CachePolicy(ttl_ms=0, scope=CACHEABLE_METHODS[method])
 
 
 @dataclass(frozen=True, slots=True)
 class CachePolicy:
-    """Advertised freshness for list results.
+    """Advertised freshness for cacheable results.
 
     ``ttl_ms=0`` (the default) means "do not cache".  ``scope="public"`` says a
-    shared intermediary may reuse the list; ``"private"`` says it may not.  The
+    shared intermediary may reuse the result; ``"private"`` says it may not.  The
     server advertises the policy; it does not enforce it.
     """
 
@@ -56,7 +71,7 @@ class CachePolicy:
 
 @dataclass(frozen=True, slots=True)
 class EnvelopePolicy:
-    """Per-method cache policies for list results."""
+    """Per-method cache policies for cacheable results."""
 
     lists: Mapping[str, CachePolicy] = field(default_factory=dict)
 
@@ -69,16 +84,19 @@ class EnvelopePolicy:
     ) -> EnvelopePolicy:
         """Build the policy from ``@mcp_server(cache=...)``.
 
-        A single :class:`CachePolicy` applies to every list method; a mapping
-        names methods individually (unnamed list methods get ``CachePolicy()``).
+        A single :class:`CachePolicy` applies to every cacheable method; a mapping
+        names methods individually (unnamed methods keep their default scope and
+        ``ttl_ms`` 0).  The declared default is ``ttl_ms`` 0 / ``"private"`` for
+        every method, so an undeclared server advertises the same values a list
+        did before ``resources/read`` joined the set.
         """
+        defaults = {method: _default_policy_for(method) for method in CACHEABLE_METHODS}
         if declared is None:
-            declared = CachePolicy()
+            return cls(lists=defaults)
         if isinstance(declared, CachePolicy):
-            return cls(lists=dict.fromkeys(LIST_METHODS, declared))
-        lists = dict.fromkeys(LIST_METHODS, CachePolicy())
-        lists.update(declared)
-        return cls(lists=lists)
+            return cls(lists=dict.fromkeys(CACHEABLE_METHODS, declared))
+        defaults.update(declared)
+        return cls(lists=defaults)
 
 
 def validate_declared_cache(declared: object) -> None:
@@ -87,9 +105,9 @@ def validate_declared_cache(declared: object) -> None:
         return
     if isinstance(declared, Mapping):
         for method, policy in declared.items():
-            if method not in LIST_METHODS:
+            if method not in CACHEABLE_METHODS:
                 raise ValueError(
-                    f"cache: {method!r} is not a list method; use one of {LIST_METHODS}"
+                    f"cache: {method!r} is not a cacheable method; use one of {LIST_METHODS}"
                 )
             if not isinstance(policy, CachePolicy):
                 raise TypeError(f"cache[{method!r}] must be a CachePolicy, got {type(policy)!r}")

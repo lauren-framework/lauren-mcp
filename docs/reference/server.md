@@ -23,7 +23,7 @@ constructor injection.
 |---|---|---|---|
 | `path` | `str` | required | URL path prefix (e.g. `"/mcp"`) |
 | `transport` | `str` | `"ws"` | `"ws"` \| `"sse"` \| `"streamable"` \| `"both"` \| `"all"` |
-| `cache` | `CachePolicy` or `{method: CachePolicy}` | `None` | Freshness advertised on list results to `2026-07-28` peers (see [Result envelope](#modern-era-result-envelope-and-list-caching)) |
+| `cache` | `CachePolicy` or `{method: CachePolicy}` | `None` | Freshness advertised on cacheable results (the four list methods and `resources/read`) to `2026-07-28` peers (see [Result envelope](#modern-era-result-envelope-and-list-caching)) |
 
 **Transport values**
 
@@ -739,6 +739,7 @@ class McpServerModule:
         log_level: str = "debug",
         mounts: list[tuple[type, str]] | None = None,
         proxies: list[tuple[McpClientProtocol, str]] | None = None,
+        cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
         stateless_http: bool = False,
         event_store: EventStore | None = None,
     ) -> type:
@@ -762,6 +763,7 @@ registers all MCP handler coroutines.  Pass the result to a Lauren `@module`'s
 | `log_level` | `str` | `"debug"` | Minimum severity for `ctx.log()` client notifications |
 | `mounts` | `list[tuple[type, str]] \| None` | `None` | `[(OtherCls, "prefix_"), ...]` — compose another `@mcp_server`'s tools into this server |
 | `proxies` | `list[tuple[client, str]] \| None` | `None` | `[(client, "prefix_"), ...]` — forward a remote MCP server's tools through this server |
+| `cache` | `CachePolicy \| {method: CachePolicy} \| None` | `None` | Overrides the `@mcp_server(cache=...)` declaration: one policy for every cacheable method (the four list methods and `resources/read`), or a mapping keyed by method. Defaults: `ttlMs` 0 / `"private"` on every method. See [Result envelope](#modern-era-result-envelope-and-list-caching) |
 | `stateless_http` | `bool` | `False` | Serve legacy-era Streamable HTTP clients without sessions too (see [Sessionless Streamable HTTP](#sessionless-streamable-http)). Needs `transport="streamable"` or `"all"` |
 | `event_store` | `EventStore \| None` | `None` | Replay missed events on the legacy GET push channel (`Last-Event-ID`). Legacy sessions only; needs a Streamable HTTP transport |
 | `oauth_settings` | `OAuthSettings \| None` | `None` | RFC 8414 / RFC 9728 discovery documents and, with a `verifier` and `resource_policy`, bearer-token enforcement with audience binding (RFC 8707) on the Streamable HTTP endpoint. See [Authorization](../guides/authorization.md) |
@@ -937,8 +939,10 @@ What a sessionless request cannot do, and the substitute:
 
 Every successful result sent to a `2026-07-28` peer carries `resultType: "complete"`.
 The four list results (`tools/list`, `resources/list`, `resources/templates/list`,
-`prompts/list`) also carry `ttlMs` and `cacheScope`. The shaping happens once, in
-`McpDispatcher.dispatch`, after the handler returns and keyed on the request's era.
+`prompts/list`) **and `resources/read`** also carry `ttlMs` and `cacheScope`:
+`ReadResourceResult extends CacheableResult`, whose `ttlMs` and `cacheScope` are
+required, not optional. The shaping happens once, in `McpDispatcher.dispatch`, after
+the handler returns and keyed on the request's era.
 **Legacy peers receive the handler's result without the envelope**: no `resultType`,
 `ttlMs` or `cacheScope`. JSON-RPC errors are never stamped.
 
@@ -961,12 +965,28 @@ from lauren_mcp import CachePolicy, mcp_server
 @mcp_server("/mcp", cache=CachePolicy(ttl_ms=60_000, scope="public"))
 class Catalog: ...
 
-# or per list method (unnamed list methods keep ttl 0 / "private"):
+# or per method (unnamed methods keep ttl 0 / "private"):
 @mcp_server("/mcp", cache={"tools/list": CachePolicy(ttl_ms=60_000)})
 class Mixed: ...
+
+# a resource body is per-caller: "do not cache" and "private" unless you say otherwise
+@mcp_server("/mcp", cache={"resources/read": CachePolicy(ttl_ms=5_000)})
+class Reads: ...
 ```
 
 `ttl_ms=0` (the default) means "do not cache". `scope="public"` says a shared
+intermediary may reuse the result, `"private"` says it may not. With no policy
+declared, every cacheable method advertises `ttlMs: 0` and `cacheScope: "private"`;
+the fields are still present on the wire, which is what `CacheableResult` requires.
+The server advertises the policy and keeps executing the handler; it does not
+memoise or enforce the scope.
+
+`for_root(cache=...)` accepts the same declaration and overrides the one on
+`@mcp_server`, keyed the same way (`{"resources/read": CachePolicy(...)}`), so a
+deployment can change freshness without touching the server class.
+`resources/templates/list` is stamped when a server registers that method; the built-in
+server does not register it yet.
+
 intermediary may reuse the list, `"private"` says it may not. The server advertises the
 policy and keeps recomputing the list; it does not memoise or enforce the scope.
 `resources/templates/list` is registered by the built-in server and stamped like the

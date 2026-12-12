@@ -24,6 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stream opened. The Streamable HTTP client now reads the JSON-RPC body of a `4xx` so it
   surfaces the error code (`-32021`, `-32601`, ...) instead of a generic `HTTP 400`.
 
+- **`resources/read` omitted the cache fields `CacheableResult` requires.**
+  `ReadResourceResult extends CacheableResult`, so a `2026-07-28` peer must receive
+  `ttlMs` and `cacheScope`; a read returned `{"contents": [...], "resultType":
+  "complete"}` with neither, because only the list methods were stamped. A read is now
+  cacheable: with no policy declared it advertises `ttlMs: 0` / `cacheScope:
+  "private"` (per-caller body, "do not cache"), and `@mcp_server(cache=...)` /
+  `McpServerModule.for_root(cache=...)` reach it — the latter also accepts a
+  `{"resources/read": CachePolicy(...)}` mapping. Legacy results are unchanged.
+  Pinned by the `modern/resources-read-cache-fields` conformance scenarios.
+
 - **Templated resources were advertised as concrete resources, and
   `resources/templates/list` did not exist.** `resources/list` emitted
   `{"uri": "memory://conversations/{conversation_id}"}`; `Resource.uri` must be a
