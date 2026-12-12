@@ -1,8 +1,8 @@
 ---
 skill: mcp-composition
-version: 1.0.0
-tags: [mcp, composition, mount, proxy, openapi, McpToolNameCollision, lauren-mcp]
-summary: Combine multiple MCP servers via in-process mounting, remote proxying, and OpenAPI import.
+version: 2.0.0
+tags: [mcp, composition, mount, proxy, openapi, input_required, mrtr, McpToolNameCollision, lauren-mcp]
+summary: Combine multiple MCP servers via in-process mounting, remote proxying and OpenAPI import, including unchanged forwarding of a proxied tool's input_required envelope.
 ---
 
 # Skill: MCP Server Composition
@@ -14,6 +14,7 @@ Use this skill when you need to:
 - Forward calls to a remote MCP server with local name prefixing
 - Convert an OpenAPI 3.x spec into a set of `@mcp_tool` methods
 - Understand `McpToolNameCollision` and how to avoid it
+- Forward a remote multi round-trip (`input_required`) request without corrupting it
 
 ## Overview
 
@@ -126,6 +127,25 @@ at startup, calls `client.connect()`, fetches `list_tools()`, and creates a
 `McpToolMeta` for each remote tool bound to a `_RemoteToolTarget` adapter
 that forwards `call_tool()` over the client.
 
+**`input_required` is forwarded unchanged.** A remote server may answer a
+proxied `tools/call` with a multi round-trip result:
+
+```json
+{"resultType": "input_required",
+ "inputRequests": {"who": {"method": "elicitation/create", "params": {...}}},
+ "requestState": "<signed opaque token>"}
+```
+
+`_RemoteToolTarget.call()` detects `resultType == "input_required"` and returns
+the dict **untouched** — it is not reshaped into a `ToolOutput`, which would
+silently drop `resultType` and `requestState`. `_coerce_tool_result()` in
+`_handlers.py` has the matching short-circuit, so the envelope reaches the
+proxy's caller intact. The caller then retries the proxied call with the same
+`requestState` and its answers (client side:
+`call_tool_with_mrtr(client, "search_x", args, on_input=...)`); the proxy
+forwards those fields on the next `call_tool`. The proxy cannot answer the
+questions on the caller's behalf, so it must not try.
+
 ---
 
 ## Combining mounts and proxies
@@ -151,53 +171,69 @@ across any combination of sources raise `McpToolNameCollision` at startup.
 
 ## `McpToolNameCollision`
 
-Raised at startup when two composition sources produce the same prefixed
-tool name. Fix it by choosing non-overlapping prefixes.
+Raised at **startup**, when the DI container runs the binder's
+`@post_construct` — not by `for_root()` itself, which only assembles the
+module. Two composition sources that produce the same prefixed tool name
+collide. Fix it by choosing non-overlapping prefixes.
 
 ```python
-from lauren_mcp import McpToolNameCollision
+from lauren import LaurenFactory, module
+from lauren_mcp import McpServerModule, McpToolNameCollision
 
-# This raises McpToolNameCollision if InventoryServer and BillingServer
-# both have a tool named "status" and the same prefix is used:
 try:
-    McpServerModule.for_root(
+    @module(imports=[McpServerModule.for_root(
         GatewayServer,
         mounts=[(InventoryServer, "svc_"), (BillingServer, "svc_")],
-    )
+    )])
+    class AppModule:
+        pass
+
+    app = LaurenFactory.create(AppModule)   # ← the collision surfaces here
 except McpToolNameCollision as exc:
     print(f"Name conflict: {exc}")
+    # "Tool 'status' is already registered; use a different mount prefix ..."
     # Fix: use distinct prefixes like "inv_" and "bill_"
 ```
+
+The binder registers with `catalog.register_tool(meta, on_conflict="error")`,
+which raises this exception. A duplicate that reaches the catalogue any other
+way can only replace, so keep composition sources disjoint by prefix.
 
 ---
 
 ## `make_mount_binder` / `make_proxy_binder` — DI-native setup
 
-Use these directly when you need fine-grained control over the DI graph
-(e.g. when adding a mount to an existing module without calling `for_root`
-again):
+`for_root(mounts=..., proxies=...)` is the normal path; it builds these binders
+for you. Call them directly only when you need fine-grained control over the DI
+graph — and register the mounted class **and** its binder in the *same* module
+that sees `McpCatalogManager` (i.e. pass them through `for_root(providers=...)`,
+not a separate `@module`):
 
 ```python
+from lauren_mcp import McpServerModule
 from lauren_mcp.server._composition import make_mount_binder, make_proxy_binder
-from lauren_mcp import McpServer
 
-# In-process mount
 mount_binder = make_mount_binder(InventoryServer, "inv_")
-
-# Remote proxy
 proxy_binder = make_proxy_binder(
     McpServer.streamable_http("https://search.internal/mcp"),
     "search_",
 )
 
-# Add both classes to providers= in your @module
-@module(providers=[InventoryServer, mount_binder, proxy_binder])
-class MyExtraModule:
-    pass
+McpServerModule.for_root(
+    GatewayServer,
+    transport="streamable",
+    providers=[InventoryServer, mount_binder, proxy_binder],
+)
 ```
 
+A separate `@module(providers=[...])` does **not** work: the binder injects
+`McpCatalogManager`, and a module that neither declares nor imports it raises
+`MissingProviderError` at startup.
+
 `make_mount_binder(cls, prefix)` requires `cls` to be decorated with
-`@mcp_server`, or raises `TypeError`.
+`@mcp_server`, or raises `TypeError`. The proxied client is connected and its
+catalogue fetched at `@post_construct`; the connection is closed (and the
+proxied names unregistered) at `@pre_destruct`.
 
 ---
 
@@ -275,3 +311,20 @@ async def build_from_lauren(app_url: str) -> type:
 | `mounts=` | ~0 (in-process) | Yes | Both servers in the same Lauren app |
 | `proxies=` | network round-trip | No | Remote server; stable tool catalog |
 | `build_openapi_server_class` | network round-trip | No | Wrapping a REST API |
+
+## Interactions with 2.0 features
+
+- **Tasks.** A mounted or proxied tool keeps its remote behaviour: only a tool
+  declared locally with `@mcp_tool(task=True)` returns a task handle, and only
+  when the *local* peer negotiated the tasks extension. A proxy forwards the
+  remote's ordinary result; if the remote itself returns an `input_required`
+  envelope, it is passed through as above (it is not turned into a task).
+- **Presentation.** The prefix is applied to the registered name; a proxied
+  tool has no local `summarise=` / `max_tokens=` hint, so it uses the server's
+  `PresentationPolicy` defaults. Mounted tools keep the hint they were declared
+  with (`_prefixed_metas` clones the meta with `dataclasses.replace`, changing
+  only the name).
+- **Host profiles.** `for_root(host_profile=...)` only subtracts *server*
+  capabilities; it does not filter individual mounted or proxied tools.
+- **Collisions are checked at startup**, in the binder's `@post_construct`, so a
+  name clash fails `LaurenFactory.create(app)` / the first `TestClient(app)`.

@@ -1,8 +1,8 @@
 ---
 skill: using-mcp-server
-version: 3.1.0
-tags: [mcp, server, decorator, lauren, lifespan, structured-output, composition, guards, interceptors, exception-handlers, set-metadata, lauren-mcp]
-summary: Expose a Lauren service as an MCP server using @mcp_server, @mcp_tool, @mcp_resource, @mcp_prompt, and @mcp_lifespan().
+version: 4.0.0
+tags: [mcp, server, decorator, lauren, lifespan, structured-output, composition, guards, interceptors, exception-handlers, set-metadata, tasks, presentation, host-profiles, protocol-eras, subscriptions, lauren-mcp]
+summary: Expose a Lauren service as an MCP server using @mcp_server, @mcp_tool, @mcp_resource, @mcp_prompt, and @mcp_lifespan(), including the 2.0 modern-era, tasks, presentation, and host-profile features.
 ---
 
 # Skill: Using MCP Server
@@ -14,12 +14,16 @@ Use this skill when you need to:
 - Add resource, prompt, or completion endpoints to a Lauren application
 - Use lifecycle hooks, context injection, structured output, or server composition
 - Wire an `@mcp_server` class into a Lauren app with `McpServerModule.for_root()`
+- Serve modern (`2026-07-28`) peers, run long tools as tasks, budget the tool
+  catalogue, or emit a host-specific config
 
 ## Core decorator signatures
 
 ```python
-@mcp_server(path, *, transport="ws")
+@mcp_server(path, *, transport="ws", cache=None, schema_validation=None)
 # transport: "ws" | "sse" | "streamable" | "both" | "all"
+# cache: CachePolicy for 2026-07-28 list results (ttlMs / cacheScope)
+# schema_validation: "off" | "warn" | "strict" (default: env, else "warn")
 
 @mcp_tool(
     *,
@@ -30,8 +34,13 @@ Use this skill when you need to:
     timeout=None,        # per-call deadline in seconds (float)
     tags=None,           # frozenset[str] | set[str] — categorical tags
     meta=None,           # dict[str, Any] — opaque metadata forwarded under _meta
+    summarise=None,      # short summary a deferring host sees instead of description
+    max_tokens=None,     # cap this tool's description prose (full mode)
+    verbatim=False,      # absolute: no summary, no cap, no output clamp
+    always_load=False,   # mark for hosts that defer tool definitions
     output_schema=None,  # Pydantic model / dataclass / TypedDict / JSON Schema dict
     structured_output=None,  # None=auto, True=force, False=disable
+    task=False,          # run as a task when the peer negotiated the tasks extension
 )
 
 @mcp_resource(uri_template, *, name=None, description=None, title=None,
@@ -252,13 +261,18 @@ For `@mcp_server("/mcp")` with the listed `transport=` values:
 |---|---|
 | `"ws"` (default) | `ws://host/mcp/ws` |
 | `"sse"` | `POST http://host/mcp/` + `GET http://host/mcp/sse` |
-| `"streamable"` | `POST/GET/DELETE http://host/mcp/` (MCP 2025-03-26) |
+| `"streamable"` | `POST http://host/mcp/` (+ `GET`/`DELETE` for legacy sessions) |
 | `"both"` | WebSocket + legacy HTTP+SSE |
 | `"all"` | WebSocket + Streamable HTTP |
 
 Note: legacy SSE and Streamable HTTP share `POST /`, so `"both"` (WS + SSE)
 and `"all"` (WS + Streamable) are the valid combinations; you cannot mount
 both SSE and Streamable on the same path.
+
+On Streamable HTTP, a `2026-07-28` peer is served **sessionlessly**: no
+`Mcp-Session-Id` is minted or required, and `GET`/`DELETE` answer `405`
+(`Allow: POST`) because the GET push channel was replaced by
+`subscriptions/listen`. Legacy revisions keep the sessioned behaviour.
 
 ## `McpServerModule.for_root()` parameters
 
@@ -276,8 +290,23 @@ McpServerModule.for_root(
     mounts=None,             # [(OtherServerCls, "prefix_"), ...]
     proxies=None,            # [(McpClientProtocol, "prefix_"), ...]
     instrument_otel=None,    # auto-detect OpenTelemetry if installed
+    otel_semconv=None,       # "legacy" | "dual" | "stable"
+    transport_security="auto",   # "auto" | "warn" | TransportSecuritySettings | False
+    protocol_eras=None,      # frozenset of revisions to serve; None = all SUPPORTED
+    instructions=None,       # usage hints in initialize + server/discover
+    mrtr_codec=None,         # MrtrStateCodec signing requestState
+    oauth_settings=None,     # OAuthSettings for Streamable HTTP
+    stateless_http=False,    # serve legacy Streamable HTTP peers without sessions
+    event_store=None,        # EventStore for legacy GET Last-Event-ID replay
+    listen=None,             # ListenConfig for subscriptions/listen
+    toolset_digest_path=None,    # extra GET route serving the toolset digest
+    host_profile=None,       # "zed", "vscode", ... (subtracts capabilities)
+    presentation_policy=None,    # PresentationPolicy (also read from the class)
 )
 ```
+
+`presentation_policy=` may also be declared as a class attribute on the server
+(``presentation_policy = PresentationPolicy(...)``); the explicit kwarg wins.
 
 ## `@mcp_lifespan()`
 
@@ -441,7 +470,229 @@ class InventoryServer:
 class AppModule: pass
 ```
 
-Colliding names after prefixing raise `McpToolNameCollision` at startup.
+Colliding names after prefixing raise `McpToolNameCollision` at startup (not at
+`for_root()` time). A proxied tool that returns a remote `input_required`
+envelope has it forwarded unchanged — see the `mcp-composition` skill.
+
+---
+
+## Protocol eras — serving modern (`2026-07-28`) peers
+
+2.0.0 classifies each request into an era: **legacy** (`2024-11-05` ..
+`2025-11-25`, `initialize` handshake, sessions) or **modern** (`2026-07-28`,
+per-request `_meta` envelope, no `initialize`, no session). By default the
+server serves every revision in `SUPPORTED`, i.e. both eras. Narrow it with
+`protocol_eras=`; an empty set or a revision outside `SUPPORTED` raises
+`ValueError` at `for_root()` time:
+
+```python
+from lauren_mcp import McpServerModule
+
+# Serve only the legacy era: modern peers get no modern methods.
+McpServerModule.for_root(Server, transport="streamable",
+                         protocol_eras=frozenset({"2025-11-25"}))
+
+# Serve both explicitly.
+McpServerModule.for_root(Server, transport="streamable",
+                         protocol_eras=frozenset({"2025-11-25", "2026-07-28"}))
+```
+
+What changes for a modern peer, automatically:
+- `initialize`, `ping` and `logging/setLevel` are **removed** (`-32601`); the
+  peer learns the server through `server/discover`.
+- Every successful result carries `resultType: "complete"`; the four list
+  results also carry `ttlMs` / `cacheScope` from `@mcp_server(cache=...)`.
+- A modern Streamable HTTP request is sessionless and `GET`/`DELETE` answer `405`.
+- `subscriptions/listen` becomes available (see below) and is advertised in
+  `server/discover` as `capabilities.subscriptions = {"listen": true}`.
+
+A legacy peer's bytes are unchanged.
+
+## `@mcp_tool(task=True)` — the tasks extension
+
+A tool that takes minutes need not hold one request open. With `task=True` and a
+peer that declared `io.modelcontextprotocol/tasks`, `tools/call` returns a
+handle immediately and the work runs off the request path:
+
+```python
+from lauren_mcp import mcp_tool
+
+@mcp_tool(task=True)
+async def reindex(self, path: str) -> str:
+    """Re-index a repository; returns a task handle to a task-capable peer."""
+    ...
+```
+
+The response is `{"task": {"taskId": "task-…", "state": "working"}}`. The peer
+then polls the four methods, which exist only once the peer has declared the
+extension (an undeclared caller gets `-32601` with
+`data.extension == "io.modelcontextprotocol/tasks"` and `data.notSupported`):
+
+| Method | params | result |
+|---|---|---|
+| `tasks/get` | `{"taskId": ...}` | the record: `taskId`, `state`, `revision`, `tool`, `createdAt`, `updatedAt`, plus `result`/`error` |
+| `tasks/list` | `{}` | `{"tasks": [...]}`, newest first |
+| `tasks/cancel` | `{"taskId": ...}` | the record, now `cancelled` (idempotent on a terminal task) |
+| `tasks/result` | `{"taskId": ...}` | `{"taskId", "state", "result"}` |
+
+`state` is one of `working`, `input_required`, `completed`, `failed`,
+`cancelled`, `expired`. A raised exception is recorded as `failed` with
+`error`, so a poller never hangs.
+
+Durability is honest: `InMemoryTaskStore` survives a transport drop and a client
+restart **within this process's lifetime**, not a process restart. Inject a
+different `TaskStore` for more. A peer that did **not** negotiate the extension
+gets the normal blocking result, byte-identical to a tool without `task=True`.
+`for_root()` advertises the extension in `ServerCapabilities.extensions` only
+when some tool has `task=True`.
+
+## Presentation budget — `summarise=`, `max_tokens=`, `verbatim=`
+
+A host that defers tool definitions keeps names and short summaries in context
+and searches the rest; a host that loads everything needs the full record. The
+same server serves both from what the decorators already carry.
+
+```python
+from lauren_mcp import PresentationPolicy, mcp_server, mcp_tool
+
+@mcp_server("/mcp", transport="streamable")
+class Server:
+    presentation_policy = PresentationPolicy(mode="compact")  # or pass to for_root
+
+    @mcp_tool(summarise="Search documents by text.", max_tokens=120)
+    async def search(self, q: str) -> str:
+        """Full description. Shown in full mode; the summary replaces it in compact."""
+        ...
+
+    @mcp_tool(verbatim=True)
+    async def render_widget(self) -> dict:
+        """A payload that must arrive whole (no summary, cap, or output clamp)."""
+        ...
+```
+
+- `mode="compact"` emits `name`, `title`, the summary (`summarise=` or the
+  first sentence of the docstring), `tags`, `annotations` and the validation
+  subset of `inputSchema`; it drops `outputSchema` and per-parameter
+  descriptions. `mode="full"` (the default) caps each description at
+  `description_max_tokens` (800 default); `max_tokens=` overrides per tool.
+- `verbatim=True` is absolute.
+- Mode selection: a `tools/list` request `_meta["lauren-mcp/presentation"]` hint,
+  then the policy, then `LAUREN_MCP_PRESENTATION`.
+- **Full mode with default hints is byte-identical to the pre-policy record** —
+  no added key a strict host could reject.
+- `tools/list` also reports `_meta["lauren-mcp/toolset"]` (`digest`, `count`,
+  `bytes`, `estTokens`, `mode`, `policy`). When a `PresentationPolicy` is
+  configured, a `tools/call` result over `output_max_tokens` (20 000 default)
+  is cut at a text boundary with a visible marker and reported in
+  `_meta["lauren-mcp/truncated"]`; binary blocks are never cut. Raise the budget
+  with `PresentationPolicy(output_max_tokens=...)`. Note that `max_tokens=` on a
+  tool caps its *description* in full mode only; it does not affect the output
+  clamp. Without a policy, no output clamp is applied at all.
+
+## Host profiles — `host_profile=` and `lmcp hosts`
+
+`for_root(host_profile="zed")` subtracts capabilities the host does not
+implement before they are advertised. A profile can only *subtract*; with no
+profile the capabilities are exactly what they always were.
+
+```python
+from lauren_mcp import McpServerModule
+
+McpServerModule.for_root(
+    Server,
+    transport="streamable",
+    host_profile="zed",   # Zed has no per-resource subscriptions
+)
+```
+
+Known ids: `chatgpt`, `claude-code`, `claude-desktop`, `cline`, `continue`,
+`cursor`, `devin`, `gemini-cli`, `vscode`, `zed`. An unknown id raises `KeyError`
+at `for_root()` time (the profile is consulted when `capabilities=` is `None`,
+which is the default). `devin` and `chatgpt` are recorded as unsupported
+upstream, so resources/prompts/subscribe are not advertised for them.
+
+Inspect the registry (requires the `[cli]` extra):
+
+```bash
+lmcp hosts           # one row per host: config path, key, transports, capabilities
+lmcp hosts --json    # the full HostProfile records
+```
+
+```python
+from lauren_mcp._hosts import capabilities_for
+capabilities_for("zed")   # (resources=True, prompts=True, subscribe=False)
+capabilities_for(None)    # (True, True, True)
+```
+
+## `subscriptions/listen` — modern live change notifications
+
+`2026-07-28` replaced both legacy push channels (the Streamable HTTP `GET`
+stream and `resources/subscribe`) with one streamed request. It is **modern-era
+only** and **Streamable HTTP only** (`transport="streamable"` or `"all"`); a
+legacy peer gets `-32601`, and so does any transport with no streaming response
+(stdio, WebSocket, legacy HTTP+SSE).
+
+The client POSTs to the MCP endpoint with `Accept: text/event-stream`:
+
+```http
+POST /mcp/ HTTP/1.1
+Content-Type: application/json
+Accept: text/event-stream
+Mcp-Protocol-Version: 2026-07-28
+
+{"jsonrpc":"2.0","id":7,"method":"subscriptions/listen",
+ "params":{"notifications":{"toolsListChanged":true,
+                            "resourceSubscriptions":["mem://notes/1"]},
+           "snapshot":false,
+           "coalesceMs":0}}
+```
+
+`params.notifications` fields are all optional: `toolsListChanged`,
+`promptsListChanged`, `resourcesListChanged`, `resourceSubscriptions` (list of
+URIs). The response is a `text/event-stream` that stays open:
+
+1. first frame — `notifications/subscriptions/acknowledged`, whose
+   `params.notifications` is the subset the server honours (nothing is sent
+   before it). For `2026-07-28` the request must name the revision in `_meta` or
+   in `Mcp-Protocol-Version`; the header alone is enough.
+2. then one `message` event per change, e.g.
+   `notifications/resources/updated`, `notifications/tools/list_changed`. Each
+   carries `params._meta["io.modelcontextprotocol/subscriptionId"]` (the
+   listen request id) and a per-stream `seq` (and `dropped` after a gap).
+3. optionally `snapshot` (default `true`) — after the ack, one synthetic change
+   per honoured key so a reconnect can re-read everything.
+4. `event: end` with `{"reason": ...}` when the server ends the stream
+   (`server_shutdown`, `idle_timeout`, `overflow`, `token_expired`); a
+   server-initiated graceful end also sends a `resultType: "complete"` result.
+
+There is deliberately no SSE `id:` and no `Last-Event-ID` replay. Frames are
+hints ("re-read this key"), not deltas; per-stream delivery is in publish order.
+Bounds come from `ListenConfig`, passed as `listen=`:
+
+```python
+from lauren_mcp import ListenConfig, McpServerModule
+
+McpServerModule.for_root(
+    Server,
+    transport="streamable",
+    listen=ListenConfig(
+        queue_frames=256,       # buffered frames per stream
+        queue_bytes=1_048_576,  # hard byte ceiling per stream
+        drop_policy="drop_oldest",  # or "close" (ends the stream on overflow)
+        max_subscriptions=64,   # resource URIs per stream
+        max_streams=1024,       # open streams per process (further POSTs get 503)
+        coalesce_ms=0,          # merge window for repeated frames of one key
+        idle_timeout_s=300.0,   # end a silent stream (0 disables)
+        snapshot=True,          # default for the request parameter
+        keep_alive_s=15.0,      # SSE comment heartbeat (None disables)
+    ),
+)
+```
+
+`for_root()` wires one `SubscriptionHub`: `notify_updated()` on a resource
+reaches legacy `resources/subscribe` subscribers *and* every listen stream that
+asked for that URI, so the two notification paths cannot diverge. State is per
+process, like the other server singletons.
 
 ## Key points
 
@@ -457,6 +708,12 @@ Colliding names after prefixing raise `McpToolNameCollision` at startup.
   (multi-turn messages).
 - Call `TestClient(app)` after `LaurenFactory.create(app)` to trigger
   `@post_construct` hooks that register handlers before tests run.
+- `Protocol versions`: `SUPPORTED = {"2024-11-05", "2025-03-26", "2025-06-18",
+  "2025-11-25", "2026-07-28"}`. `LATEST = "2025-11-25"` is still the client's
+  default, because the modern era is served but not the default; `2026-07-28`
+  is the one modern revision and is fully classifiable/served server-side.
+- Modern-only surfaces (`server/discover`, `subscriptions/listen`, task
+  methods) answer `-32601` to a legacy peer, by design.
 
 ## Testing
 
