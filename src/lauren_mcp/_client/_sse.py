@@ -10,6 +10,7 @@ from typing import Any
 from lauren_mcp._types import Implementation
 
 from ._base_remote import _McpBaseRemoteClient
+from ._otel_client import inject_trace_headers
 from ._stdio import McpCallError
 
 _logger = logging.getLogger(__name__)
@@ -154,10 +155,12 @@ class McpHttpSseClient(_McpBaseRemoteClient):
             resp = await self._http_client.post(
                 f"{self._url}/",
                 content=body.encode(),
-                headers={
-                    "content-type": "application/json",
-                    _SESSION_HEADER: self._session_id,
-                },
+                headers=inject_trace_headers(
+                    {
+                        "content-type": "application/json",
+                        _SESSION_HEADER: self._session_id,
+                    }
+                ),
             )
             if resp.status_code not in (200, 202):
                 _logger.warning(

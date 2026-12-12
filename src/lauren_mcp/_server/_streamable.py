@@ -39,6 +39,7 @@ from lauren_mcp._server._event_store import EventStore
 from lauren_mcp._server._handshake import negotiate_version
 from lauren_mcp._server._listen import ListenStream
 from lauren_mcp._server._meta_envelope import declares_modern_envelope
+from lauren_mcp._server._otel import carrier_from_headers, use_carrier
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
 from lauren_mcp._server._subscriptions import ResourceSubscriptionManager
@@ -598,7 +599,8 @@ def mcp_streamable_http_controller(
                 # (no push channel in stateless mode).
                 token = CURRENT_BINDING.set(binding)
                 try:
-                    response = await self._dispatcher.dispatch(msg, **era_kw)
+                    with use_carrier(carrier_from_headers(request.headers)):
+                        response = await self._dispatcher.dispatch(msg, **era_kw)
                 finally:
                     CURRENT_BINDING.reset(token)
                 if self._dispatcher.was_peer_cancelled(msg.id, _STATELESS_CONNECTION):
@@ -609,7 +611,8 @@ def mcp_streamable_http_controller(
             async def _run() -> str:
                 tok = CURRENT_BINDING.set(binding)
                 try:
-                    resp = await self._dispatcher.dispatch(msg, **era_kw)
+                    with use_carrier(carrier_from_headers(request.headers)):
+                        resp = await self._dispatcher.dispatch(msg, **era_kw)
                 finally:
                     CURRENT_BINDING.reset(tok)
                 return resp.to_json()
@@ -686,7 +689,8 @@ def mcp_streamable_http_controller(
                 experimental=raw_caps.get("experimental"),
                 extensions=raw_caps.get("extensions"),
             )
-            response = await self._dispatcher.dispatch(msg)
+            with use_carrier(carrier_from_headers(request.headers)):
+                response = await self._dispatcher.dispatch(msg)
             return _json_response(
                 response.to_json(),
                 headers=[(_SESSION_HEADER, session.session_id), (_PROTOCOL_HEADER, version)],
@@ -763,7 +767,8 @@ def mcp_streamable_http_controller(
                 )
                 token = CURRENT_BINDING.set(binding)
                 try:
-                    response = await self._dispatcher.dispatch(msg)
+                    with use_carrier(carrier_from_headers(request.headers)):
+                        response = await self._dispatcher.dispatch(msg)
                 finally:
                     CURRENT_BINDING.reset(token)
                 if self._dispatcher.was_peer_cancelled(msg.id, binding.subscription_key):
@@ -783,7 +788,8 @@ def mcp_streamable_http_controller(
             async def _run() -> str:
                 token = CURRENT_BINDING.set(binding)
                 try:
-                    response = await self._dispatcher.dispatch(msg)
+                    with use_carrier(carrier_from_headers(request.headers)):
+                        response = await self._dispatcher.dispatch(msg)
                 finally:
                     CURRENT_BINDING.reset(token)
                 return response.to_json()
