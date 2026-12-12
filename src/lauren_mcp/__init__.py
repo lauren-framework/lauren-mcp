@@ -32,7 +32,7 @@ from ._server._auth import (
     TokenVerifier,
     TokenVerifierChain,
 )
-from ._server._context import LogLevel, McpToolContext
+from ._server._context import LogLevel, McpSamplingLoopError, McpToolContext
 from ._server._dispatcher import McpForbiddenError
 from ._server._envelope import CachePolicy
 from ._server._event_store import EventStore, InMemoryEventStore
@@ -137,6 +137,7 @@ __all__ = [
     "mcp_server",
     "mcp_tool",
     "mcp_resource",
+    "McpSamplingLoopError",
     "mcp_completion",
     "mcp_prompt",
     "mcp_lifespan",
