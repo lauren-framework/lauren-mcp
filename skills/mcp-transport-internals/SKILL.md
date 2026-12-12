@@ -243,7 +243,9 @@ hub.configure(ListenConfig(max_streams=512))
 filt = ListenFilter(lists=frozenset({"tools/list"}), uris=("mem://n/1",))
 stream = hub.open(7, filt, snapshot=False, coalesce_ms=0)   # registers when iterated
 async for frame in stream.frames():                          # StreamFrame(data, event)
-    ...
+    ...                                                      # ack, changes, then event: end
+
+# From another task / request, while the loop above is running:
 hub.publish_nowait(ChangeEvent("list", "tools/list"))        # sync: preserves order
 await hub.publish(ChangeEvent("resource", "mem://n/1", {"uri": "mem://n/1"}))
 hub.close_all()                                              # -> number of open streams
@@ -270,10 +272,14 @@ capability is, and per-URI subscriptions only when `resources.subscribe` is.
 
 ## Tasks extension (`_extensions.py`, `_server/_tasks.py`)
 
-`ExtensionRegistry` declares what *we* offer, records what the *peer* declared
-(from the `initialize` capabilities or the modern per-request
-`_meta[.../clientCapabilities]`), and answers `is_negotiated()` /
-`owner_of()`. `TASKS_EXTENSION == "io.modelcontextprotocol/tasks"`.
+`ExtensionRegistry` declares what *we* offer, records what the *peer* declared,
+and answers `is_negotiated()` / `owner_of()`. Per **request** the dispatcher
+calls `_observe_extensions()`, which reads `RequestMeta.client_capabilities`
+from the modern `_meta` (`.../clientCapabilities.extensions`); the legacy
+handshake's `capabilities.extensions` reaches the tool-context path through
+`TransportBinding.client_capabilities`. A declaration only counts on the
+request that carries it, which is why a peer must repeat it per modern request.
+`TASKS_EXTENSION == "io.modelcontextprotocol/tasks"`.
 
 ```python
 from lauren_mcp import TASKS_EXTENSION, TaskManager, InMemoryTaskStore, TaskRecord, TaskState

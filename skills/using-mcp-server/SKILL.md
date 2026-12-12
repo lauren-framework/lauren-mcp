@@ -503,8 +503,9 @@ What changes for a modern peer, automatically:
 - Every successful result carries `resultType: "complete"`; the four list
   results also carry `ttlMs` / `cacheScope` from `@mcp_server(cache=...)`.
 - A modern Streamable HTTP request is sessionless and `GET`/`DELETE` answer `405`.
-- `subscriptions/listen` becomes available (see below) and is advertised in
-  `server/discover` as `capabilities.subscriptions = {"listen": true}`.
+- `subscriptions/listen` becomes available (see below) on Streamable HTTP, and
+  `server/discover` advertises it as
+  `capabilities.subscriptions = {"listen": true}`.
 
 A legacy peer's bytes are unchanged.
 
@@ -524,9 +525,23 @@ async def reindex(self, path: str) -> str:
 ```
 
 The response is `{"task": {"taskId": "task-…", "state": "working"}}`. The peer
-then polls the four methods, which exist only once the peer has declared the
-extension (an undeclared caller gets `-32601` with
-`data.extension == "io.modelcontextprotocol/tasks"` and `data.notSupported`):
+then polls the four methods. Declare the extension where the dispatcher reads
+it — `clientCapabilities.extensions` in the modern per-request `_meta` (the
+handshake `capabilities.extensions` is also what the `tools/call` gate reads):
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+ "params": {
+   "name": "reindex", "arguments": {"path": "src"},
+   "_meta": {
+     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+     "io.modelcontextprotocol/clientCapabilities": {
+       "extensions": {"io.modelcontextprotocol/tasks": {}}
+     }}}}
+```
+
+A caller that did not declare it gets `-32601` with
+`data.extension == "io.modelcontextprotocol/tasks"` and `data.notSupported`:
 
 | Method | params | result |
 |---|---|---|

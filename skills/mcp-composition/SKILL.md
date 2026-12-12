@@ -140,11 +140,13 @@ proxied `tools/call` with a multi round-trip result:
 the dict **untouched** — it is not reshaped into a `ToolOutput`, which would
 silently drop `resultType` and `requestState`. `_coerce_tool_result()` in
 `_handlers.py` has the matching short-circuit, so the envelope reaches the
-proxy's caller intact. The caller then retries the proxied call with the same
-`requestState` and its answers (client side:
-`call_tool_with_mrtr(client, "search_x", args, on_input=...)`); the proxy
-forwards those fields on the next `call_tool`. The proxy cannot answer the
-questions on the caller's behalf, so it must not try.
+proxy's caller intact. On the caller side,
+`call_tool_with_mrtr(client, "search_x", args, on_input=...)` drives the loop:
+it echoes `requestState` and sends `inputResponses` verbatim on the retry. The
+proxy cannot answer the questions on the caller's behalf, so the tool's method
+must simply return the envelope (a locally-declared `input_required` is
+produced by `ctx.request_input()` and carries the *local* tool's signed state,
+not the remote one).
 
 ---
 
@@ -314,11 +316,13 @@ async def build_from_lauren(app_url: str) -> type:
 
 ## Interactions with 2.0 features
 
-- **Tasks.** A mounted or proxied tool keeps its remote behaviour: only a tool
-  declared locally with `@mcp_tool(task=True)` returns a task handle, and only
-  when the *local* peer negotiated the tasks extension. A proxy forwards the
-  remote's ordinary result; if the remote itself returns an `input_required`
-  envelope, it is passed through as above (it is not turned into a task).
+- **Tasks.** A **mounted** tool keeps its full meta (only the name is
+  replaced), so `task=True` on the mounted class still makes it task-capable.
+  A **proxied** tool is synthesised from the remote `ToolSchema`, which carries
+  no task flag, so a proxy never returns a task handle; if the remote itself
+  returns an `input_required` envelope it is passed through as above (it is not
+  turned into a task). In both cases a task handle appears only when the
+  *local* peer negotiated the tasks extension.
 - **Presentation.** The prefix is applied to the registered name; a proxied
   tool has no local `summarise=` / `max_tokens=` hint, so it uses the server's
   `PresentationPolicy` defaults. Mounted tools keep the hint they were declared
