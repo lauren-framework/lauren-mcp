@@ -1012,6 +1012,22 @@ warn_feature("sampling")  # warns once per process; a no-op for an active key
 from it.
 
 ---
+### Icon
+
+```python
+@dataclass
+class Icon:
+    src: str                      # HTTP(S) URL or data: URI
+    mimeType: str | None = None   # e.g. "image/png"
+    sizes: list[str] | None = None  # e.g. ["48x48", "any"]
+    theme: str | None = None      # "light" | "dark"
+    def to_dict(self) -> dict     # only the fields that are set
+```
+
+Carried by `Implementation`, `ToolSchema`, `ResourceSchema` and `PromptSchema`, and
+declarable on `@mcp_tool(icons=[...])`. Clients that render icons MUST support
+`image/png` and `image/jpeg`; SVG and WebP are SHOULD, so an SVG icon may not render.
+
 ### McpToolsetDigestMismatch / McpUntrustedRedirectError
 
 Both subclass `McpCallError`.
