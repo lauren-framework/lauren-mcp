@@ -1316,6 +1316,48 @@ class ElicitResult:
 Validated result for `elicitation/create`; malformed actions and non-object
 content are rejected.
 
+## Publishing to the MCP Registry
+
+`lmcp` derives the official MCP Registry's `server.json` (schema revision
+`2025-12-11`) from a decorated server class. It never publishes and never
+contacts the registry: publishing stays with `mcp-publisher`.
+
+```bash
+lmcp registry-init app.py:WeatherServer --url https://weather.acme.com \
+  --env ACME_LOG_LEVEL --env-secret ACME_API_KEY --out server.json
+lmcp registry-init app.py:WeatherServer --stdio --package-identifier acme-weather
+lmcp registry-validate server.json --check-pypi --strict
+mcp-publisher publish
+```
+
+`description` is the class docstring's first paragraph plus the tool count and
+the first three tool titles; `version` comes from installed package metadata;
+`name` defaults to `io.github.<owner>/<repo>` from `[project.urls]` and must be
+reverse-DNS with exactly one `/`. `remotes[]` is emitted for `streamable`/`sse`,
+`packages[]` for `--stdio` (never both unless `--both`), and `env[]` holds
+`--env KEY` / `--env-secret KEY` (`isSecret: true`). Both commands accept
+`--dry-run`, which prints the manifest and the `mcp-publisher` command and writes
+nothing.
+
+`registry-validate` is offline: it checks required fields, name shape, exactly
+one of `remotes[]`/`packages[]`, remote and package transport types, unique env
+names, and that an `isSecret` entry carries no `value`. It exits `0` (clean) or
+`1` (errors). Version drift and secret-looking env names are warnings, promoted
+to errors by `--strict`. `--check-pypi` requires the `mcp-name: <name>` line in
+`README.md` (the PyPI ownership marker; npm uses `mcpName` in `package.json`).
+
+### Ownership methods (E-125)
+
+`mcp-publisher` proves namespace ownership with `dns`, `http`, `github`,
+`github-oidc`, `github-at` or `anonymous`. `io.github.<owner>/<repo>` names are
+claimable through the `github` method with no DNS work.
+
+### Immutable versions (E-127)
+
+Registry versions are immutable and `isLatest` is server-side, so a bad publish
+cannot be fixed in place. Run `registry-validate --strict` in CI before every
+release.
+
 ## Exceptions
 
 These exceptions are not in `__all__` but are commonly caught by callers:

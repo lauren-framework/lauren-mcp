@@ -160,4 +160,5 @@ dev = [
     "hatchling>=1.21",
     "hatch-vcs>=0.4",
     "twine>=7.0",
+    "opentelemetry-sdk>=1.27",
 ]

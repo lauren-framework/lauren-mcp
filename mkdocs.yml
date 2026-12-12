@@ -93,6 +93,7 @@ nav:
     - Transport Security: guides/transport-security.md
     - Host compatibility: guides/host-compatibility.md
     - Authorization: guides/authorization.md
+    - Observability: guides/observability.md
     - MCP Server (full): guides/mcp-server.md
     - MCP Client (full): guides/mcp-client.md
     - Agent Tools: guides/mcp-agent-tools.md

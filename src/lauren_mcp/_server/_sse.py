@@ -22,6 +22,7 @@ from lauren.types import ExecutionContext, Headers, Request, Response
 from lauren_mcp._server._binding import CURRENT_BINDING, TransportBinding
 from lauren_mcp._server._cancel import handle_cancel, is_cancel_notification
 from lauren_mcp._server._dispatcher import McpDispatcher
+from lauren_mcp._server._otel import carrier_from_headers, use_carrier
 from lauren_mcp._server._propagate import _apply_server_metadata
 from lauren_mcp._server._registry import McpConnectionRegistry
 from lauren_mcp._server._session import SseSessionStore
@@ -228,9 +229,10 @@ def mcp_http_sse_controller(
                 )
                 token = CURRENT_BINDING.set(binding)
                 try:
-                    response: (
-                        JsonRpcResponse | JsonRpcErrorResponse
-                    ) = await self._dispatcher.dispatch(msg)
+                    with use_carrier(carrier_from_headers(request.headers)):
+                        response: (
+                            JsonRpcResponse | JsonRpcErrorResponse
+                        ) = await self._dispatcher.dispatch(msg)
                 finally:
                     CURRENT_BINDING.reset(token)
                 if self._dispatcher.was_peer_cancelled(msg.id, session_id):

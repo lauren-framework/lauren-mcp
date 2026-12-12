@@ -11,6 +11,7 @@ from typing import Any
 from lauren_mcp._types import Implementation
 
 from ._base_remote import _McpBaseRemoteClient
+from ._otel_client import inject_trace_headers
 from ._protocol import McpUntrustedRedirectError
 from ._stdio import McpCallError
 
@@ -146,10 +147,12 @@ class McpStreamableHttpClient(_McpBaseRemoteClient):
         if self._http_client is None:
             raise McpCallError("HTTP client not connected", code=-32000)
 
-        headers: dict[str, str] = {
-            "content-type": "application/json",
-            "accept": "application/json, text/event-stream",
-        }
+        headers: dict[str, str] = inject_trace_headers(
+            {
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream",
+            }
+        )
         if self._session_id is not None:
             headers[_SESSION_HEADER] = self._session_id
         headers[_PROTOCOL_HEADER] = (
