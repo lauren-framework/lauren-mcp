@@ -122,15 +122,15 @@ remaining unknown.
 
 ### 2.1 Acceptance criteria
 
-- [ ] `grep -ril 'server/discover' src/ | wc -l` ≥ 1 (was 0 — **E-230**).
-- [ ] `grep -rl 'io.modelcontextprotocol/' src/ | wc -l` ≥ 1 (was 0 — **E-22**).
-- [ ] `python -c "from lauren_mcp._mcp_version import MODERN_LATEST; print(MODERN_LATEST)"` prints
+- [x] `grep -ril 'server/discover' src/ | wc -l` ≥ 1 (was 0 — **E-230**).
+- [x] `grep -rl 'io.modelcontextprotocol/' src/ | wc -l` ≥ 1 (was 0 — **E-22**).
+- [x] `python -c "from lauren_mcp._mcp_version import MODERN_LATEST; print(MODERN_LATEST)"` prints
       `2026-07-28`; the same line with `LATEST` still prints `2025-11-25`.
-- [ ] `pytest tests/unit/test_server_discover.py -q` passes, incl. `test_discover_capabilities_match_initialize`.
-- [ ] `pytest tests/unit/test_request_meta.py -q` passes, incl.
+- [x] `pytest tests/unit/test_server_discover.py -q` passes, incl. `test_discover_capabilities_match_initialize`.
+- [x] `pytest tests/unit/test_request_meta.py -q` passes, incl.
       `test_malformed_protocol_version_returns_invalid_params`.
-- [ ] `pytest tests/integration/test_modern_era_discovery.py -q` passes on STDIO and Streamable HTTP.
-- [ ] `pytest tests/unit/test_mcp_handshake.py tests/integration/test_mcp_dispatcher_protocol.py -q` still
+- [x] `pytest tests/integration/test_modern_era_discovery.py -q` passes on STDIO and Streamable HTTP.
+- [x] `pytest tests/unit/test_mcp_handshake.py tests/integration/test_mcp_dispatcher_protocol.py -q` still
       passes, unmodified.
 
 ---

@@ -53,15 +53,15 @@ The gap is also unmeasurable from the tree: `EVIDENCE.md` records absences as si
 
 ### 2.1 Acceptance criteria
 
-- [ ] `grep -rlF 'notifications/cancelled' src/ | wc -l` ≥ 2, and ≥ 1 under `src/lauren_mcp/_client`; `python -c "from lauren_mcp._client import McpRequestCancelled, McpEraMismatch"` exits 0.
-- [ ] `grep -c 'async def cancel' src/lauren_mcp/_client/_protocol.py` ≥ 1; `grep -c 'CancelledError' src/lauren_mcp/_client/_base_remote.py` ≥ 2.
-- [ ] `grep -c 'era' src/lauren_mcp/_client/_features.py` ≥ 6; `grep -rn '\bera=' src/lauren_mcp/_client/_factory.py | wc -l` ≥ 4; `grep -rn 'SUPPORTED' src/lauren_mcp/_client/ | wc -l` ≥ 1.
-- [ ] `grep -c 'ttlMs'`, `'cacheScope'` and `'resultType'` over `src/lauren_mcp/_client/_cache.py` each ≥ 1; `grep -rn 'server/discover' src/lauren_mcp/_client/ | wc -l` ≥ 2; `grep -c 'last-event-id' src/lauren_mcp/_client/_streamable.py` ≥ 1.
-- [ ] `pytest tests/unit/test_client_parity_matrix.py tests/unit/test_client_transport_surface.py -q` passes and the matrix literal matches §4.1 row for row.
-- [ ] `pytest tests/unit/test_client_cancel.py tests/unit/test_client_era.py tests/unit/test_client_cache.py -q` passes.
-- [ ] `pytest tests/integration/test_client_cancel_integration.py tests/integration/test_client_discover_integration.py -q` passes.
-- [ ] `pytest tests/unit/test_client_transports_coverage.py tests/unit/test_client_changes.py tests/end_to_end/test_client_e2e.py -q` passes unmodified.
-- [ ] `git diff --stat src/lauren_mcp/_server/ src/lauren_mcp/server/` is empty; `wc -c prds/2026-11-landscape/prd-client-parity.md` is 18000–30000.
+- [x] `grep -rlF 'notifications/cancelled' src/ | wc -l` ≥ 2, and ≥ 1 under `src/lauren_mcp/_client`; `python -c "from lauren_mcp._client import McpRequestCancelled, McpEraMismatch"` exits 0.
+- [x] `grep -c 'async def cancel' src/lauren_mcp/_client/_protocol.py` ≥ 1; `grep -c 'CancelledError' src/lauren_mcp/_client/_base_remote.py` ≥ 2.
+- [x] `grep -c 'era' src/lauren_mcp/_client/_features.py` ≥ 6; `grep -rn '\bera=' src/lauren_mcp/_client/_factory.py | wc -l` ≥ 4; `grep -rn 'SUPPORTED' src/lauren_mcp/_client/ | wc -l` ≥ 1.
+- [x] `grep -c 'ttlMs'`, `'cacheScope'` and `'resultType'` over `src/lauren_mcp/_client/_cache.py` each ≥ 1; `grep -rn 'server/discover' src/lauren_mcp/_client/ | wc -l` ≥ 2; `grep -c 'last-event-id' src/lauren_mcp/_client/_streamable.py` ≥ 1.
+- [x] `pytest tests/unit/test_client_parity_matrix.py tests/unit/test_client_transport_surface.py -q` passes and the matrix literal matches §4.1 row for row.
+- [x] `pytest tests/unit/test_client_cancel.py tests/unit/test_client_era.py tests/unit/test_client_cache.py -q` passes.
+- [x] `pytest tests/integration/test_client_cancel_integration.py tests/integration/test_client_discover_integration.py -q` passes.
+- [x] `pytest tests/unit/test_client_transports_coverage.py tests/unit/test_client_changes.py tests/end_to_end/test_client_e2e.py -q` passes unmodified.
+- [x] `git diff --stat src/lauren_mcp/_server/ src/lauren_mcp/server/` is empty; `wc -c prds/2026-11-landscape/prd-client-parity.md` is 18000–30000.
 
 ## 3. Non-Goals
 

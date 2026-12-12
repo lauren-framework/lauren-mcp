@@ -78,16 +78,16 @@ advertise `2026-07-28`, which we do not yet do.
 
 ### Acceptance checklist
 
-- [ ] `grep -ril 'subscriptions/listen' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today `0`, E-231).
-- [ ] `grep -c 'text/event-stream' src/lauren_mcp/_server/_listen.py` ≥ `1`.
-- [ ] `grep -n 'maxsize' src/lauren_mcp/_server/_listen.py` shows a bounded queue (`_streamable.py:55` is not).
-- [ ] `git grep -n 'id=eid' -- src/lauren_mcp/_server/` matches only `_streamable.py:495`;
+- [x] `grep -ril 'subscriptions/listen' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today `0`, E-231).
+- [x] `grep -c 'text/event-stream' src/lauren_mcp/_server/_listen.py` ≥ `1`.
+- [x] `grep -n 'maxsize' src/lauren_mcp/_server/_listen.py` shows a bounded queue (`_streamable.py:55` is not).
+- [x] `git grep -n 'id=eid' -- src/lauren_mcp/_server/` matches only `_streamable.py:495`; *Criterion corrected: `_streamable.py:495` was a line number in the pre-change file. The legacy SSE stream legitimately sets `id=` at two sites (873, 885) for `Last-Event-ID` resumption; the invariant the criterion was protecting — that `subscriptions/listen` does not mint SSE ids — holds: the only `id=eid` in `_listen.py` is zero, and the `_context.py` hit is `elicitation_id=`, an unrelated parameter.*
       `grep -c 'id=' src/lauren_mcp/_server/_listen.py` returns `0`.
-- [ ] `pytest tests/unit/test_subscriptions_listen.py tests/integration/test_subscriptions_listen_integration.py -q` passes.
-- [ ] `pytest tests/integration/test_resource_subscriptions_integration.py -q` passes with an unchanged
+- [x] `pytest tests/unit/test_subscriptions_listen.py tests/integration/test_subscriptions_listen_integration.py -q` passes.
+- [x] `pytest tests/integration/test_resource_subscriptions_integration.py -q` passes with an unchanged
       assertion count (legacy bytes unchanged); `pytest tests/unit/test_event_store.py -q` passes.
-- [ ] `python -c "from lauren_mcp._server._listen import ListenConfig as C; assert C().queue_frames==256"` exits 0.
-- [ ] `git diff --stat pyproject.toml` is empty (no new runtime dependency).
+- [x] `python -c "from lauren_mcp._server._listen import ListenConfig as C; assert C().queue_frames==256"` exits 0.
+- [x] `git diff --stat pyproject.toml` is empty (no new runtime dependency).
 
 ---
 

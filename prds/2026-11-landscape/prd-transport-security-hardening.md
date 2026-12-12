@@ -58,14 +58,14 @@ None of those packages is imported here: runtime dependencies are exactly `laure
 
 ### 2.1 Acceptance criteria
 
-- [ ] `grep -c transport_security src/lauren_mcp/server/_module.py` returns ≥ 4.
-- [ ] `grep -c transport_security src/lauren_mcp/_server/_ws.py` returns ≥ 3.
-- [ ] `python -c "from lauren_mcp import TransportSecuritySettings"` exits 0.
-- [ ] `grep -n 'timeout=None\|follow_redirects=True' src/lauren_mcp/_client/_streamable.py` returns no match.
-- [ ] `grep -rn 'compute_toolset_digest' src/ | wc -l` returns ≥ 3.
-- [ ] `pytest tests/unit/test_transport_security.py tests/unit/test_toolset_digest.py tests/integration/test_transport_security_http.py -q` passes.
-- [ ] `grep -rn 'icons\|websiteUrl' src/lauren_mcp/ | wc -l` returns 0, or every hit sits behind a documented no-fetch note.
-- [ ] A hand-written page under `docs/guides/` names `TransportSecuritySettings`.
+- [x] `grep -c transport_security src/lauren_mcp/server/_module.py` returns ≥ 4.
+- [x] `grep -c transport_security src/lauren_mcp/_server/_ws.py` returns ≥ 3.
+- [x] `python -c "from lauren_mcp import TransportSecuritySettings"` exits 0.
+- [x] `grep -n 'timeout=None\|follow_redirects=True' src/lauren_mcp/_client/_streamable.py` returns no match.
+- [x] `grep -rn 'compute_toolset_digest' src/ | wc -l` returns ≥ 3.
+- [x] `pytest tests/unit/test_transport_security.py tests/unit/test_toolset_digest.py tests/integration/test_transport_security_http.py -q` passes.
+- [x] `grep -rn 'icons\|websiteUrl' src/lauren_mcp/ | wc -l` returns 0, or every hit sits behind a documented no-fetch note.
+- [x] A hand-written page under `docs/guides/` names `TransportSecuritySettings`.
 
 ---
 

@@ -142,15 +142,15 @@ keyword in that slot lets an operator keep legacy spellings for one legacy clien
 
 ### 2.1 Acceptance criteria
 
-- [ ] `grep -rn 'json-schema.org' src/ | wc -l` ≥ 1 (was 0).
-- [ ] `python -c "from lauren_mcp.server._dialect import JSON_SCHEMA_DIALECT as D; print(D)"` prints `https://json-schema.org/draft/2020-12/schema`.
-- [ ] `grep -rn '"format": "byte"' src/ | wc -l` returns 0 (was 1 — `server/_schema.py:60`).
-- [ ] `grep -c 'definitions' src/lauren_mcp/server/_schema.py` returns 0 (was 1, `:230`).
-- [ ] `pytest tests/unit/test_schema_dialect.py -q` passes, incl. `test_inputschema_declares_dialect`, `test_defs_entries_have_no_schema_key`, `test_recursive_pydantic_model_terminates`, `test_bytes_uses_content_encoding`.
-- [ ] `pytest tests/unit/test_schema_builder.py tests/unit/test_schema_builder_pydantic.py tests/unit/test_schema_structured_types.py -q` passes.
-- [ ] `pytest tests/integration/test_schema_dialect_integration.py -q` passes; every `inputSchema` in a `tools/list` response has `$schema`.
-- [ ] `python -c "import sys, lauren_mcp.server._schema; print('jsonschema' in sys.modules)"` prints `False`.
-- [ ] `LAUREN_MCP_SCHEMA_VALIDATION=strict pytest tests/integration/test_schema_dialect_integration.py -q` passes (the strict gate does not fire on our own schemas).
+- [x] `grep -rn 'json-schema.org' src/ | wc -l` ≥ 1 (was 0).
+- [x] `python -c "from lauren_mcp.server._dialect import JSON_SCHEMA_DIALECT as D; print(D)"` prints `https://json-schema.org/draft/2020-12/schema`.
+- [x] `grep -rn '"format": "byte"' src/ | wc -l` returns 0 (was 1 — `server/_schema.py:60`).
+- [x] `grep -c 'definitions' src/lauren_mcp/server/_schema.py` returns 0 (was 1, `:230`).
+- [x] `pytest tests/unit/test_schema_dialect.py -q` passes, incl. `test_inputschema_declares_dialect`, `test_defs_entries_have_no_schema_key`, `test_recursive_pydantic_model_terminates`, `test_bytes_uses_content_encoding`.
+- [x] `pytest tests/unit/test_schema_builder.py tests/unit/test_schema_builder_pydantic.py tests/unit/test_schema_structured_types.py -q` passes.
+- [x] `pytest tests/integration/test_schema_dialect_integration.py -q` passes; every `inputSchema` in a `tools/list` response has `$schema`.
+- [x] `python -c "import sys, lauren_mcp.server._schema; print('jsonschema' in sys.modules)"` prints `False`.
+- [x] `LAUREN_MCP_SCHEMA_VALIDATION=strict pytest tests/integration/test_schema_dialect_integration.py -q` passes (the strict gate does not fire on our own schemas).
 
 ---
 

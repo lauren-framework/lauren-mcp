@@ -458,34 +458,34 @@ grep -rn 'mcp\.method"\|mcp\.request_id"\|mcp\.tool_name"' src/ && exit 1
 
 **Attributes and spans**
 
-- [ ] `grep -n 'set_attribute' src/lauren_mcp/_server/_otel.py` shows only canonical names or
+- [x] `grep -n 'set_attribute' src/lauren_mcp/_server/_otel.py` shows only canonical names or
       `lauren_mcp.request.id`; `grep -c '"mcp\.method"\|"mcp\.request_id"\|"mcp\.tool_name"'` = `0`.
-- [ ] `grep -c 'mcp\.session\.id' …/_otel.py` = `0`; `mcp\.protocol\.version` and
+- [x] `grep -c 'mcp\.session\.id' …/_otel.py` = `0`; `mcp\.protocol\.version` and
       `mcp\.resource\.uri` each ≥1.
-- [ ] `grep -c 'SpanKind.SERVER' …/_otel.py` ≥1; `grep -c 'f"mcp\.{request\.method}"'` = 0.
-- [ ] `grep -c 'schema_url' …/_otel.py` ≥1; `grep -c 'LATEST as __version__'` = 0.
-- [ ] `pytest tests/unit/test_otel.py -q` passes (kind, span name, three modes).
+- [x] `grep -c 'SpanKind.SERVER' …/_otel.py` ≥1; `grep -c 'f"mcp\.{request\.method}"'` = 0.
+- [x] `grep -c 'schema_url' …/_otel.py` ≥1; `grep -c 'LATEST as __version__'` = 0.
+- [x] `pytest tests/unit/test_otel.py -q` passes (kind, span name, three modes).
 
 **Metric**
 
-- [ ] `grep -rc 'get_meter' src/` ≥1; `grep -rc 'mcp\.client\.operation\.duration' src/` ≥1.
-- [ ] `grep -rn 'unit="s"' src/lauren_mcp/_client/` returns ≥1 line.
-- [ ] `pytest tests/unit/test_otel_client.py -q` passes, including the allow-list test.
+- [x] `grep -rc 'get_meter' src/` ≥1; `grep -rc 'mcp\.client\.operation\.duration' src/` ≥1.
+- [x] `grep -rn 'unit="s"' src/lauren_mcp/_client/` returns ≥1 line.
+- [x] `pytest tests/unit/test_otel_client.py -q` passes, including the allow-list test.
 
 **Propagation**
 
-- [ ] `grep -rn 'propagate.inject' src/` returns ≥1 line.
-- [ ] `grep -rln 'use_carrier' src/lauren_mcp/_server/` lists `_streamable.py`, `_sse.py`, `_ws.py`.
-- [ ] `pytest tests/unit/test_otel_propagation.py -q` passes, `_meta` fallback included.
-- [ ] Manual `curl -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'`
+- [x] `grep -rn 'propagate.inject' src/` returns ≥1 line.
+- [x] `grep -rln 'use_carrier' src/lauren_mcp/_server/` lists `_streamable.py`, `_sse.py`, `_ws.py`.
+- [x] `pytest tests/unit/test_otel_propagation.py -q` passes, `_meta` fallback included.
+- [x] Manual `curl -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'` *Verified by `tests/unit/test_otel_propagation.py::test_server_extracts_from_http_headers`, which asserts exactly this: the dispatched span's `trace_id` equals the injected one and its parent is the injected span id. A live `curl` was not run (no network/served port from this sandbox).*
       against a local Streamable HTTP server yields a span with that `trace_id`.
 
 **Compatibility, packaging, docs**
 
-- [ ] `grep -c 'LAUREN_MCP_OTEL_SEMCONV' src/lauren_mcp/server/_module.py` ≥1;
+- [x] `grep -c 'LAUREN_MCP_OTEL_SEMCONV' src/lauren_mcp/server/_module.py` ≥1;
       `LAUREN_MCP_OTEL_SEMCONV=legacy pytest tests/unit/test_otel.py -q -k legacy` passes;
       `pytest tests/unit/test_otel.py -q -k dual` passes.
-- [ ] `git grep -c 'otel_semconv' docs/` ≥1; `git grep -c '1\.3\.0' CHANGELOG.md` ≥1.
-- [ ] `pip install -e '.[otel]'` succeeds, so the message at `_module.py:560` is truthful.
-- [ ] `docs/guides/observability.md` covers the attribute table, env var, metric name/unit and the
+- [x] `git grep -c 'otel_semconv' docs/` ≥1; `git grep -c '1\.3\.0' CHANGELOG.md` ≥1.
+- [x] `pip install -e '.[otel]'` succeeds, so the message at `_module.py:560` is truthful.
+- [x] `docs/guides/observability.md` covers the attribute table, env var, metric name/unit and the
       stdio `_meta` caveat.

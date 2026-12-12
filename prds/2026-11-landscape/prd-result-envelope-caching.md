@@ -82,16 +82,16 @@ A `2026-07-28` peer expects `resultType` on **every** result (E-27). Our results
 
 ### Acceptance checklist
 
-- [ ] `grep -ril 'resultType' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today: `0`, E-232).
-- [ ] `grep -ril 'ttlMs' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today: `0`, E-233).
-- [ ] `grep -ril 'cacheScope' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today: `0`, E-234).
-- [ ] `uv run pytest tests/unit/test_result_envelope.py -q` passes.
-- [ ] `uv run pytest tests/unit/test_list_cache.py -q` passes.
-- [ ] `uv run pytest tests/integration/test_result_envelope_caching.py -q` passes.
-- [ ] `uv run pytest tests/unit/test_result_envelope.py -q -k legacy` passes (§7 byte test).
-- [ ] `uv run pytest tests/unit -q` shows no new failures (CI baseline: `.github/workflows/tests.yml:155`).
-- [ ] `grep -n '^import \|^from ' src/lauren_mcp/_client/_cache.py` lists only `__future__`, `time`, `dataclasses`, `typing`.
-- [ ] `python -c "from lauren_mcp.server import mcp_server; import inspect; print('cache' in inspect.signature(mcp_server).parameters)"` prints `True`.
+- [x] `grep -ril 'resultType' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today: `0`, E-232).
+- [x] `grep -ril 'ttlMs' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today: `0`, E-233).
+- [x] `grep -ril 'cacheScope' src/lauren_mcp --include=*.py | wc -l` ≥ `1` (today: `0`, E-234).
+- [x] `uv run pytest tests/unit/test_result_envelope.py -q` passes.
+- [x] `uv run pytest tests/unit/test_list_cache.py -q` passes.
+- [x] `uv run pytest tests/integration/test_result_envelope_caching.py -q` passes.
+- [x] `uv run pytest tests/unit/test_result_envelope.py -q -k legacy` passes (§7 byte test).
+- [x] `uv run pytest tests/unit -q` shows no new failures (CI baseline: `.github/workflows/tests.yml:155`).
+- [x] `grep -n '^import \|^from ' src/lauren_mcp/_client/_cache.py` lists only `__future__`, `time`, `dataclasses`, `typing`.
+- [x] `python -c "from lauren_mcp.server import mcp_server; import inspect; print('cache' in inspect.signature(mcp_server).parameters)"` prints `True`.
 
 ## 3. Non-Goals
 

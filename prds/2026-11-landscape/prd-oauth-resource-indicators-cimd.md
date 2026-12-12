@@ -118,19 +118,19 @@ opt-in enforcement rather than a repair of a fielded control.
 
 ### 2.1 Acceptance criteria
 
-- [ ] `ClientCredentialsProvider(..., resource="https://tools-a.example.com/mcp")` posts one `resource` field, asserted
+- [x] `ClientCredentialsProvider(..., resource="https://tools-a.example.com/mcp")` posts one `resource` field, asserted
       against the exact form encoding in `tests/unit/test_oauth_client.py`.
-- [ ] `resource` is canonicalised (fragment/query rejected, host lower-cased, default port dropped) and multiple
+- [x] `resource` is canonicalised (fragment/query rejected, host lower-cased, default port dropped) and multiple
       resources produce repeated parameters, never one space-joined value; with no `resource=` and no `extra_params` the
       posted form is byte-identical to `v1.0.0`.
-- [ ] With `oauth_settings.resource_policy`, a foreign-audience token gets `401` + `WWW-Authenticate` and a matching one
+- [x] With `oauth_settings.resource_policy`, a foreign-audience token gets `401` + `WWW-Authenticate` and a matching one
       gets `200`; with no policy the server behaves exactly as `v1.0.0`.
-- [ ] A token with no `aud`/resource claim is rejected at `require_audience=True` (default) and accepted at
+- [x] A token with no `aud`/resource claim is rejected at `require_audience=True` (default) and accepted at
       `require_audience=False`; `iss` mismatch rejected, absent `iss` rejected only when an issuer is configured.
-- [ ] `fetch_client_metadata()` rejects non-HTTPS, cross-origin redirect, body > 64 KiB, `client_id` ≠ URL, and
+- [x] `fetch_client_metadata()` rejects non-HTTPS, cross-origin redirect, body > 64 KiB, `client_id` ≠ URL, and
       `token_endpoint_auth_method` starting `client_secret_`; accepts `none` with a matching URL.
-- [ ] `grep -ril 'RFC 8707' src/ | wc -l` becomes **≥ 1** (currently **0**, E-238) — the same command E-238 used.
-- [ ] `grep -rn 'registration_endpoint' src/` stays empty; `pyproject.toml:28-29` still lists exactly `lauren` and
+- [x] `grep -ril 'RFC 8707' src/ | wc -l` becomes **≥ 1** (currently **0**, E-238) — the same command E-238 used.
+- [x] `grep -rn 'registration_endpoint' src/` stays empty; `pyproject.toml:28-29` still lists exactly `lauren` and
       `anyio`; `tests/unit/test_stdio.py` asserts no `Authorization` header and no CIMD fetch on stdio; `README.md`
       states the server-side default (no token validation unless a verifier is configured).
 

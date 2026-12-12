@@ -16,4 +16,7 @@ MODERN = "2026-07-28"
 #: "served" cannot collapse into a tautology.
 MODERN_REVISIONS = frozenset({MODERN})
 SUPPORTED = frozenset({"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", MODERN})
+#: The newest modern revision. Alias of :data:`MODERN` under the name the discover
+#: work uses, so "the newest modern revision" reads the same everywhere.
+MODERN_LATEST = MODERN
 LEGACY_REVISIONS = SUPPORTED - MODERN_REVISIONS

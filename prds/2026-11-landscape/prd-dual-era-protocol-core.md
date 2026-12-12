@@ -118,17 +118,17 @@ revision it tracks.
 
 ### 2.1 Acceptance criteria
 
-- [ ] `grep -ril 'server/discover' src/ | wc -l` ≥ 1 (currently 0, E-230).
-- [ ] `grep -ril 'resultType' src/ | wc -l` ≥ 1 (currently 0, E-232).
-- [ ] `python -c "from lauren_mcp._mcp_version import SUPPORTED; assert '2026-07-28' in SUPPORTED"`
+- [x] `grep -ril 'server/discover' src/ | wc -l` ≥ 1 (currently 0, E-230).
+- [x] `grep -ril 'resultType' src/ | wc -l` ≥ 1 (currently 0, E-232).
+- [x] `python -c "from lauren_mcp._mcp_version import SUPPORTED; assert '2026-07-28' in SUPPORTED"`
       exits 0.
-- [ ] `pytest tests/unit/test_era.py tests/unit/test_result_shape.py -q` passes.
-- [ ] `pytest tests/unit/test_mcp_handshake.py -q` passes with **zero** edits to that file.
-- [ ] `pytest tests/integration/test_dual_era_streamable.py -q` passes: one module, two clients,
+- [x] `pytest tests/unit/test_era.py tests/unit/test_result_shape.py -q` passes.
+- [x] `pytest tests/unit/test_mcp_handshake.py -q` passes with **zero** edits to that file.
+- [x] `pytest tests/integration/test_dual_era_streamable.py -q` passes: one module, two clients,
       interleaved requests, each receiving its own era's result shape.
-- [ ] `negotiate_version("2026-07-28") == "2026-07-28"` and
+- [x] `negotiate_version("2026-07-28") == "2026-07-28"` and
       `negotiate_version("2019-01-01") == STABLE`.
-- [ ] No new entry under `[project.dependencies]` in `pyproject.toml`.
+- [x] No new entry under `[project.dependencies]` in `pyproject.toml`.
 
 ---
 

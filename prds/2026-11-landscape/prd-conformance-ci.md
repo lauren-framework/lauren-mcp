@@ -110,18 +110,18 @@ absence costs credibility and regression safety, not interop: no host refuses us
 
 ### Acceptance checklist
 
-- [ ] `ls tests/conformance/{harness.py,scenarios.toml,baseline.json}` — all three exist
-- [ ] `unshare -rn python -m pytest tests/conformance -q -m 'not network'` passes with no network at all
-- [ ] `grep -c 'era = "legacy"' tests/conformance/scenarios.toml` returns ≥ 8
-- [ ] `grep -o '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]' tests/conformance/scenarios.toml | sort -u | wc -l` returns ≥ 4 (all of `src/lauren_mcp/_mcp_version.py:7`)
-- [ ] `python -m pytest tests/conformance -q -k harness` starts a target on stdio **and** on a bound port; afterwards `pgrep -f 'tests.conformance._serve' | wc -l` returns 0
-- [ ] `python tools/check_conformance_baseline.py --report tests/conformance/report.json --baseline tests/conformance/baseline.json` exits 0 on an unchanged tree
-- [ ] Breaking a scenario on purpose (`sed -i 's/"echo"/"echoo"/' tests/conformance/_fixture_server.py`) makes that command exit **1** — the gate is proven, not assumed
-- [ ] `python -m pytest tests/unit/test_conformance_baseline.py -q` passes, including the pass→fail case
-- [ ] `lmcp conformance --era legacy --transport stdio` exits 0, and 1 when a scenario fails
-- [ ] `LMCP_NETWORK_TESTS=1 lmcp conformance --official` runs, or exits **2** naming the missing prerequisite — never 0 by silent skip
-- [ ] `grep -rn npx tests/conformance/ | grep -v _official.py` returns nothing
-- [ ] `wc -c tests/conformance/baseline.json` returns < 4096
+- [x] `ls tests/conformance/{harness.py,scenarios.toml,baseline.json}` — all three exist
+- [x] `unshare -rn python -m pytest tests/conformance -q -m 'not network'` passes with no network at all
+- [x] `grep -c 'era = "legacy"' tests/conformance/scenarios.toml` returns ≥ 8
+- [x] `grep -o '20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]' tests/conformance/scenarios.toml | sort -u | wc -l` returns ≥ 4 (all of `src/lauren_mcp/_mcp_version.py:7`)
+- [x] `python -m pytest tests/conformance -q -k harness` starts a target on stdio **and** on a bound port; afterwards `pgrep -f 'tests.conformance._serve' | wc -l` returns 0
+- [x] `python tools/check_conformance_baseline.py --report tests/conformance/report.json --baseline tests/conformance/baseline.json` exits 0 on an unchanged tree
+- [x] Breaking a scenario on purpose (`sed -i 's/"echo"/"echoo"/' tests/conformance/_fixture_server.py`) makes that command exit **1** — the gate is proven, not assumed
+- [x] `python -m pytest tests/unit/test_conformance_baseline.py -q` passes, including the pass→fail case
+- [x] `lmcp conformance --era legacy --transport stdio` exits 0, and 1 when a scenario fails
+- [x] `LMCP_NETWORK_TESTS=1 lmcp conformance --official` runs, or exits **2** naming the missing prerequisite — never 0 by silent skip
+- [x] `grep -rn npx tests/conformance/ | grep -v _official.py` returns nothing
+- [x] `wc -c tests/conformance/baseline.json` returns < 4096
 
 ---
 

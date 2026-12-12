@@ -138,14 +138,14 @@ test.
 
 ### Acceptance criteria
 
-- [ ] `grep -n 'def resolve_request_era' src/lauren_mcp/_server/_streamable.py` returns exactly one hit.
-- [ ] `pytest tests/unit/test_request_era.py -q` passes (no `_meta` → legacy; `2025-11-25` in `_meta` → legacy; `2026-07-28` in `_meta` → modern; `2026-07-28` **plus** `Mcp-Session-Id` → legacy with a warning).
-- [ ] `pytest tests/integration/test_sessionless_streamable.py -q` passes (modern `tools/list` with no session header returns `200` and the response carries no `mcp-session-id`).
-- [ ] `grep -c 'mcp-session-id' src/lauren_mcp/_server/_streamable.py` is unchanged from `HEAD` — the legacy constant and its call sites survive (E-41).
-- [ ] `curl -sD- -o/dev/null -X POST http://127.0.0.1:8000/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'` shows `HTTP/1.1 200` and no `mcp-session-id` header.
-- [ ] The same `curl` **without** `_meta` still shows `HTTP/1.1 400` with body `{"error": "Missing 'mcp-session-id' header"}`.
-- [ ] `curl -s -o/dev/null -w '%{http_code}' -X GET http://127.0.0.1:8000/mcp -H 'accept: text/event-stream' -H 'mcp-protocol-version: 2026-07-28'` prints `405`.
-- [ ] `pytest tests/integration/test_streamable*.py -q` passes unchanged (legacy suite, no regression).
+- [x] `grep -n 'def resolve_request_era' src/lauren_mcp/_server/_streamable.py` returns exactly one hit.
+- [x] `pytest tests/unit/test_request_era.py -q` passes (no `_meta` → legacy; `2025-11-25` in `_meta` → legacy; `2026-07-28` in `_meta` → modern; `2026-07-28` **plus** `Mcp-Session-Id` → legacy with a warning).
+- [x] `pytest tests/integration/test_sessionless_streamable.py -q` passes (modern `tools/list` with no session header returns `200` and the response carries no `mcp-session-id`).
+- [x] `grep -c 'mcp-session-id' src/lauren_mcp/_server/_streamable.py` is unchanged from `HEAD` — the legacy constant and its call sites survive (E-41).
+- [x] `curl -sD- -o/dev/null -X POST http://127.0.0.1:8000/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'` shows `HTTP/1.1 200` and no `mcp-session-id` header.
+- [x] The same `curl` **without** `_meta` still shows `HTTP/1.1 400` with body `{"error": "Missing 'mcp-session-id' header"}`.
+- [x] `curl -s -o/dev/null -w '%{http_code}' -X GET http://127.0.0.1:8000/mcp -H 'accept: text/event-stream' -H 'mcp-protocol-version: 2026-07-28'` prints `405`.
+- [x] `pytest tests/integration/test_streamable*.py -q` passes unchanged (legacy suite, no regression).
 
 ## 3. Non-Goals
 
