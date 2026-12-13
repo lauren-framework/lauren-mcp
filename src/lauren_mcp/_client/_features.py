@@ -161,10 +161,7 @@ class _ClientFeaturesMixin:
         envelope: dict[str, Any] = {
             META_PROTOCOL_VERSION: self._negotiated_protocol_version
             or self._requested_protocol_version,
-            META_CLIENT_INFO: {
-                "name": self._client_info.name,
-                "version": self._client_info.version,
-            },
+            META_CLIENT_INFO: self._client_info.to_dict(),
         }
         caps = self._build_client_capabilities()
         if caps:
@@ -309,7 +306,12 @@ class _ClientFeaturesMixin:
 
     @property
     def server_info(self) -> dict[str, Any]:
-        """Implementation metadata advertised by the server."""
+        """Implementation metadata advertised by the server.
+
+        Includes every ``Implementation`` field the peer sent — at least
+        ``name`` and ``version``, plus ``description``, ``websiteUrl`` and
+        ``icons`` when present.
+        """
         return dict(self._server_info)
 
     # ------------------------------------------------------------------

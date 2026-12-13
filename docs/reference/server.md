@@ -755,7 +755,7 @@ registers all MCP handler coroutines.  Pass the result to a Lauren `@module`'s
 |---|---|---|---|
 | `server_cls` | `type` | required | Class decorated with `@mcp_server` |
 | `transport` | `str` | `"ws"` | `"ws"` \| `"sse"` \| `"streamable"` \| `"both"` \| `"all"` — overrides the transport on `@mcp_server` |
-| `server_info` | `Implementation \| None` | `None` | Override name/version in handshake (defaults to `Implementation(name=cls.__name__, version="1.0.0")`) |
+| `server_info` | `Implementation \| None` | `None` | Override the advertised identity — name, version and optional description/websiteUrl (defaults to `Implementation(name=cls.__name__, version="1.0.0")`) |
 | `capabilities` | `ServerCapabilities \| None` | `None` | Override auto-detected capabilities |
 | `providers` | `list \| None` | `None` | Extra Lauren providers visible to `server_cls` via constructor injection |
 | `imports` | `list \| None` | `None` | Extra `@module` classes whose exports become visible to `server_cls` |
@@ -952,7 +952,8 @@ One deliberate exception crosses eras: `tools/list` always carries
 `_meta` is base protocol, so no client should reject it.
 
 Every modern result also carries `_meta["io.modelcontextprotocol/serverInfo"]` — the
-same `{name, version}` the `server/discover` result puts there — merged into whatever
+same `Implementation` the `server/discover` result puts there (including `description`
+and `websiteUrl` when set) — merged into whatever
 `_meta` the handler already set (a handler's own value wins). The spec marks this a
 SHOULD; disable it with `McpServerModule.for_root(..., advertise_server_info=False)`.
 Legacy results are unchanged.

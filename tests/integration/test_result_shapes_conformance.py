@@ -18,7 +18,11 @@ from lauren import LaurenFactory, module
 from lauren.testing import TestClient
 
 from lauren_mcp import (
+    Implementation,
     McpServerModule,
+    ResourceAnnotations,
+    TextContent,
+    ToolAnnotations,
     mcp_completion,
     mcp_prompt,
     mcp_resource,
@@ -56,6 +60,23 @@ class _Shapes:
     async def echo(self, text: str = "hi") -> str:
         """Echo."""
         return text
+
+    @mcp_tool(annotations=ToolAnnotations(title="Titled Echo"))
+    async def titled(self, text: str = "hi") -> str:
+        """Echo, with a display title hint."""
+        return text
+
+    @mcp_tool(structured_output=False)
+    async def annotated(self) -> TextContent:
+        """Return one text block carrying annotations."""
+        return TextContent(
+            text="for the assistant",
+            annotations=ResourceAnnotations(
+                audience=["assistant"],
+                priority=0.9,
+                lastModified="2025-01-12T15:00:58Z",
+            ),
+        )
 
     @mcp_tool(task=True)
     async def reindex(self, path: str = ".") -> str:
@@ -238,3 +259,107 @@ def test_tools_list_advertises_task_support(client: TestClient) -> None:
     assert tools["reindex"]["execution"] == {"taskSupport": "optional"}
     # A plain tool omits ``execution``: the spec's default when absent is "forbidden".
     assert "execution" not in tools["echo"]
+
+
+# ---------------------------------------------------------------------------
+# Metadata fields the 2025-11-25 schema defines that we used to omit
+# ---------------------------------------------------------------------------
+
+
+def test_tool_annotations_title_serialises_when_set() -> None:
+    """``ToolAnnotations.title`` is a valid spec field; emit it only when set."""
+    assert ToolAnnotations(title="Search", readOnlyHint=True).to_dict() == {
+        "title": "Search",
+        "readOnlyHint": True,
+        "destructiveHint": True,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    }
+    # Unset: no key at all, so the wire shape is byte-identical to before.
+    assert "title" not in ToolAnnotations(readOnlyHint=True).to_dict()
+
+
+def test_tool_annotations_title_in_tools_list(client: TestClient) -> None:
+    """A ``title=`` hint reaches ``tools/list`` under ``annotations``."""
+    body = _modern(client, "tools/list", {})
+    tools = {t["name"]: t for t in body["result"]["tools"]}
+    assert tools["titled"]["annotations"]["title"] == "Titled Echo"
+
+
+def test_implementation_description_and_website_url_serialise() -> None:
+    """Both Implementation fields emit when set and are omitted otherwise."""
+    full = Implementation(
+        name="srv", version="1.2.3", description="A server", websiteUrl="https://example.test"
+    ).to_dict()
+    assert full["description"] == "A server"
+    assert full["websiteUrl"] == "https://example.test"
+    bare = Implementation(name="srv", version="1.2.3").to_dict()
+    assert "description" not in bare and "websiteUrl" not in bare
+
+
+def test_initialize_emits_server_description_and_website() -> None:
+    """``initialize`` carries the server's own description/websiteUrl."""
+    @mcp_server("/described")
+    class _Described:
+        @mcp_tool()
+        async def ping(self) -> str:
+            """Ping."""
+            return "pong"
+
+    @module(
+        imports=[
+            McpServerModule.for_root(
+                _Described,
+                transport="streamable",
+                stateless_http=True,
+                server_info=Implementation(
+                    name="described",
+                    version="2.0.0",
+                    description="Does things",
+                    websiteUrl="https://described.test",
+                ),
+            )
+        ]
+    )
+    class _DescribedApp:
+        pass
+
+    app = LaurenFactory.create(_DescribedApp)
+    TestClient(app)
+    described_client = TestClient(app)
+    body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "c", "version": "0"},
+        },
+    }
+    server_info = described_client.post(
+        "/described/",
+        content=json.dumps(body).encode(),
+        headers={"content-type": "application/json"},
+    ).json()["result"]["serverInfo"]
+    assert server_info["description"] == "Does things"
+    assert server_info["websiteUrl"] == "https://described.test"
+
+
+def test_content_block_annotations_round_trip(client: TestClient) -> None:
+    """``annotations`` on a content block survive a real ``tools/call``."""
+    body = _modern(client, "tools/call", {"name": "annotated", "arguments": {}})
+    assert "result" in body, body
+    block = body["result"]["content"][0]
+    assert block["type"] == "text"
+    assert block["annotations"] == {
+        "audience": ["assistant"],
+        "priority": 0.9,
+        "lastModified": "2025-01-12T15:00:58Z",
+    }
+
+
+def test_content_block_without_annotations_omits_key(client: TestClient) -> None:
+    body = _modern(client, "tools/call", {"name": "echo", "arguments": {"text": "x"}})
+    block = body["result"]["content"][0]
+    assert "annotations" not in block

@@ -602,7 +602,20 @@ class McpServerModule:
                 dispatcher.served_revisions = _served
                 dispatcher.envelope = EnvelopePolicy.from_declared(_declared_cache)
                 dispatcher.server_info_meta = (
-                    {"name": _resolved_server_info.name, "version": _resolved_server_info.version}
+                    {
+                        "name": _resolved_server_info.name,
+                        "version": _resolved_server_info.version,
+                        **(
+                            {"description": _resolved_server_info.description}
+                            if _resolved_server_info.description is not None
+                            else {}
+                        ),
+                        **(
+                            {"websiteUrl": _resolved_server_info.websiteUrl}
+                            if _resolved_server_info.websiteUrl is not None
+                            else {}
+                        ),
+                    }
                     if advertise_server_info
                     else None
                 )
@@ -686,6 +699,8 @@ class McpServerModule:
                     client_info = Implementation(
                         name=client_info_raw.get("name", "unknown"),
                         version=client_info_raw.get("version", "0.0.0"),
+                        description=client_info_raw.get("description"),
+                        websiteUrl=client_info_raw.get("websiteUrl"),
                     )
                     init_params = InitializeParams(
                         protocolVersion=params.get("protocolVersion", "2024-11-05"),
@@ -699,10 +714,7 @@ class McpServerModule:
                     return {
                         "protocolVersion": result.protocolVersion,
                         "capabilities": caps_dict,
-                        "serverInfo": {
-                            "name": result.serverInfo.name,
-                            "version": result.serverInfo.version,
-                        },
+                        "serverInfo": result.serverInfo.to_dict(),
                         **({"instructions": _instructions} if _instructions is not None else {}),
                     }
 
