@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`tools/list` did not advertise `execution.taskSupport`, so a conforming client
+  could not discover which tools run as tasks.** The wire `Tool` interface carries an
+  optional `execution: {taskSupport: "forbidden" | "optional" | "required"}`, and the
+  documented default when it is absent is `"forbidden"`. A `@mcp_tool(task=True)` tool
+  now emits `"execution": {"taskSupport": "optional"}` — it *may* run as a task but does
+  not require one, so `"required"` would be false for a peer that did not negotiate.
+  Plain tools omit `execution` entirely (the spec default, and a smaller record). A new
+  `task_required=True` keyword (implies `task=True`) emits `"required"` and refuses a
+  `tools/call` that will not run as a task (no `params.task`, or no negotiated
+  task-augmented `tools/call`) with `-32021`
+  (`requiredCapabilities.tasks.requests.tools.call`) instead of a blocking call.
+  `ToolExecution` is a new frozen wire type (`to_dict()` / `from_dict()`), exported from
+  `lauren_mcp`; the bundled clients parse `execution` off `tools/list`, and
+  `lmcp inspect` prints it.
+
 - **Streamable HTTP answered `200 OK` for errors the schema pins to another status.**
   A `MissingRequiredClientCapabilityError` (-32021) or a body-derived
   `UnsupportedProtocolVersionError` (-32022) now returns `400`, and a request for an

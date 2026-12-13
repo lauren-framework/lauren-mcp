@@ -875,6 +875,7 @@ def mcp_tool(
     strict: bool = True,
     schema_policy: SchemaPolicy | None = None,
     task: bool = False,
+    task_required: bool = False,
 ) -> Callable[[_F], _F]:
     """Method decorator that exposes a coroutine as an MCP tool.
 
@@ -909,6 +910,14 @@ def mcp_tool(
             requested retention) *and* negotiated task support for
             ``tools/call`` in ``capabilities.tasks``.  A caller that asks for
             neither gets the ordinary blocking result.
+        task_required: Advertise (and require) task-augmented execution: the tool's
+            ``tools/list`` entry carries ``execution.taskSupport == "required"``.
+            Implies ``task=True``.  Use it only when the tool cannot answer
+            synchronously at all — a ``tools/call`` that will not run as a task
+            (no ``params.task``, or an unnegotiated ``capabilities.tasks``) gets a
+            ``-32021`` refusal instead of a blocking result.  A plain ``task=True``
+            tool advertises ``"optional"``; a tool without either omits ``execution``
+            (the spec's ``"forbidden"`` default).
     """
     _reject_bare_use("mcp_tool", _bare[0] if _bare else None, "@mcp_tool()")
     if _bare:
@@ -996,6 +1005,7 @@ def mcp_tool(
                 always_load=always_load,
             ),
             task=task,
+            task_required=task_required,
             param_descriptions=param_descs,
             structured_output=structured_output,
             schema_policy=schema_policy,

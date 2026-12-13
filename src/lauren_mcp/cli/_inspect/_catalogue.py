@@ -40,12 +40,13 @@ def _tool(tool: Any) -> dict[str, Any]:
     }
     for key, attr in (
         ("outputSchema", "outputSchema"),
+        ("execution", "execution"),
         ("annotations", "annotations"),
         ("title", "title"),
     ):
         value = getattr(tool, attr, None)
         if value is not None:
-            out[key] = value
+            out[key] = value.to_dict() if hasattr(value, "to_dict") else value
     return out
 
 
@@ -112,6 +113,9 @@ def render_catalogue(doc: dict[str, Any]) -> str:
         schema = json.dumps(tool["inputSchema"], sort_keys=True)
         lines.append(f"  {tool['name']}: {tool['description']}")
         lines.append(f"    inputSchema: {schema}")
+        execution = tool.get("execution")
+        if execution:
+            lines.append(f"    execution: {json.dumps(execution, sort_keys=True)}")
     templates = doc.get("resourceTemplates") or []
     resources = doc["resources"]
     lines.append(f"\nResources ({len(resources)}):")

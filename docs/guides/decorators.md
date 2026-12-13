@@ -248,6 +248,27 @@ blocking result, unchanged. Failures are recorded as `status: "failed"` rather t
 hanging. The server advertises `capabilities.tasks` in `initialize` and
 `server/discover` when any tool declares `task=True`.
 
+A client discovers which tools are task-capable from `tools/list` itself: a `task=True`
+tool carries `"execution": {"taskSupport": "optional"}` (it *may* run as a task), while a
+plain tool omits `execution` — the spec's default there is `"forbidden"`. When the tool
+cannot answer synchronously at all, say so with `task_required=True`:
+
+```python
+@mcp_tool(task_required=True)
+async def transcode(self, path: str) -> str:
+    """Only ever answers through a task; a non-task peer gets a -32021 refusal."""
+    ...
+```
+
+`task_required=True` implies `task=True` and advertises
+`"execution": {"taskSupport": "required"}`. A `tools/call` that will not run as a task —
+one with no `params.task`, or from a peer that did not negotiate
+`capabilities.tasks.requests.tools.call` — receives a `-32021`
+(`MissingRequiredClientCapability`) rather than a blocking call; use it only when the
+synchronous path genuinely cannot exist.
+`task=True` stays boolean for compatibility; adding `task_required=True` (rather than
+accepting a string in `task=`) keeps the existing call sites and their type unchanged.
+
 ### Output schema
 
 Declare the structure of the tool's structured output so clients can parse it

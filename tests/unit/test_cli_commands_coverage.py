@@ -447,6 +447,7 @@ class TestInspectCmd:
         # The catalogue now prints the schema, so the fake needs a real one.
         mock_tool.inputSchema = {"type": "object", "properties": {}}
         mock_tool.outputSchema = None
+        mock_tool.execution = None
         mock_tool.annotations = None
         mock_tool.title = None
 

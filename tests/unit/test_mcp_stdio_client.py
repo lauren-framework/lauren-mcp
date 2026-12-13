@@ -588,3 +588,31 @@ class TestMcpStdioClientPing:
         written = proc.stdin.get_lines()
         methods = [m["method"] for m in written]
         assert "ping" in methods
+
+
+class TestToolExecutionParsing:
+    @pytest.mark.asyncio
+    async def test_list_tools_parses_execution(self):
+        client = McpStdioClient(["python", "server.py"])
+        tools = [
+            {
+                "name": "reindex",
+                "description": "May run as a task",
+                "inputSchema": {"type": "object", "properties": {}},
+                "execution": {"taskSupport": "optional"},
+            },
+            {
+                "name": "echo",
+                "description": "Plain",
+                "inputSchema": {"type": "object", "properties": {}},
+            },
+        ]
+        proc = MockProcess(response_lines=[_init_resp(0), _tools_list_resp(1, tools)])
+
+        with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=proc)):
+            await asyncio.wait_for(client.connect(), timeout=2.0)
+            parsed = await asyncio.wait_for(client.list_tools(), timeout=2.0)
+
+        assert parsed[0].execution is not None
+        assert parsed[0].execution.taskSupport == "optional"
+        assert parsed[1].execution is None
