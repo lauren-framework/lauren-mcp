@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Lauren dependency injection on `@mcp_server` classes is now covered by
+  tests.** `tests/integration/test_di_on_mcp_server.py` pins down what injection
+  guarantees: a constructor dependency is the same singleton object across tool
+  calls, a DI-resolved guards denial surfaces as `FORBIDDEN`, an injected service
+  and `McpToolContext` coexist in one signature (with the context absent from the
+  JSON schema), a missing provider raises `MissingProviderError` at startup, and a
+  singleton depending on a `TRANSIENT` provider is rejected with
+  `DIScopeViolationError`. No behaviour changed; the guarantees were already
+  implemented and are now asserted.
+
 - **`Implementation` carries `description` and `websiteUrl`.** The `2025-11-25`
   schema's `Implementation` defines both; we modelled only `name`, `version` and
   `icons`, so a server could not describe itself. `Implementation` gains

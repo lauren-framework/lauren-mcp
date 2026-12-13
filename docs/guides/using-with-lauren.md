@@ -392,6 +392,27 @@ class AppModule:
 > service in exactly one `@module(exports=[...])` module and import it everywhere
 > else.
 
+### What injection guarantees
+
+`@mcp_server` classes are DI **singletons**, which has three consequences worth
+knowing up front:
+
+- **One instance for the whole app.**  A dependency injected into the constructor is
+  the same object on every tool call, so state stored on it is shared across calls
+  and across connections.  Use it for services, not for per-request state — that is
+  what `McpToolContext` is for.
+- **No transient dependencies.**  A singleton may not hold a `Scope.TRANSIENT`
+  provider; Lauren rejects the graph at startup with `DIScopeViolationError`.  If you
+  need a fresh object per call, resolve it from the tool body or pass the factory.
+- **A missing provider fails loudly.**  Forgetting `providers=` raises
+  `MissingProviderError` when the app is created, not on the first tool call.
+
+Guards, interceptors and exception handlers named in per-tool decorators are
+resolved from the same container (see [Guards with DI dependencies](#guards-with-di-dependencies)),
+so a guard can read injected state and its denial is enforced as `FORBIDDEN`.
+
+These guarantees are covered by `tests/integration/test_di_on_mcp_server.py`.
+
 ---
 
 ## 8. The @set_metadata → ctx.get_metadata() flow
