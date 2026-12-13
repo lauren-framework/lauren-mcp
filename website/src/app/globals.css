@@ -145,3 +145,21 @@ html,
 body {
   overflow-x: clip;
 }
+
+/*
+ * Motion pre-state.
+ *
+ * The landing page is server-rendered, so without this the hero paints fully visible
+ * and then GSAP's `from()` snaps it to its start state on hydration — a visible blink
+ * before the animation begins. Hiding the animated elements in CSS from the first
+ * paint removes that flash.
+ *
+ * Scoped to `no-preference` so anyone who asked for reduced motion never sees a frame
+ * of missing content, and a `<noscript>` rule in the layout restores everything if
+ * JavaScript never runs.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-anim] {
+    opacity: 0;
+  }
+}
