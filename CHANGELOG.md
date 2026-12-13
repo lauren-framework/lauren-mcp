@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Task `ttl` was advertised but never enforced.** `TaskRecord.ttl_ms` reached the
+  wire (`Task.ttl`) and nothing expired it, so a record outlived its promised retention
+  and `InMemoryTaskStore` grew without bound on a long-lived server. Expiry now matches
+  the spec: once `ttl_ms` elapses from creation the record is deleted, so `tasks/get`,
+  `tasks/cancel` and `tasks/result` answer `-32602` ("no such task"), `tasks/list`
+  omits it, and the memory is reclaimed. A tombstone was rejected because the schema's
+  `TaskStatus` union has no `expired` member; deletion is the only wire-consistent
+  option. Expiry is checked on access and swept on every `submit`. `ttl: null` (or
+  `ttl_ms=None`) is unlimited. `TaskManager` gains an injectable clock
+  (`TaskManager(now=callable)`) so tests need not sleep.
+
 - **Streamable HTTP answered `200 OK` for errors the schema pins to another status.**
   A `MissingRequiredClientCapabilityError` (-32021) or a body-derived
   `UnsupportedProtocolVersionError` (-32022) now returns `400`, and a request for an
