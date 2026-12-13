@@ -813,7 +813,8 @@ All four factories accept these additional **feature kwargs**:
 | `log_handler` | `Callable` | Invoked on `notifications/message` |
 | `list_changed_handler` | `Callable` | Invoked on tool/resource/prompt `list_changed` |
 | `sampling_handler` | `async Callable` | Responds to `sampling/createMessage` requests |
-| `elicitation_handler` | `async Callable` | Responds to `elicitation/create` requests |
+| `elicitation_handler` | `async Callable` | Responds to `elicitation/create` requests; receives `mode` (`"form"` or `"url"`) |
+| `url_elicitation` | `bool` | With an `elicitation_handler`, also advertise URL mode (`{"form": {}, "url": {}}`); default form-only `{}` |
 
 **`McpServer.stdio`** — subprocess stdin/stdout transport. No extra deps required.
 
@@ -2284,7 +2285,9 @@ class ElicitParams:
 ```
 
 Typed payload for `elicitation/create`; `to_dict()` maps snake_case attributes
-to MCP wire field names and rejects incompatible schema/URL requests.
+to MCP wire field names and rejects incompatible schema/URL requests. The URL
+variant sends `mode: "url"`, `url` and `elicitationId`; the form variant sends
+`mode: "form"` and `requestedSchema`.
 
 ### ElicitResult
 
@@ -2327,8 +2330,10 @@ class McpUrlElicitationNotAvailable(RuntimeError): ...
 ```
 
 Raised by `ctx.elicit_url()` when the connected client did not advertise the
-`urlElicitation` sub-capability, the `elicitation` capability is absent, or the
-transport cannot carry server-to-client requests.
+URL sub-capability (`{"elicitation": {"url": {}}}` — an empty `{}` means form mode
+only), the `elicitation` capability is absent, or the transport cannot carry
+server-to-client requests. The bundled client advertises URL mode only when built with
+`url_elicitation=True` alongside an `elicitation_handler`.
 
 ---
 
