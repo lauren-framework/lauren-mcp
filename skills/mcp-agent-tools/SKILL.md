@@ -402,26 +402,40 @@ catalog that changes at runtime.
 
 A server can expose a tool that MAY return a task handle. A task is created
 only when the client asks for one: it sends `params.task` (`{"ttl": 60000}`) and
-negotiated task support for `tools/call` in `capabilities.tasks`. **The bundled
-clients declare neither today**, so `call_tool()` against a `task=True` tool
-blocks and returns the ordinary result — the agent does not need to poll
-`tasks/get`:
+declares task support in `capabilities.tasks`. The bundled clients do both by
+default (`tasks=True`), so use `call_tool_with_task()` against a `task=True`
+tool:
 
 ```python
 # Server side (see the using-mcp-server skill):
 @mcp_tool(task=True)
 async def reindex(self, path: str) -> str: ...
 
-# Client side with a bundled client: this returns the final result, not a handle.
-result = await client.call_tool("reindex", {"path": "/repo"})
+# Client side with a bundled client: a Task handle, or the ordinary result.
+import asyncio
+
+from lauren_mcp import Task
+
+handle = await client.call_tool_with_task("reindex", {"path": "/repo"}, ttl=60000)
+if isinstance(handle, Task):
+    while not (task := await client.get_task(handle.task_id)).terminal:
+        await asyncio.sleep(0.1)
+    payload = await client.get_task_result(handle.task_id)  # the CallToolResult
+else:
+    payload = handle  # no task was created; the blocking result
 ```
 
-A client that does declare `capabilities.tasks` (or the 2026
-`io.modelcontextprotocol/tasks` extension) **and** sends `params.task` gets
-`{"task": {"taskId": ..., "status": "working", "ttl": ...}}` and polls
-`tasks/get`, enumerates with `tasks/list`, and stops with `tasks/cancel` (a
-cancelled or failed task is recorded as `cancelled`/`failed`, never left
-dangling as `working`).
+`call_tool()` (no `params.task`) always blocks and returns the ordinary result:
+the agent does not need to poll if it never asks for a task. A `task=True` tool
+does not force one.
+
+When a handle comes back, poll `tasks/get` (`client.get_task`), enumerate with
+`tasks/list` (`client.list_tasks`), and stop with `tasks/cancel`
+(`client.cancel_task`) — a cancelled or failed task is recorded as
+`cancelled`/`failed`, never left dangling as `working`. `get_task_result`
+returns the original request's payload unwrapped (the `CallToolResult` for a
+`tools/call` task). The declaration is opt-out with `tasks=False` on any
+factory.
 
 ## Startup log output
 

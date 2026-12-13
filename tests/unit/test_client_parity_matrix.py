@@ -43,6 +43,12 @@ MATRIX: list[tuple[str, bool, bool]] = [
     ("server/discover", True, True),
     # Server side landed in #103; the client reaches it through ``listen()``.
     ("subscriptions/listen", True, True),
+    # The tasks extension: the server serves the four methods and the client now
+    # requests ``params.task`` and speaks all four.
+    ("tasks/list", True, True),
+    ("tasks/get", True, True),
+    ("tasks/cancel", True, True),
+    ("tasks/result", True, True),
 ]
 
 
@@ -73,12 +79,6 @@ def test_matrix_row(method: str, on_server: bool, on_client: bool) -> None:
         )
 
 
-def test_out_of_scope_methods_stay_out_of_scope() -> None:
-    """``tasks/*`` and MRTR are whole features with their own PRDs; neither is here."""
-    for method in ("tasks/list", "tasks/get", "tasks/cancel", "tasks/result"):
-        assert _hits(_client_files(), f'"{method}"') == 0
-
-
 def test_no_lsp_cancel_alias_on_the_client() -> None:
     """The client speaks ``notifications/cancelled``, never the LSP ``$/cancelRequest``."""
     assert _hits(_client_files(), '"$/cancelRequest"') == 0
@@ -95,7 +95,7 @@ class TestFactorySignatures:
     FEATURES = (
         "protocol_version", "roots", "progress_handler", "log_handler",
         "list_changed_handler", "resource_updated_handler", "sampling_handler",
-        "elicitation_handler", "sampling_tools", "era", "pin_toolset_digest",
+        "elicitation_handler", "sampling_tools", "tasks", "era", "pin_toolset_digest",
         "on_toolset_change", "cancel_on_cancel", "discover_timeout",
     )
 

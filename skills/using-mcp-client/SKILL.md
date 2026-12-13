@@ -420,6 +420,45 @@ untouched (a `complete` result, or a legacy result). The retries go through
 `call_tool(..., request_state=..., input_responses=...)`, so a hand-rolled loop
 is possible when you need finer control.
 
+## Tasks (long-running tool calls)
+
+A server tool declared `@mcp_tool(task=True)` MAY run as a task. The bundled
+clients declare `capabilities.tasks` by default (`tasks=True` on every factory)
+and `call_tool_with_task()` sends `params.task`, so a handle comes back instead
+of a blocked request:
+
+```python
+import asyncio
+
+from lauren_mcp import Task
+
+handle = await client.call_tool_with_task("reindex", {"path": "/repo"}, ttl=60000)
+if isinstance(handle, Task):
+    while not (task := await client.get_task(handle.task_id)).terminal:
+        await asyncio.sleep(0.1)
+    payload = await client.get_task_result(handle.task_id)  # the CallToolResult
+else:
+    payload = handle  # ordinary result: no task was created
+```
+
+- `call_tool_with_task(name, arguments, *, ttl=None)` — `Task` handle or the
+  ordinary `CallToolResult` (a tool without `task=True`, or an
+  unnegotiated server, returns the blocking result unchanged).
+- `list_tasks(*, cursor=None)` → `list[Task]`, newest first.
+- `get_task(task_id)` → `Task`; poll until `.terminal`
+  (`completed`/`failed`/`cancelled`).
+- `cancel_task(task_id)` → `Task`; idempotent.
+- `get_task_result(task_id)` → the original request's payload **unwrapped**:
+  `GetTaskPayloadResult` matches the original result type, so a `tools/call`
+  task returns its `CallToolResult`. Raises `McpCallError` (`-32602`) before the
+  task is terminal.
+
+`Task` exposes `task_id`, `status`, `created_at`, `last_updated_at`, `ttl`,
+`status_message`, `poll_interval`, `tool`, `revision`, `result`, `raw`, and
+`.terminal`. `on_task_status(handler)` receives `notifications/tasks/status`
+when the server sends it (polling is still the fallback). Pass `tasks=False` to
+a factory to suppress the declaration for a peer that must not see it.
+
 ## Notification handlers (constructor kwargs or dynamic `on_*()`)
 
 ```python

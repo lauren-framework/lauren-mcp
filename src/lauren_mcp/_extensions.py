@@ -16,6 +16,7 @@ __all__ = [
     "ExtensionDeclaration",
     "ExtensionRegistry",
     "TASKS_CAPABILITY",
+    "TASKS_CLIENT_CAPABILITY",
     "TASKS_EXTENSION",
 ]
 
@@ -29,6 +30,17 @@ TASKS_CAPABILITY: dict[str, dict[str, Any]] = {
     "list": {},
     "cancel": {},
     "requests": {"tools": {"call": {}}},
+}
+
+#: What a client offers under ``capabilities.tasks`` (``2025-11-25``): it implements
+#: ``tasks/list`` and ``tasks/cancel``.  ``requests`` is omitted because this client does
+#: not accept task-augmented ``sampling``/``elicitation``; a server that reads
+#: ``caps.tasks`` treats an absent ``requests`` as "no restriction"
+#: (:meth:`~lauren_mcp.TaskManager.negotiated_for`), which is what lets it task-augment
+#: ``tools/call``.
+TASKS_CLIENT_CAPABILITY: dict[str, dict[str, Any]] = {
+    "list": {},
+    "cancel": {},
 }
 
 

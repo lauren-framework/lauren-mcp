@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 from lauren_mcp._client._cache import ListCache
+from lauren_mcp._extensions import TASKS_CLIENT_CAPABILITY, TASKS_EXTENSION
 from lauren_mcp._mcp_version import LATEST, MODERN, MODERN_REVISIONS, SUPPORTED
 from lauren_mcp._server._meta_envelope import (
     META_CLIENT_CAPABILITIES,
@@ -90,6 +91,7 @@ class _ClientFeaturesMixin:
         sampling_handler: ServerRequestHandler | None = None,
         elicitation_handler: ServerRequestHandler | None = None,
         sampling_tools: bool = False,
+        tasks: bool = True,
         client_info: Implementation | None = None,
         era: Era = "legacy",
         pin_toolset_digest: str | None = None,
@@ -131,6 +133,8 @@ class _ClientFeaturesMixin:
         self._sampling_handler = sampling_handler
         self._elicitation_handler = elicitation_handler
         self._sampling_tools: bool = sampling_tools
+        #: Advertise ``capabilities.tasks`` so a server honours ``params.task``.
+        self._tasks: bool = tasks
         self._list_cache = ListCache()
 
     # ------------------------------------------------------------------
@@ -393,6 +397,12 @@ class _ClientFeaturesMixin:
             caps["sampling"] = {"tools": True} if self._sampling_tools else {}
         if self._elicitation_handler is not None:
             caps["elicitation"] = {}
+        if self._tasks:
+            # ``2025-11-25`` spelling: list/cancel, and (by omitting ``requests``) no
+            # restriction on what the server may task-augment.
+            caps["tasks"] = {key: dict(value) for key, value in TASKS_CLIENT_CAPABILITY.items()}
+            # ``2026-07-28`` spelling, for a server that only reads the extension map.
+            caps["extensions"] = {TASKS_EXTENSION: {}}
         return caps
 
     # ------------------------------------------------------------------

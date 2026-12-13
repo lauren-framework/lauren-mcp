@@ -16,6 +16,7 @@ from ._client._protocol import (
     McpUntrustedRedirectError,
 )
 from ._client._stdio import McpCallError
+from ._client._tasks import Task
 from ._extensions import (
     TASKS_EXTENSION,
     ExtensionDeclaration,
@@ -149,6 +150,7 @@ __all__ = [
     "PresentationHint",
     "PresentationPolicy",
     "TASKS_EXTENSION",
+    "Task",
     "TaskHandle",
     "TaskManager",
     "TaskRecord",

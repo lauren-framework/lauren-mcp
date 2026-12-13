@@ -13,6 +13,7 @@ from ._protocol import (
     McpUntrustedRedirectError,
 )
 from ._stdio import McpCallError, McpStdioClient
+from ._tasks import Task
 
 __all__ = [
     "CimdDocument",
@@ -27,4 +28,5 @@ __all__ = [
     "McpStdioClient",
     "McpCallError",
     "McpServer",
+    "Task",
 ]

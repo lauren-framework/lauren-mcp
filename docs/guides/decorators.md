@@ -248,6 +248,11 @@ blocking result, unchanged. Failures are recorded as `status: "failed"` rather t
 hanging. The server advertises `capabilities.tasks` in `initialize` and
 `server/discover` when any tool declares `task=True`.
 
+On the client side, `McpServer.*` clients advertise `capabilities.tasks` by default and
+`client.call_tool_with_task(name, arguments, ttl=...)` sends `params.task`, returning a
+`Task` handle (poll `client.get_task`, fetch the payload with `client.get_task_result`).
+See [the client guide](mcp-client.md#tasks-long-running-tool-calls).
+
 ### Output schema
 
 Declare the structure of the tool's structured output so clients can parse it
