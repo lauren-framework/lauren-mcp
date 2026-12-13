@@ -19,6 +19,7 @@ from lauren_mcp._types import (
     JsonRpcRequest,
     JsonRpcResponse,
     PromptSchema,
+    ResourceAnnotations,
     ResourceSchema,
     ToolExecution,
     ToolSchema,
@@ -468,7 +469,14 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
                     name=r.get("name", r["uri"]),
                     description=r.get("description"),
                     mimeType=r.get("mimeType"),
+                    title=r.get("title"),
+                    icons=r.get("icons"),
                     size=r.get("size"),
+                    annotations=(
+                        ResourceAnnotations.from_dict(r["annotations"])
+                        if isinstance(r.get("annotations"), dict)
+                        else None
+                    ),
                 )
                 for r in result.get("resources", [])
             ]

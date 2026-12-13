@@ -46,6 +46,7 @@ from lauren_mcp._types import (
     McpSamplingNotAvailable,
     McpUrlElicitationNotAvailable,
     ResourceContent,
+    ResourceLink,
     ResourceResult,
     TextContent,
     ToolExecution,
@@ -723,6 +724,8 @@ def _coerce_content_block(item: Any) -> dict[str, Any]:
         out = {"type": "audio", "data": item.data, "mimeType": item.mimeType}
     elif isinstance(item, EmbeddedResource):
         out = {"type": "resource", "resource": item.resource}
+    elif isinstance(item, ResourceLink):
+        return item.to_dict()
     else:
         return {"type": "text", "text": str(item)}
     if getattr(item, "annotations", None) is not None:
@@ -763,7 +766,9 @@ def _coerce_tool_result(result: Any, meta: McpToolMeta) -> dict[str, Any]:
         is_error = result.is_error
         if not content and structured is not None:
             content = [{"type": "text", "text": json.dumps(structured)}]
-    elif isinstance(result, (TextContent, ImageContent, AudioContent, EmbeddedResource)):
+    elif isinstance(
+        result, (TextContent, ImageContent, AudioContent, EmbeddedResource, ResourceLink)
+    ):
         content = [_coerce_content_block(result)]
     elif isinstance(result, str):
         content = [{"type": "text", "text": result}]

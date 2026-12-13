@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import dataclasses
 import typing
 
 import pytest
@@ -93,6 +94,125 @@ def test_resource_link_full() -> None:
     assert r.type == "resource_link"
 
 
+def test_resource_link_to_dict_minimal_omits_optional_fields() -> None:
+    r = ResourceLink(uri="file:///data/report.pdf")
+    assert r.to_dict() == {"type": "resource_link", "uri": "file:///data/report.pdf"}
+
+
+def test_resource_link_to_dict_serialises_size_and_annotations() -> None:
+    r = ResourceLink(
+        uri="https://example.com/data.csv",
+        name="Sales Data",
+        title="Q1 Sales",
+        size=2048,
+        annotations=ResourceAnnotations(audience=["assistant"], priority=0.7),
+    )
+    assert r.to_dict() == {
+        "type": "resource_link",
+        "uri": "https://example.com/data.csv",
+        "name": "Sales Data",
+        "title": "Q1 Sales",
+        "size": 2048,
+        "annotations": {"audience": ["assistant"], "priority": 0.7},
+    }
+
+
+def test_resource_link_to_dict_empty_annotations_omitted() -> None:
+    r = ResourceLink(uri="file:///x", annotations=ResourceAnnotations())
+    assert "annotations" not in r.to_dict()
+
+
+def test_resource_link_size_zero_is_serialised() -> None:
+    r = ResourceLink(uri="file:///empty", size=0)
+    assert r.to_dict()["size"] == 0
+
+
+def test_resource_link_from_dict_round_trip() -> None:
+    wire = {
+        "type": "resource_link",
+        "uri": "https://example.com/x",
+        "name": "x",
+        "title": "X",
+        "description": "desc",
+        "mimeType": "text/plain",
+        "icons": [{"src": "https://example.com/x.png"}],
+        "size": 12,
+        "annotations": {"audience": ["user"], "priority": 0.4},
+    }
+    r = ResourceLink.from_dict(wire)
+    assert r.size == 12
+    assert r.title == "X"
+    assert r.icons == [{"src": "https://example.com/x.png"}]
+    assert isinstance(r.annotations, ResourceAnnotations)
+    assert r.annotations.audience == ["user"]
+    assert r.annotations.priority == 0.4
+    assert r.to_dict() == wire
+
+
+def test_resource_link_from_dict_minimal() -> None:
+    r = ResourceLink.from_dict({"uri": "file:///x"})
+    assert r.type == "resource_link"
+    assert r.size is None
+    assert r.annotations is None
+
+
+def test_resource_link_declares_every_resource_schema_field() -> None:
+    """``ResourceLink extends Resource``: a child must not model less than its parent.
+
+    Every field ``ResourceSchema`` declares must also be declared by
+    ``ResourceLink``.  An earlier bug of exactly this shape left ``ResourceLink``
+    without ``size``/``annotations`` while ``ResourceSchema`` had them.
+    """
+
+    #: Fields the link deliberately does not mirror.  Empty today — the spec's
+    #: only difference is that ``Resource`` makes ``name`` required and the link
+    #: keeps it optional for backwards compatibility.  Document a field here
+    #: rather than silently dropping it.
+    documented_subset: frozenset[str] = frozenset()
+
+    resource_fields = {f.name for f in dataclasses.fields(ResourceSchema)}
+    link_fields = {f.name for f in dataclasses.fields(ResourceLink)}
+    missing = resource_fields - link_fields - documented_subset
+    assert not missing, (
+        f"ResourceLink is missing Resource fields: {sorted(missing)}. "
+        "ResourceLink extends Resource, so add them (or add to documented_subset "
+        "with a comment explaining why)."
+    )
+
+
+def test_resource_link_and_resource_schema_agree_on_field_types() -> None:
+    """A shared field must have the same annotation in both types."""
+
+    resource_types = {f.name: f.type for f in dataclasses.fields(ResourceSchema)}
+    link_types = {f.name: f.type for f in dataclasses.fields(ResourceLink)}
+    for name in resource_types:
+        if name == "name":
+            # Deliberate: Resource.name is required, ResourceLink.name is not.
+            continue
+        assert link_types[name] == resource_types[name], (
+            f"{name!r} is {link_types[name]!r} on ResourceLink but "
+            f"{resource_types[name]!r} on ResourceSchema"
+        )
+
+
+def test_coerce_content_block_serialises_resource_link_fields() -> None:
+    from lauren_mcp.server._handlers import _coerce_content_block
+
+    link = ResourceLink(
+        uri="https://example.com/x",
+        name="x",
+        size=64,
+        annotations=ResourceAnnotations(audience=["user"]),
+    )
+    assert _coerce_content_block(link) == {
+        "type": "resource_link",
+        "uri": "https://example.com/x",
+        "name": "x",
+        "size": 64,
+        "annotations": {"audience": ["user"]},
+    }
+
+
 # ---------------------------------------------------------------------------
 # AnyContent union includes new types
 # ---------------------------------------------------------------------------
@@ -166,10 +286,15 @@ def test_tool_result_content_to_dict_text() -> None:
         content=[TextContent(text="result text")],
     )
     d = trc.to_dict()
-    assert d["tool_use_id"] == "call_1"
-    assert d["content"] == [{"type": "text", "text": "result text"}]
-    assert d["is_error"] is False
-    assert d["type"] == "tool_result"
+    # Wire keys are camelCase per the MCP schema; the Python attributes stay snake_case.
+    assert d == {
+        "type": "tool_result",
+        "toolUseId": "call_1",
+        "content": [{"type": "text", "text": "result text"}],
+        "isError": False,
+    }
+    assert "tool_use_id" not in d
+    assert "is_error" not in d
 
 
 def test_tool_result_content_to_dict_image() -> None:
@@ -187,26 +312,165 @@ def test_tool_result_content_to_dict_is_error() -> None:
         content=[TextContent(text="Error: not found")],
         is_error=True,
     )
-    assert trc.to_dict()["is_error"] is True
+    assert trc.to_dict()["isError"] is True
+    assert "is_error" not in trc.to_dict()
+
+
+def test_tool_result_content_structured_content_emitted_when_set() -> None:
+    trc = ToolResultContent(
+        tool_use_id="call_4",
+        content=[TextContent(text="{}")],
+        structured_content={"answer": 42},
+    )
+    d = trc.to_dict()
+    assert d["structuredContent"] == {"answer": 42}
+    # Omitted, not null, when unset.
+    assert "structuredContent" not in ToolResultContent(tool_use_id="call_4").to_dict()
 
 
 def test_tool_result_content_from_dict_round_trip() -> None:
     raw = {
         "type": "tool_result",
-        "tool_use_id": "call_1",
+        "toolUseId": "call_1",
         "content": [{"type": "text", "text": "hello"}],
-        "is_error": False,
+        "isError": False,
     }
     trc = ToolResultContent.from_dict(raw)
     assert trc.tool_use_id == "call_1"
     assert len(trc.content) == 1
     assert isinstance(trc.content[0], TextContent)
     assert trc.content[0].text == "hello"
+    # Round trip preserves the wire shape exactly.
+    assert trc.to_dict() == raw
+
+
+def test_tool_result_content_from_dict_accepts_snake_case() -> None:
+    # snake_case is tolerated on input for compatibility, never emitted.
+    raw = {
+        "type": "tool_result",
+        "tool_use_id": "call_1",
+        "content": [{"type": "text", "text": "hello"}],
+        "is_error": True,
+    }
+    trc = ToolResultContent.from_dict(raw)
+    assert trc.tool_use_id == "call_1"
+    assert trc.is_error is True
+    emitted = trc.to_dict()
+    assert emitted["toolUseId"] == "call_1"
+    assert emitted["isError"] is True
+    assert "tool_use_id" not in emitted
+    assert "is_error" not in emitted
+
+
+def test_tool_result_content_camel_case_wins_over_snake_case() -> None:
+    trc = ToolResultContent.from_dict({"toolUseId": "camel", "tool_use_id": "snake"})
+    assert trc.tool_use_id == "camel"
 
 
 def test_tool_result_content_from_dict_empty_content() -> None:
-    trc = ToolResultContent.from_dict({"tool_use_id": "x"})
+    trc = ToolResultContent.from_dict({"toolUseId": "x"})
     assert trc.content == []
+
+
+def test_tool_result_content_nested_in_sampling_message_wire_shape() -> None:
+    msg = SamplingMessage(
+        role="user",
+        content=ToolResultContent(
+            tool_use_id="call_9",
+            content=[TextContent(text="done")],
+            is_error=True,
+            structured_content={"ok": False},
+        ),
+    )
+    assert msg.to_dict() == {
+        "role": "user",
+        "content": {
+            "type": "tool_result",
+            "toolUseId": "call_9",
+            "content": [{"type": "text", "text": "done"}],
+            "isError": True,
+            "structuredContent": {"ok": False},
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Wire-key sweep: no to_dict() in _types.py may emit a snake_case key
+# ---------------------------------------------------------------------------
+
+
+def _dummy_value(annotation: object) -> object:
+    """Build a minimal valid value for *annotation* so a dataclass can be constructed."""
+    origin = typing.get_origin(annotation)
+    args = typing.get_args(annotation)
+    if origin is typing.Union or origin is typing.Literal:
+        for arg in args:
+            if arg is not type(None):
+                return _dummy_value(arg)
+        return None
+    if origin in (list, set, tuple):
+        return []
+    if origin is dict:
+        return {}
+    if annotation is bool:
+        return False
+    if annotation is int:
+        return 1
+    if annotation is float:
+        return 0.1
+    return "x"
+
+
+def _all_wire_types() -> list[type]:
+    """Every dataclass in ``_types.py`` that defines a ``to_dict``."""
+    import dataclasses as _dc
+    import inspect as _inspect
+
+    from lauren_mcp import _types
+
+    found: list[type] = []
+    for name, obj in vars(_types).items():
+        if (
+            _inspect.isclass(obj)
+            and obj.__module__ == _types.__name__
+            and _dc.is_dataclass(obj)
+            and callable(getattr(obj, "to_dict", None))
+        ):
+            found.append(obj)
+    return found
+
+
+def test_no_to_dict_emits_underscore_wire_keys() -> None:
+    """No wire dict from ``_types.py`` may carry a snake_case key.
+
+    The MCP schema is camelCase throughout; an underscore key is invisible to a
+    conforming peer.  This sweeps every type rather than the one instance of the
+    bug, so a new type that copies the old pattern fails here too.
+    """
+    import dataclasses as _dc
+    import typing as _typing
+
+    types = _all_wire_types()
+    assert types, "no wire dataclasses discovered"
+    failures: list[str] = []
+    for cls in types:
+        hints = _typing.get_type_hints(cls)
+        kwargs = {}
+        for f in _dc.fields(cls):
+            if f.default is not _dc.MISSING or f.default_factory is not _dc.MISSING:
+                continue
+            annotation = hints.get(f.name)
+            kwargs[f.name] = _dummy_value(annotation) if annotation is not None else "x"
+        try:
+            instance = cls(**kwargs)
+        except TypeError as exc:  # pragma: no cover - surfaces a new unconstructable type
+            failures.append(f"{cls.__name__}: could not construct ({exc})")
+            continue
+        wire = instance.to_dict()
+        bad = [key for key in wire if "_" in key]
+        if bad:
+            failures.append(f"{cls.__name__}: {bad}")
+    assert not failures, "snake_case wire keys: " + "; ".join(failures)
 
 
 # ---------------------------------------------------------------------------
@@ -471,7 +735,7 @@ def test_sampling_message_tool_result_to_dict() -> None:
     d = msg.to_dict()
     assert d["role"] == "user"
     assert d["content"]["type"] == "tool_result"
-    assert d["content"]["tool_use_id"] == "c1"
+    assert d["content"]["toolUseId"] == "c1"
 
 
 # ---------------------------------------------------------------------------
@@ -530,9 +794,9 @@ def test_sampling_message_list_content_to_dict() -> None:
         {"type": "tool_use", "id": "c1", "name": "f", "input": {"x": 1}},
         {
             "type": "tool_result",
-            "tool_use_id": "c1",
+            "toolUseId": "c1",
             "content": [{"type": "text", "text": "done"}],
-            "is_error": False,
+            "isError": False,
         },
     ]
 

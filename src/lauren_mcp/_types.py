@@ -313,13 +313,69 @@ class ResourceLink:
     the resource's content — it provides only the URI and optional metadata.
     The MCP client may choose to fetch the resource separately via
     ``resources/read`` if needed.
+
+    The spec declares ``ResourceLink extends Resource``, so every field
+    :class:`ResourceSchema` models is also accepted here.  ``annotations`` lets
+    a host tell the link's audience and priority, and ``size`` (contents in
+    bytes) lets it decide whether fetching the resource is worthwhile.
+
+    Deviation from ``Resource``: the spec makes ``name`` required, but this
+    field keeps its historical ``None`` default so existing callers do not
+    break; it is omitted from :meth:`to_dict` when unset.
     """
 
     uri: str
     name: str | None = None
     description: str | None = None
     mimeType: str | None = None
+    title: str | None = None
+    #: Optional sized icons (spec: ``ResourceLink extends Resource``, ``Icons``).
+    icons: list[Any] | None = None
+    #: Optional size of the resource's contents, in bytes.
+    size: int | None = None
+    #: Audience and priority hints for the linked resource.
+    annotations: ResourceAnnotations | None = None
     type: str = "resource_link"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise to the wire ``ResourceLink`` content block."""
+        out: dict[str, Any] = {"type": self.type, "uri": self.uri}
+        for key in (
+            "name",
+            "title",
+            "description",
+            "mimeType",
+            "icons",
+            "size",
+        ):
+            value = getattr(self, key)
+            if value is not None:
+                out[key] = value
+        if self.annotations is not None:
+            annotations = self.annotations.to_dict()
+            if annotations:
+                out["annotations"] = annotations
+        return out
+
+    @classmethod
+    def from_dict(cls, obj: dict[str, Any]) -> ResourceLink:
+        """Deserialise from a wire ``resource_link`` content block."""
+        annotations = obj.get("annotations")
+        return cls(
+            uri=obj.get("uri", ""),
+            name=obj.get("name"),
+            description=obj.get("description"),
+            mimeType=obj.get("mimeType"),
+            title=obj.get("title"),
+            icons=obj.get("icons"),
+            size=obj.get("size"),
+            annotations=(
+                ResourceAnnotations.from_dict(annotations)
+                if isinstance(annotations, dict)
+                else None
+            ),
+            type=obj.get("type", "resource_link"),
+        )
 
 
 #: Union alias for any content item that can appear in a tool result or message.
@@ -779,6 +835,9 @@ class ToolResultContent:
     is_error:
         Set to ``True`` when the tool call failed; the LLM can then decide
         how to proceed.
+    structured_content:
+        Optional structured result object (wire ``structuredContent``).  Omitted
+        from the wire unless set.
     type:
         Wire discriminator.  Always ``"tool_result"``; do not override.
     """
@@ -786,6 +845,7 @@ class ToolResultContent:
     tool_use_id: str
     content: list[TextContent | ImageContent] = field(default_factory=list)
     is_error: bool = False
+    structured_content: dict[str, Any] | None = None
     type: str = "tool_result"
 
     def to_dict(self) -> dict[str, Any]:
@@ -798,12 +858,17 @@ class ToolResultContent:
             if block.annotations is not None:
                 entry["annotations"] = block.annotations.to_dict()
             content_list.append(entry)
-        return {
+        # Wire keys are camelCase per the MCP 2025-11-25 schema.  The Python
+        # attribute names (`tool_use_id`, `is_error`) deliberately stay snake_case.
+        out: dict[str, Any] = {
             "type": self.type,
-            "tool_use_id": self.tool_use_id,
+            "toolUseId": self.tool_use_id,
             "content": content_list,
-            "is_error": self.is_error,
+            "isError": self.is_error,
         }
+        if self.structured_content is not None:
+            out["structuredContent"] = self.structured_content
+        return out
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any]) -> ToolResultContent:
@@ -826,10 +891,16 @@ class ToolResultContent:
                     )
                 else:
                     content.append(TextContent(text=block.get("text", ""), annotations=annotations))
+        # ``tool_use_id`` / ``is_error`` are the snake_case spellings this library
+        # shipped before the wire fix.  Accepted for compatibility with existing
+        # peers and fixtures; they are never emitted.
+        tool_use_id = obj.get("toolUseId", obj.get("tool_use_id", ""))
+        is_error = obj.get("isError", obj.get("is_error", False))
         return cls(
-            tool_use_id=obj.get("tool_use_id", ""),
+            tool_use_id=tool_use_id,
             content=content,
-            is_error=bool(obj.get("is_error", False)),
+            is_error=bool(is_error),
+            structured_content=obj.get("structuredContent"),
         )
 
 
