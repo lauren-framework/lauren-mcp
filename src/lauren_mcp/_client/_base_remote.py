@@ -337,6 +337,7 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
                     name=r.get("name", r["uri"]),
                     description=r.get("description"),
                     mimeType=r.get("mimeType"),
+                    size=r.get("size"),
                 )
                 for r in result.get("resources", [])
             ]

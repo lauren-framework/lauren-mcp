@@ -471,6 +471,9 @@ class ResourceSchema:
     title: str | None = None
     #: Optional sized icons (spec: `extends BaseMetadata, Icons`).
     icons: list[Any] | None = None
+    #: Optional size of the resource's contents, in bytes.  A host may use it to
+    #: decide whether to fetch the resource at all.
+    size: int | None = None
     annotations: ResourceAnnotations | None = None
 
 

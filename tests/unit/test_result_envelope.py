@@ -168,3 +168,68 @@ def test_mcp_server_cache_is_metadata_only() -> None:
 def test_mcp_server_rejects_bad_cache(bad: Any) -> None:
     with pytest.raises((TypeError, ValueError)):
         mcp_server("/mcp", cache=bad)
+
+
+_SI = {"name": "srv", "version": "1.2.3"}
+
+
+def test_modern_merges_server_info_into_meta() -> None:
+    out = stamp_result(_payload(), ProtocolEra.MODERN, server_info=_SI)
+    assert out["_meta"] == {"io.modelcontextprotocol/serverInfo": _SI}
+    # the payload's own keys are untouched
+    assert out["tools"] == _payload()["tools"]
+
+
+def test_handler_meta_survives_and_server_info_merges() -> None:
+    handler_meta = {"lauren-mcp/toolsetDigest": "sha256:abc", "custom": 1}
+    out = stamp_result({"tools": [], "_meta": handler_meta}, ProtocolEra.MODERN, server_info=_SI)
+    assert out["_meta"] == {**handler_meta, "io.modelcontextprotocol/serverInfo": _SI}
+    # the handler's dict is not mutated
+    assert handler_meta == {"lauren-mcp/toolsetDigest": "sha256:abc", "custom": 1}
+
+
+def test_handler_server_info_wins() -> None:
+    own = {"name": "mine", "version": "9"}
+    out = stamp_result(
+        {"_meta": {"io.modelcontextprotocol/serverInfo": own}},
+        ProtocolEra.MODERN,
+        server_info=_SI,
+    )
+    assert out["_meta"]["io.modelcontextprotocol/serverInfo"] == own
+
+
+def test_no_server_info_leaves_meta_absent() -> None:
+    assert "_meta" not in stamp_result(_payload(), ProtocolEra.MODERN)
+
+
+def test_legacy_with_server_info_is_byte_identical() -> None:
+    payload = _payload()
+    out = stamp_result(payload, ProtocolEra.LEGACY, server_info=_SI)
+    assert out is payload
+    assert json.dumps(out, sort_keys=True) == _LEGACY_LITERAL
+
+
+async def test_dispatch_stamps_server_info_on_modern_result() -> None:
+    d = McpDispatcher()
+    d.server_info_meta = _SI
+
+    async def handler(_p: dict[str, Any] | None) -> Any:
+        return {"tools": []}
+
+    d.register("tools/list", handler)
+    resp = await d.dispatch(JsonRpcRequest(id=1, method="tools/list", params=_MODERN))
+    assert isinstance(resp, JsonRpcResponse)
+    assert resp.result["_meta"]["io.modelcontextprotocol/serverInfo"] == _SI
+
+
+async def test_dispatch_legacy_has_no_server_info() -> None:
+    d = McpDispatcher()
+    d.server_info_meta = _SI
+
+    async def handler(_p: dict[str, Any] | None) -> Any:
+        return {"tools": []}
+
+    d.register("tools/list", handler)
+    resp = await d.dispatch(JsonRpcRequest(id=1, method="tools/list"))
+    assert isinstance(resp, JsonRpcResponse)
+    assert "_meta" not in resp.result

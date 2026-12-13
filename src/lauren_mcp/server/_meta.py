@@ -144,6 +144,9 @@ class McpResourceMeta:
     param_type_hints: dict[str, Any] = field(default_factory=dict)
     annotations: ResourceAnnotations | None = None
     title: str | None = None
+    #: Size of the resource's contents in bytes, advertised in ``resources/list``.
+    #: ``None`` omits the field.
+    size: int | None = None
     # --- Feature: pipe chains / FieldDescriptor validation ---
     pipe_chains: dict[str, list[Any]] = field(default_factory=dict)
     # --- Feature: BackgroundTasks injection ---

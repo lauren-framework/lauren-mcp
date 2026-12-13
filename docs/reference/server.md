@@ -951,10 +951,17 @@ One deliberate exception crosses eras: `tools/list` always carries
 [transport security](../guides/transport-security.md#toolset-digest-noticing-a-changed-tool-set)).
 `_meta` is base protocol, so no client should reject it.
 
+Every modern result also carries `_meta["io.modelcontextprotocol/serverInfo"]` — the
+same `{name, version}` the `server/discover` result puts there — merged into whatever
+`_meta` the handler already set (a handler's own value wins). The spec marks this a
+SHOULD; disable it with `McpServerModule.for_root(..., advertise_server_info=False)`.
+Legacy results are unchanged.
+
 ```json
 {"jsonrpc": "2.0", "id": 7, "result": {
   "tools": [{"name": "search", "inputSchema": {}}],
-  "resultType": "complete", "ttlMs": 60000, "cacheScope": "public"}}
+  "resultType": "complete", "ttlMs": 60000, "cacheScope": "public",
+  "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "MyServer", "version": "1.0.0"}}}}
 ```
 
 Declare the policy on the server; no handler changes:
