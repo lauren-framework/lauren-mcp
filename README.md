@@ -163,6 +163,8 @@
 
 **Source Code**: <a href="https://github.com/lauren-framework/lauren-mcp" target="_blank">https://github.com/lauren-framework/lauren-mcp</a>
 
+mcp-name: io.github.lauren-framework/lauren-mcp
+
 ---
 
 ## For AI Agents & Coding Assistants
@@ -195,13 +197,17 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 |---|---|
 | `pip install lauren-mcp` | Core: wire types + server decorators + stdio client |
 | `pip install "lauren-mcp[ws]"` | + WebSocket client (`websockets`) |
-| `pip install "lauren-mcp[http]"` | + HTTP+SSE client (`httpx` + `httpx-sse`) |
+| `pip install "lauren-mcp[http]"` | + HTTP+SSE and Streamable HTTP clients (`httpx` + `httpx-sse`) |
 | `pip install "lauren-mcp[pydantic]"` | + Pydantic model schemas (`pydantic>=2`) |
 | `pip install "lauren-mcp[msgspec]"` | + msgspec.Struct schemas (`msgspec`) |
 | `pip install "lauren-mcp[cli]"` | + `lmcp` CLI, Uvicorn, and all client transport dependencies |
 | `pip install "lauren-mcp[otel]"` | + OpenTelemetry tracing (`opentelemetry-api`) |
-| `pip install "lauren-mcp[jwt]"` | + JWKS token verification (`cryptography`, RS256/ES256) |
+| `pip install "lauren-mcp[jwt]"` | + RS256/ES256 token verification (`cryptography`) |
 | `pip install "lauren-mcp[all]"` | Everything, including the `lmcp` CLI |
+
+Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no upstream `mcp` SDK). See the
+[installation guide](https://lauren-framework.github.io/lauren-mcp/getting-started/installation/) for dependency advice and
+[SECURITY.md](SECURITY.md) for vulnerability reporting.
 
 ## MCP protocol versions
 
@@ -211,13 +217,14 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 | 2025-03-26 | Streamable HTTP | Supported |
 | 2025-06-18 | Streamable HTTP | Supported |
 | 2025-11-25 | Streamable HTTP | Supported (default) |
+| 2026-07-28 | Streamable HTTP (sessionless) | Supported: `server/discover`, result envelope, MRTR, `subscriptions/listen`, tasks extension |
 
 ## Server features
 
 - `@mcp_server(path, transport="ws")` — transport options: `"ws"`, `"sse"`, `"streamable"`, `"both"`, `"all"`
 - `@mcp_tool(title=, annotations=ToolAnnotations(...), timeout=30.0, tags={"search"}, output_schema=MyModel, structured_output=True)`
-- `@mcp_resource(uri_template, mime_type=...)` with RFC 6570 extensions (`{+path}`, `{?page,size}`)
-- `@mcp_prompt(title=)`, `@mcp_completion(target, argument)`, `@mcp_lifespan`
+- `@mcp_resource(uri_template, mime_type=...)` with RFC 6570 extensions (`{+path}`, `{?page,size}`); a templated URI is served by `resources/templates/list` (not `resources/list`)
+- `@mcp_prompt(title=)`, `@mcp_completion(target, argument)`, `@mcp_lifespan()`
 - `McpToolContext` injection — `ctx.report_progress()`, `ctx.log/debug/info/warning/error()`, `ctx.sample()`, `ctx.elicit()`, `ctx.elicit_url()`, `ctx.cancel_requested`
 - Rich schema generation: Pydantic, msgspec.Struct, `@dataclass`, TypedDict, Literal, `Annotated+Field`
 - Binary resources: `bytes` return → auto base64 blob; `BlobResource`, `ResourceResult`
@@ -231,6 +238,10 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 - `@set_metadata(key, value)` per tool for guard-readable configuration
 - Class-level guards, interceptors, and middleware via Lauren pipeline — `@use_guards`, `@use_interceptors`
 - DNS rebinding protection: `TransportSecuritySettings`
+- Opt-in bearer-token enforcement on Streamable HTTP: `OAuthSettings(verifier=..., resource_policy=ResourcePolicy(...))`
+  rejects tokens whose audience does not name this server (RFC 8707). **By default the server does not
+  authenticate callers**: serving `.well-known/oauth-protected-resource` only describes the resource, so
+  put a gateway in front of it or enable the verifier. See [Authorization](docs/guides/authorization.md)
 - SSE event store: `InMemoryEventStore` for resumable connections
 - OpenTelemetry tracing: `instrument_otel=True` on `for_root()`
 - CLI: `lmcp run`, `lmcp dev`, `lmcp inspect`, `lmcp call`, `lmcp install`
@@ -238,13 +249,18 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 ## Client features
 
 - `McpServer.stdio()`, `McpServer.ws()`, `McpServer.http()` (legacy SSE), `McpServer.streamable_http()` (MCP 2025-03-26+)
-- All factories accept: `protocol_version=`, `roots=`, `progress_handler=`, `log_handler=`, `list_changed_handler=`, `sampling_handler=`, `elicitation_handler=`, `resource_updated_handler=`
+- All factories accept: `protocol_version=`, `roots=`, `progress_handler=`, `log_handler=`, `list_changed_handler=`, `sampling_handler=`, `elicitation_handler=`, `url_elicitation=`, `resource_updated_handler=`
+- `url_elicitation=True` (with an `elicitation_handler`) advertises URL-mode elicitation, so a server may call `ctx.elicit_url()` against this client; the default declares form mode only
 - `client.protocol_version` property after `connect()`
 - `client.on_progress/on_log/on_list_changed/on_resource_updated()` return an unsubscribe callable
 - `client.subscribe_resource(uri)`, `client.unsubscribe_resource(uri)`
 - `client.set_logging_level(level)` — 8 severity levels
 - `client.complete(ref, argument)`
-- `ClientCredentialsProvider` for OAuth client credentials flow
+- `ClientCredentialsProvider` for OAuth client credentials flow; pass `resource=` (RFC 8707) so the token is
+  bound to one server (`McpServer.streamable_http(url, auth=provider, resource=url)`)
+- `fetch_client_metadata()` fetches and validates a Client ID Metadata Document (CIMD, the registration path
+  recommended by MCP `2026-07-28`). Dynamic client registration is deprecated in `2026-07-28` (at least a
+  12-month removal window) and is not implemented; use CIMD instead
 
 ## `lmcp` CLI
 
@@ -287,6 +303,34 @@ the process from a different working directory:
 lmcp install my_server.py --client claude
 lmcp install my_server.py --client cursor --name my-server
 ```
+
+Generate a manifest for the official MCP Registry (schema revision
+`2025-12-11`) straight from the decorated class, then validate it offline before
+publishing with `mcp-publisher`:
+
+```bash
+lmcp registry-init my_server.py:WeatherServer --url https://weather.acme.com \
+  --env ACME_LOG_LEVEL --env-secret ACME_API_KEY --out server.json
+lmcp registry-init my_server.py:WeatherServer --stdio --package-identifier my-server
+lmcp registry-validate server.json --check-pypi --strict
+```
+
+`registry-init` derives the description from the class docstring and tool titles,
+the version from installed package metadata, and the name from `[project.urls]`
+(`io.github.<owner>/<repo>`); the name must be reverse-DNS with exactly one `/`.
+It emits `remotes[]` for Streamable HTTP and `packages[]` for `--stdio` (never
+both unless `--both`), and `--env` / `--env-secret` declare environment config,
+with `isSecret: true` for secrets so a value can never be inlined. Both commands
+take `--dry-run`, which prints the manifest and the `mcp-publisher` command and
+writes nothing.
+
+`registry-validate` exits `0` (clean) or `1` (errors). Version drift and
+secret-looking env names are warnings, escalated by `--strict`; `--check-pypi`
+requires the `mcp-name: <name>` line in `README.md` (npm uses `mcpName` in
+`package.json`). Ownership of the namespace is proven through `mcp-publisher`
+with one of `dns`, `http`, `github`, `github-oidc`, `github-at` or `anonymous`;
+registry versions are immutable and `isLatest` is server-side, so a bad publish
+cannot be edited in place — validate in CI before every release.
 
 ## Per-tool decorators
 
@@ -332,7 +376,7 @@ from lauren import LaurenFactory, module
 
 @mcp_server("/mcp")
 class CatalogueServer:
-    @mcp_lifespan
+    @mcp_lifespan()
     async def lifespan(self):
         db = await connect_db()
         try:
@@ -439,7 +483,7 @@ mcp_server(path, transport="ws", name=, version=, description=)
 mcp_tool(title=, annotations=, timeout=, tags=, meta=, output_schema=, structured_output=)
 mcp_resource(uri_template, mime_type=, title=, annotations=)
 mcp_prompt(title=)
-mcp_lifespan
+mcp_lifespan()
 mcp_completion(target, argument)
 
 # Module
@@ -456,7 +500,7 @@ McpServerModule.for_root(
 
 # Client factories (all accept protocol_version=, roots=, progress_handler=,
 #   log_handler=, list_changed_handler=, sampling_handler=,
-#   elicitation_handler=, resource_updated_handler=)
+#   elicitation_handler=, url_elicitation=, resource_updated_handler=)
 McpServer.stdio(command, env=, max_retries=)
 McpServer.ws(url, ...)
 McpServer.http(url, ...)           # legacy SSE (MCP 2024-11-05)
@@ -483,7 +527,7 @@ ctx.sample(messages, model_preferences=, tools=, tool_choice=, max_tool_iteratio
 ctx.elicit(schema, message=)
 ctx.elicit_url(url, message=)
 ctx.cancel_requested               # asyncio.Event
-ctx.lifespan_context               # dict yielded by @mcp_lifespan
+ctx.lifespan_context               # dict yielded by @mcp_lifespan()
 
 # Wire types (selection)
 ToolSchema, ToolAnnotations, ToolCallParams, ToolResult, ToolOutput
