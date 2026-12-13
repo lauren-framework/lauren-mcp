@@ -8,7 +8,7 @@ Package: lauren-mcp
 Version: 1.0.0
 Status: Beta (Development Status :: 4 - Beta)
 Source: https://github.com/lauren-framework/lauren-mcp
-Docs: https://lauren-framework.github.io/lauren-mcp/
+Docs: https://mcp.lauren.uvwx.ai/
 PyPI: https://pypi.org/project/lauren-mcp/
 
 ---

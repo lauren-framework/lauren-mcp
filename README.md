@@ -99,10 +99,10 @@
 
 <p align="center">
 <a href="https://modelcontextprotocol.io">
-    <img src="https://img.shields.io/badge/MCP-2025--11--25-6E56CF.svg" alt="MCP 2025-11-25">
+    <img src="https://img.shields.io/badge/MCP-2026--07--28-6E56CF.svg" alt="MCP 2026-07-28 (default)">
 </a>
 <a href="https://modelcontextprotocol.io">
-    <img src="https://img.shields.io/badge/MCP-2024--11--05%20·%202025--03--26%20·%202025--06--18-94A3B8.svg" alt="MCP supported versions">
+    <img src="https://img.shields.io/badge/MCP-serves%205%20revisions-94A3B8.svg" alt="MCP supported versions">
 </a>
 <a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
     <img src="https://img.shields.io/badge/transport-Streamable%20HTTP-22C55E.svg" alt="Streamable HTTP">
@@ -159,7 +159,7 @@
 
 ---
 
-**Documentation**: <a href="https://lauren-framework.github.io/lauren-mcp/" target="_blank">https://lauren-framework.github.io/lauren-mcp/</a>
+**Documentation**: <a href="https://mcp.lauren.uvwx.ai/" target="_blank">https://mcp.lauren.uvwx.ai/</a>
 
 **Source Code**: <a href="https://github.com/lauren-framework/lauren-mcp" target="_blank">https://github.com/lauren-framework/lauren-mcp</a>
 
@@ -206,7 +206,7 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 | `pip install "lauren-mcp[all]"` | Everything, including the `lmcp` CLI |
 
 Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no upstream `mcp` SDK). See the
-[installation guide](https://lauren-framework.github.io/lauren-mcp/getting-started/installation/) for dependency advice and
+[installation guide](https://mcp.lauren.uvwx.ai/docs/2.1.0/getting-started) for dependency advice and
 [SECURITY.md](SECURITY.md) for vulnerability reporting.
 
 ## MCP protocol versions
@@ -468,12 +468,13 @@ OPENAI_API_KEY=<key> uv run --extra client python examples/filesystem/client.py
 
 ## Documentation
 
-- [Getting Started](https://lauren-framework.github.io/lauren-mcp/getting-started/)
-- [MCP Server guide](https://lauren-framework.github.io/lauren-mcp/guides/mcp-server/)
-- [MCP Client guide](https://lauren-framework.github.io/lauren-mcp/guides/mcp-client/)
-- [Agent Tools guide](https://lauren-framework.github.io/lauren-mcp/guides/mcp-agent-tools/)
-- [Testing guide](https://lauren-framework.github.io/lauren-mcp/guides/testing/)
-- [API Reference](https://lauren-framework.github.io/lauren-mcp/reference/)
+- [Getting started](https://mcp.lauren.uvwx.ai/docs/2.1.0/getting-started)
+- [Server guide](https://mcp.lauren.uvwx.ai/docs/2.1.0/server)
+- [Client guide](https://mcp.lauren.uvwx.ai/docs/2.1.0/client)
+- [Tool context](https://mcp.lauren.uvwx.ai/docs/2.1.0/tool-context)
+- [CLI](https://mcp.lauren.uvwx.ai/docs/2.1.0/cli)
+- [API reference](https://mcp.lauren.uvwx.ai/docs/2.1.0/api-reference)
+- [Changelog](https://mcp.lauren.uvwx.ai/docs/2.1.0/changelog)
 
 ## API summary
 
