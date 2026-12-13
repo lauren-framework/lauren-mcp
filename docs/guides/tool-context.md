@@ -320,6 +320,33 @@ messages = [
 The same union is accepted in a `CreateMessageResult`, so a client that answers
 with several blocks does not crash `ctx.sample()`.
 
+To continue an agentic loop, send the model's `ToolUseContent` back with a
+`ToolResultContent` in a user-role message:
+
+```python
+from lauren_mcp import SamplingMessage, TextContent, ToolResultContent, ToolUseContent
+
+messages.append(
+    SamplingMessage(role="assistant", content=ToolUseContent(id="c1", name="lookup", input={}))
+)
+messages.append(
+    SamplingMessage(
+        role="user",
+        content=ToolResultContent(
+            tool_use_id="c1",
+            content=[TextContent(text="42")],
+            structured_content={"answer": 42},   # optional
+            is_error=False,
+        ),
+    )
+)
+```
+
+`ToolResultContent` keeps the Python attribute names `tool_use_id` / `is_error`
+snake_case, but serialises to the schema's camelCase (`toolUseId`, `isError`,
+`structuredContent`).  `from_dict()` also accepts the old snake_case spelling for
+compatibility, so fixtures and peers that predate the fix keep working.
+
 ### Elicitation policies, validation and privacy
 
 `ctx.elicit()` accepts an optional `policy(message, schema)` callback, a
