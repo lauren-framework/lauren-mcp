@@ -200,6 +200,7 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 | `pip install "lauren-mcp[msgspec]"` | + msgspec.Struct schemas (`msgspec`) |
 | `pip install "lauren-mcp[cli]"` | + `lmcp` CLI, Uvicorn, and all client transport dependencies |
 | `pip install "lauren-mcp[otel]"` | + OpenTelemetry tracing (`opentelemetry-api`) |
+| `pip install "lauren-mcp[jwt]"` | + JWKS token verification (`cryptography`, RS256/ES256) |
 | `pip install "lauren-mcp[all]"` | Everything, including the `lmcp` CLI |
 
 ## MCP protocol versions
