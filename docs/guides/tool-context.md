@@ -296,9 +296,29 @@ async def summarise(self, text: str, ctx: McpToolContext) -> str:
         ],
         max_tokens=256,
     )
-    # result.content is a TextContent | ImageContent
-    return result.content.text
+    # result.content is a content block or a list of them; `result.text` joins
+    # the text blocks (and is "" for image-only replies).
+    return result.text
 ```
+
+A `SamplingMessage.content` may also be a list of content blocks — text, image,
+audio, tool use or tool result — matching the schema's
+`SamplingMessageContentBlock | SamplingMessageContentBlock[]`:
+
+```python
+messages = [
+    SamplingMessage(
+        role="user",
+        content=[
+            TextContent(text="What is in this image?"),
+            ImageContent(data=base64_png, mimeType="image/png"),
+        ],
+    )
+]
+```
+
+The same union is accepted in a `CreateMessageResult`, so a client that answers
+with several blocks does not crash `ctx.sample()`.
 
 ### Elicitation policies, validation and privacy
 
