@@ -544,7 +544,12 @@ tool exists. The 2026 spelling — `clientCapabilities.extensions:
 honoured, but `params.task` is what creates the task either way.
 
 A request without `params.task` blocks and returns its normal result, and so
-does one whose `tasks.requests` omits `tools`. Two caveats worth knowing:
+does one whose `tasks.requests` omits `tools`. `tools/list` advertises the
+declaration as `"execution": {"taskSupport": "optional"}`; a plain tool omits
+`execution` (the spec default is `"forbidden"`). A tool that can only answer
+through a task uses `@mcp_tool(task_required=True)` (implies `task=True`,
+advertises `"required"`, and refuses a non-task peer with `-32021`). Two
+caveats worth knowing:
 
 - The **gate** is ordered: the current request's capabilities first, then the
   connection's (`initialize` at stdio/SSE/WS, the session on Streamable HTTP).

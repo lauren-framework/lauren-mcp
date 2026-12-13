@@ -20,6 +20,7 @@ from lauren_mcp._types import (
     JsonRpcResponse,
     PromptSchema,
     ResourceSchema,
+    ToolExecution,
     ToolSchema,
     parse_message,
 )
@@ -425,6 +426,11 @@ class McpStdioClient(_ClientFeaturesMixin, McpClientProtocol):
                     name=t["name"],
                     description=t.get("description", ""),
                     inputSchema=t.get("inputSchema", {}),
+                    execution=(
+                        ToolExecution.from_dict(execution)
+                        if isinstance(execution := t.get("execution"), dict)
+                        else None
+                    ),
                 )
                 for t in result.get("tools", [])
             ]

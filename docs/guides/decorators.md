@@ -242,11 +242,37 @@ retention in milliseconds) **and** the client must have negotiated task support 
 `2026-07-28` extension map `io.modelcontextprotocol/tasks` is honoured too). Then
 `tools/call` returns `{"task": {"taskId": "...", "status": "working", "ttl": 60000}}`
 immediately and the work runs off the request path; the client polls `tasks/get`,
-enumerates with `tasks/list`, and stops it with `tasks/cancel`. A client that did not
+enumerates with `tasks/list`, and stops it with `tasks/cancel`. The requested `ttl` is
+honoured as retention: once it elapses the record is discarded, and `tasks/get`,
+`tasks/cancel` and `tasks/result` then answer `-32602` ("no such task") while
+`tasks/list` no longer includes it. There is no `expired` status — the schema's
+`TaskStatus` union has none — so an expired task is simply gone, not tombstoned.
+`"ttl": null` (or omitting it) means unlimited retention. A client that did not
 ask — no `params.task`, or a `tasks.requests` that omits `tools` — gets today's
 blocking result, unchanged. Failures are recorded as `status: "failed"` rather than
 hanging. The server advertises `capabilities.tasks` in `initialize` and
 `server/discover` when any tool declares `task=True`.
+
+A client discovers which tools are task-capable from `tools/list` itself: a `task=True`
+tool carries `"execution": {"taskSupport": "optional"}` (it *may* run as a task), while a
+plain tool omits `execution` — the spec's default there is `"forbidden"`. When the tool
+cannot answer synchronously at all, say so with `task_required=True`:
+
+```python
+@mcp_tool(task_required=True)
+async def transcode(self, path: str) -> str:
+    """Only ever answers through a task; a non-task peer gets a -32021 refusal."""
+    ...
+```
+
+`task_required=True` implies `task=True` and advertises
+`"execution": {"taskSupport": "required"}`. A `tools/call` that will not run as a task —
+one with no `params.task`, or from a peer that did not negotiate
+`capabilities.tasks.requests.tools.call` — receives a `-32021`
+(`MissingRequiredClientCapability`) rather than a blocking call; use it only when the
+synchronous path genuinely cannot exist.
+`task=True` stays boolean for compatibility; adding `task_required=True` (rather than
+accepting a string in `task=`) keeps the existing call sites and their type unchanged.
 
 ### Output schema
 
