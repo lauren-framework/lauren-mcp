@@ -41,8 +41,10 @@ _SESSION_HEADER = "mcp-session-id"
 # ---------------------------------------------------------------------------
 
 
-def test_latest_version_is_2025_11_25():
-    assert LATEST == "2025-11-25"
+def test_latest_version_is_the_modern_revision():
+    # 2026-07-28 is fully served and is the default; a legacy peer negotiates
+    # LEGACY_LATEST instead.
+    assert LATEST == "2026-07-28"
 
 
 def test_supported_contains_2025_06_18():

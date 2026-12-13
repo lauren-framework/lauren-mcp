@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from lauren_mcp._mcp_version import LATEST
+from lauren_mcp._mcp_version import LATEST, LEGACY_LATEST
 
 ROOT = Path(__file__).resolve().parents[3]
 SCENARIOS_FILE = ROOT / "tests" / "conformance" / "scenarios.toml"
@@ -43,7 +43,9 @@ class Scenario:
     pins: str
     assertion: str
     kind: str = "rpc"
-    version: str = LATEST
+    # Explicit revision to request; ``None`` means "the newest revision of this
+    # scenario's era" (LATEST for modern, LEGACY_LATEST for legacy).
+    version: str | None = None
     method: str = "initialize"
     params: dict[str, Any] | None = None
     spec_assertion: str | None = None
@@ -76,7 +78,7 @@ def load_scenarios(path: Path = SCENARIOS_FILE) -> tuple[dict[str, Any], list[Sc
                 pins=raw["pins"],
                 assertion=raw["assert"],
                 kind=raw.get("kind", "rpc"),
-                version=raw.get("version", LATEST),
+                version=raw.get("version"),
                 method=raw.get("method", "initialize"),
                 params=raw.get("params"),
                 spec_assertion=raw.get("spec_assert"),
@@ -241,6 +243,20 @@ class _HttpClient:
         pass
 
 
+
+def _revision_for(scenario: Scenario) -> str:
+    """The protocol revision a scenario requests.
+
+    An explicit ``version`` wins.  Otherwise the newest revision *of that scenario's
+    era*: ``LATEST`` for modern, ``LEGACY_LATEST`` for legacy.  Falling back to
+    ``LATEST`` for a legacy scenario would ask for a modern revision over an
+    ``initialize`` handshake, which is a dialect mismatch, not a legacy test.
+    """
+    if scenario.version:
+        return scenario.version
+    return LEGACY_LATEST if scenario.era == "legacy" else LATEST
+
+
 def _handshake(client: Any, version: str, capabilities: dict[str, Any] | None = None) -> Any:
     result = client.request(
         "initialize",
@@ -273,7 +289,7 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
         status, hdrs, payload = client.send(sc.http_method, headers, body)
         return {"status": status, "response_headers": hdrs, "body": _wrap(payload)}
     if sc.kind == "cancel":
-        _handshake(client, sc.version)
+        _handshake(client, _revision_for(sc))
         outcome: dict[str, Any] = {}
 
         def call() -> None:
@@ -319,7 +335,7 @@ def _execute(sc: Scenario, client: Any) -> dict[str, Any]:
             }
         except RpcError as exc:
             return {"first": _wrap(first), "result": None, "error": _wrap(exc.error)}
-    init = _handshake(client, sc.version, sc.capabilities)
+    init = _handshake(client, _revision_for(sc), sc.capabilities)
     # A JSON-RPC error is a legitimate observation, not a broken scenario: the modern
     # and mrtr kinds already expose `error`, so the legacy kind does too. Without this
     # only a *successful* legacy reply could be asserted.
