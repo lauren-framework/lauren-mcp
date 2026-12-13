@@ -730,6 +730,9 @@ class ToolResultContent:
     is_error:
         Set to ``True`` when the tool call failed; the LLM can then decide
         how to proceed.
+    structured_content:
+        Optional structured result object (wire ``structuredContent``).  Omitted
+        from the wire unless set.
     type:
         Wire discriminator.  Always ``"tool_result"``; do not override.
     """
@@ -737,6 +740,7 @@ class ToolResultContent:
     tool_use_id: str
     content: list[TextContent | ImageContent] = field(default_factory=list)
     is_error: bool = False
+    structured_content: dict[str, Any] | None = None
     type: str = "tool_result"
 
     def to_dict(self) -> dict[str, Any]:
@@ -748,12 +752,17 @@ class ToolResultContent:
                 content_list.append(
                     {"type": "image", "data": block.data, "mimeType": block.mimeType}
                 )
-        return {
+        # Wire keys are camelCase per the MCP 2025-11-25 schema.  The Python
+        # attribute names (`tool_use_id`, `is_error`) deliberately stay snake_case.
+        out: dict[str, Any] = {
             "type": self.type,
-            "tool_use_id": self.tool_use_id,
+            "toolUseId": self.tool_use_id,
             "content": content_list,
-            "is_error": self.is_error,
+            "isError": self.is_error,
         }
+        if self.structured_content is not None:
+            out["structuredContent"] = self.structured_content
+        return out
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any]) -> ToolResultContent:
@@ -770,10 +779,16 @@ class ToolResultContent:
                     )
                 else:
                     content.append(TextContent(text=block.get("text", "")))
+        # ``tool_use_id`` / ``is_error`` are the snake_case spellings this library
+        # shipped before the wire fix.  Accepted for compatibility with existing
+        # peers and fixtures; they are never emitted.
+        tool_use_id = obj.get("toolUseId", obj.get("tool_use_id", ""))
+        is_error = obj.get("isError", obj.get("is_error", False))
         return cls(
-            tool_use_id=obj.get("tool_use_id", ""),
+            tool_use_id=tool_use_id,
             content=content,
-            is_error=bool(obj.get("is_error", False)),
+            is_error=bool(is_error),
+            structured_content=obj.get("structuredContent"),
         )
 
 

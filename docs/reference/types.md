@@ -573,6 +573,32 @@ The content blocks the schema permits inside a `SamplingMessage` (and therefore 
 
 ---
 
+### `ToolResultContent`
+
+```python
+@dataclass
+class ToolResultContent:
+    tool_use_id: str
+    content: list[TextContent | ImageContent] = field(default_factory=list)
+    is_error: bool = False
+    structured_content: dict[str, Any] | None = None
+    type: str = "tool_result"
+
+    def to_dict(self) -> dict[str, Any]: ...
+
+    @classmethod
+    def from_dict(cls, obj: dict[str, Any]) -> ToolResultContent: ...
+```
+
+The result of a prior tool invocation, placed in a `role="user"` `SamplingMessage`
+to continue an agentic loop after a `ToolUseContent`.  The Python attributes are
+snake_case, but `to_dict()` emits the schema's camelCase keys — `toolUseId`,
+`isError`, and `structuredContent` (only when set).  `from_dict()` also accepts the
+legacy snake_case `tool_use_id` / `is_error` spellings for compatibility; it never
+emits them.
+
+---
+
 ### `SamplingMessage`
 
 ```python

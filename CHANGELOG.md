@@ -61,6 +61,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`ToolResultContent` put snake_case keys on the wire.** `to_dict()` emitted
+  `tool_use_id` and `is_error` where the `2025-11-25` schema requires `toolUseId` and
+  `isError`, so a conforming peer reading a tool result inside a sampling message saw
+  neither — corrupting the agentic loop it was meant to continue. It now emits
+  `toolUseId` and `isError`, and models the schema's optional `structuredContent`
+  (`structured_content`), emitted only when set. `from_dict()` accepts both spellings,
+  preferring camelCase, so existing peers and fixtures keep parsing; the snake_case
+  spelling is never emitted. Python attribute names are unchanged.
+
 - **`tools/list` did not advertise `execution.taskSupport`, so a conforming client
   could not discover which tools run as tasks.** The wire `Tool` interface carries an
   optional `execution: {taskSupport: "forbidden" | "optional" | "required"}`, and the
