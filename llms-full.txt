@@ -719,6 +719,7 @@ class MrtrStateCodec:
 ```python
 @dataclass(frozen=True)
 class ToolAnnotations:
+    title: str | None = None      # human-readable display name
     readOnlyHint: bool = False    # tool does not modify state
     destructiveHint: bool = True  # changes cannot be undone (conservative default)
     idempotentHint: bool = False  # repeated calls produce same result
@@ -727,7 +728,8 @@ class ToolAnnotations:
 
 Behavioural hints transmitted to AI clients in `tools/list`. Clients use them to
 decide confirmation UX (e.g. ask before calling a destructive tool). The defaults
-follow the MCP specification's conservative assumptions.
+follow the MCP specification's conservative assumptions. `title`, when set, takes
+precedence over the tool's `name` in a UI and is omitted from the wire when `None`.
 
 ```python
 from lauren_mcp import mcp_tool, ToolAnnotations
@@ -1778,14 +1780,17 @@ Type alias for MCP audience roles. Used in `ResourceAnnotations.audience` and
 class ResourceAnnotations:
     audience: list[Role] | None = None  # intended readers; None means unrestricted
     priority: float | None = None       # relevance weight in [0.0, 1.0]
+    lastModified: str | None = None     # ISO 8601, e.g. "2025-01-12T15:00:58Z"
 ```
 
-Annotations attached to an MCP resource for UI and routing hints. Pass to
-`@mcp_resource(annotations=...)`.
+The spec's `Annotations` shape, attached to an MCP resource (pass to
+`@mcp_resource(annotations=...)`) or to any content block (`annotations=` on
+`TextContent`, `ImageContent`, `AudioContent`, `EmbeddedResource`).
 
-- `audience`: Restricts which roles should see the resource (`"user"`, `"assistant"`).
+- `audience`: Restricts which roles should see the item (`"user"`, `"assistant"`).
 - `priority`: Relevance weight in `[0.0, 1.0]`; higher means higher priority.
   Raises `ValueError` if outside the valid range.
+- `lastModified`: ISO 8601 timestamp of the item's last change; omitted when unset.
 
 ```python
 from lauren_mcp import ResourceAnnotations
@@ -1836,9 +1841,13 @@ Descriptor for a single MCP prompt as returned by `prompts/list`.
 class TextContent:
     type: Literal["text"]   # always "text"
     text: str
+    annotations: ResourceAnnotations | None = None
 ```
 
-A plain-text content block. The most common return type from tool calls.
+A plain-text content block. The most common return type from tool calls. The
+optional `annotations` (schema `Annotations`) carries `audience` (`"user"` /
+`"assistant"`), `priority` in `[0, 1]` and `lastModified`; it is emitted only when
+set. `ImageContent`, `AudioContent` and `EmbeddedResource` accept the same field.
 
 **Example**
 
@@ -1858,9 +1867,11 @@ class ImageContent:
     type: Literal["image"]   # always "image"
     data: str                # base-64 encoded image bytes
     mimeType: str            # e.g. "image/png", "image/jpeg"
+    annotations: ResourceAnnotations | None = None
 ```
 
 A base-64 encoded image content block. Returned by tools that produce images.
+`annotations` as for `TextContent`.
 
 ---
 
@@ -1871,11 +1882,12 @@ A base-64 encoded image content block. Returned by tools that produce images.
 class EmbeddedResource:
     type: Literal["resource"]   # always "resource"
     resource: TextResourceContents | BlobResourceContents
+    annotations: ResourceAnnotations | None = None
 ```
 
 An embedded resource returned inside a tool call result. `TextResourceContents` has
 `uri: str` and `text: str`; `BlobResourceContents` has `uri: str` and `blob: str`
-(base-64 encoded).
+(base-64 encoded). `annotations` as for `TextContent`.
 
 ---
 
@@ -1887,6 +1899,7 @@ class AudioContent:
     data: str      # base64-encoded audio bytes
     mimeType: str  # e.g. "audio/wav", "audio/mpeg", "audio/ogg"
     type: str = "audio"
+    annotations: ResourceAnnotations | None = None
 
     @classmethod
     def from_bytes(cls, data: bytes, mime_type: str = "audio/wav") -> AudioContent: ...
@@ -1894,7 +1907,7 @@ class AudioContent:
 
 A base64-encoded audio content block. Returned by tools that produce audio output.
 Use `AudioContent.from_bytes(raw_audio, "audio/wav")` to construct from raw bytes
-without manually base64-encoding.
+without manually base64-encoding. `annotations` as for `TextContent`.
 
 ---
 
@@ -2028,10 +2041,16 @@ corresponding MCP feature.
 class Implementation:
     name: str
     version: str
+    icons: list[Icon] | None = None
+    description: str | None = None    # what this implementation does
+    websiteUrl: str | None = None     # URL of its website
 ```
 
 Identifies a client or server implementation in the MCP handshake messages.
 For `lauren-mcp` servers the default is `Implementation(name="lauren-mcp", version=<package version>)`.
+`description` and `websiteUrl` are optional and serialised only when set; they appear
+in `initialize`'s `serverInfo` and in `server/discover`, and a client reads a peer's
+full identity from `client.server_info`.
 
 ---
 

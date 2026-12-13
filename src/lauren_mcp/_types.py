@@ -191,12 +191,35 @@ class Icon:
 
 @dataclass
 class Implementation:
-    """Name/version pair identifying a software implementation."""
+    """Name/version pair identifying a software implementation.
+
+    Also carries the optional ``description`` and ``websiteUrl`` the schema
+    defines on ``Implementation``, so a server can describe itself in
+    ``initialize`` / ``server/discover`` and a client can describe itself in
+    ``clientInfo``.
+    """
 
     name: str
     version: str
     #: Optional sized icons (spec ``Implementation extends BaseMetadata, Icons``).
     icons: list[Any] | None = None
+    #: Optional human-readable description of what this implementation does.
+    description: str | None = None
+    #: Optional URL of the implementation's website (spec: URI).
+    websiteUrl: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise to the wire shape, omitting unset optional fields."""
+        out: dict[str, Any] = {"name": self.name, "version": self.version}
+        if self.description is not None:
+            out["description"] = self.description
+        if self.websiteUrl is not None:
+            out["websiteUrl"] = self.websiteUrl
+        if self.icons is not None:
+            out["icons"] = [
+                icon.to_dict() if hasattr(icon, "to_dict") else icon for icon in self.icons
+            ]
+        return out
 
 
 # ---------------------------------------------------------------------------
@@ -236,6 +259,8 @@ class TextContent:
 
     text: str
     type: str = "text"
+    #: Optional annotations (audience / priority / lastModified); omit when unset.
+    annotations: ResourceAnnotations | None = None
 
 
 @dataclass
@@ -245,6 +270,8 @@ class ImageContent:
     data: str
     mimeType: str
     type: str = "image"
+    #: Optional annotations (audience / priority / lastModified); omit when unset.
+    annotations: ResourceAnnotations | None = None
 
 
 @dataclass
@@ -253,6 +280,8 @@ class EmbeddedResource:
 
     resource: Any  # ResourceContent or similar — forward ref ok
     type: str = "resource"
+    #: Optional annotations (audience / priority / lastModified); omit when unset.
+    annotations: ResourceAnnotations | None = None
 
 
 @dataclass
@@ -267,6 +296,8 @@ class AudioContent:
     data: str  # base64-encoded audio bytes
     mimeType: str  # e.g. "audio/wav"
     type: str = "audio"
+    #: Optional annotations (audience / priority / lastModified); omit when unset.
+    annotations: ResourceAnnotations | None = None
 
     @classmethod
     def from_bytes(cls, data: bytes, mime_type: str = "audio/wav") -> AudioContent:
@@ -306,14 +337,19 @@ class ToolAnnotations:
 
     Field defaults follow the MCP specification's conservative assumptions:
     a tool is presumed destructive and open-world unless declared otherwise.
+    ``title``, when set, is a human-readable display name that takes precedence
+    over the tool's ``name`` in a UI.
     """
 
+    title: str | None = None
     readOnlyHint: bool = False
     destructiveHint: bool = True
     idempotentHint: bool = False
     openWorldHint: bool = True
 
     def __post_init__(self) -> None:
+        if self.title is not None and not isinstance(self.title, str):
+            raise TypeError("title must be a str")
         for name in (
             "readOnlyHint",
             "destructiveHint",
@@ -323,13 +359,15 @@ class ToolAnnotations:
             if type(getattr(self, name)) is not bool:
                 raise TypeError(f"{name} must be a bool")
 
-    def to_dict(self) -> dict[str, bool]:
-        return {
-            "readOnlyHint": self.readOnlyHint,
-            "destructiveHint": self.destructiveHint,
-            "idempotentHint": self.idempotentHint,
-            "openWorldHint": self.openWorldHint,
-        }
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        if self.title is not None:
+            out["title"] = self.title
+        out["readOnlyHint"] = self.readOnlyHint
+        out["destructiveHint"] = self.destructiveHint
+        out["idempotentHint"] = self.idempotentHint
+        out["openWorldHint"] = self.openWorldHint
+        return out
 
 
 @dataclass(frozen=True)
@@ -458,17 +496,25 @@ Role = Literal["user", "assistant"]
 
 @dataclass
 class ResourceAnnotations:
-    """Annotations attached to an MCP resource for UI and routing hints.
+    """Annotations attached to an MCP resource or content block.
+
+    The same ``Annotations`` shape the spec gives resources and every content
+    block (``TextContent``, ``ImageContent``, ``AudioContent``,
+    ``EmbeddedResource``), reused here so there is one complete type rather than
+    several partial ones.
 
     Attributes:
         audience: List of intended readers; omitted means unrestricted.
             Valid values are ``"user"`` and ``"assistant"``.
         priority: Relevance weighting in ``[0.0, 1.0]``.  Higher values
             indicate higher priority.  Omitted when not specified.
+        lastModified: ISO 8601 timestamp of when the annotated item last
+            changed (e.g. ``"2025-01-12T15:00:58Z"``).  Omitted when unset.
     """
 
     audience: list[Role] | None = None
     priority: float | None = None
+    lastModified: str | None = None
 
     def __post_init__(self) -> None:
         if self.priority is not None and not (0.0 <= self.priority <= 1.0):
@@ -483,6 +529,8 @@ class ResourceAnnotations:
             out["audience"] = list(self.audience)
         if self.priority is not None:
             out["priority"] = self.priority
+        if self.lastModified is not None:
+            out["lastModified"] = self.lastModified
         return out
 
     @classmethod
@@ -491,6 +539,7 @@ class ResourceAnnotations:
         return cls(
             audience=obj.get("audience"),
             priority=obj.get("priority"),
+            lastModified=obj.get("lastModified"),
         )
 
 
@@ -743,11 +792,12 @@ class ToolResultContent:
         content_list: list[dict[str, Any]] = []
         for block in self.content:
             if isinstance(block, TextContent):
-                content_list.append({"type": "text", "text": block.text})
-            elif isinstance(block, ImageContent):
-                content_list.append(
-                    {"type": "image", "data": block.data, "mimeType": block.mimeType}
-                )
+                entry: dict[str, Any] = {"type": "text", "text": block.text}
+            else:
+                entry = {"type": "image", "data": block.data, "mimeType": block.mimeType}
+            if block.annotations is not None:
+                entry["annotations"] = block.annotations.to_dict()
+            content_list.append(entry)
         return {
             "type": self.type,
             "tool_use_id": self.tool_use_id,
@@ -761,15 +811,21 @@ class ToolResultContent:
         content: list[TextContent | ImageContent] = []
         for block in raw_content:
             if isinstance(block, dict):
+                annotations = (
+                    ResourceAnnotations.from_dict(block["annotations"])
+                    if isinstance(block.get("annotations"), dict)
+                    else None
+                )
                 if block.get("type") == "image":
                     content.append(
                         ImageContent(
                             data=block.get("data", ""),
                             mimeType=block.get("mimeType", ""),
+                            annotations=annotations,
                         )
                     )
                 else:
-                    content.append(TextContent(text=block.get("text", "")))
+                    content.append(TextContent(text=block.get("text", ""), annotations=annotations))
         return cls(
             tool_use_id=obj.get("tool_use_id", ""),
             content=content,
@@ -789,10 +845,14 @@ def _sampling_content_block_to_dict(block: SamplingMessageContentBlock) -> dict[
     if isinstance(block, (ToolUseContent, ToolResultContent)):
         return block.to_dict()
     if isinstance(block, TextContent):
-        return {"type": "text", "text": block.text}
-    if isinstance(block, AudioContent):
-        return {"type": "audio", "data": block.data, "mimeType": block.mimeType}
-    return {"type": "image", "data": block.data, "mimeType": block.mimeType}
+        out: dict[str, Any] = {"type": "text", "text": block.text}
+    elif isinstance(block, AudioContent):
+        out = {"type": "audio", "data": block.data, "mimeType": block.mimeType}
+    else:
+        out = {"type": "image", "data": block.data, "mimeType": block.mimeType}
+    if block.annotations is not None:
+        out["annotations"] = block.annotations.to_dict()
+    return out
 
 
 @dataclass
@@ -885,15 +945,28 @@ class CreateMessageResult:
             if not isinstance(block, dict):
                 return TextContent(text="")
             block_type = block.get("type")
+            annotations = (
+                ResourceAnnotations.from_dict(block["annotations"])
+                if isinstance(block.get("annotations"), dict)
+                else None
+            )
             if block_type == "image":
-                return ImageContent(data=block.get("data", ""), mimeType=block.get("mimeType", ""))
+                return ImageContent(
+                    data=block.get("data", ""),
+                    mimeType=block.get("mimeType", ""),
+                    annotations=annotations,
+                )
             if block_type == "audio":
-                return AudioContent(data=block.get("data", ""), mimeType=block.get("mimeType", ""))
+                return AudioContent(
+                    data=block.get("data", ""),
+                    mimeType=block.get("mimeType", ""),
+                    annotations=annotations,
+                )
             if block_type == "tool_use":
                 return ToolUseContent.from_dict(block)
             if block_type == "tool_result":
                 return ToolResultContent.from_dict(block)
-            return TextContent(text=block.get("text", ""))
+            return TextContent(text=block.get("text", ""), annotations=annotations)
 
         blocks = [_block(block) for block in raw] if isinstance(raw, list) else _block(raw)
         return cls(

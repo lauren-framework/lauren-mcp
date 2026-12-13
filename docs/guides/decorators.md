@@ -25,6 +25,25 @@ class MyServer:
 | `path` | `str` | — | Mount path; WebSocket will be at `{path}/ws` |
 | `transport` | `str` | `"ws"` | `"ws"`, `"sse"`, `"streamable"`, `"both"`, or `"all"` |
 
+The server describes itself through `McpServerModule.for_root(server_info=...)`.
+The `Implementation` passed there carries `name` and `version` plus the optional
+`description` and `websiteUrl`; both are returned in `initialize`'s `serverInfo`
+and in `server/discover`, and each is omitted when unset:
+
+```python
+from lauren_mcp import Implementation, McpServerModule
+
+McpServerModule.for_root(
+    MyServer,
+    server_info=Implementation(
+        name="my-server",
+        version="1.0.0",
+        description="Searches the internal catalogue.",
+        websiteUrl="https://example.com/my-server",
+    ),
+)
+```
+
 The decorator only attaches metadata and returns the class unchanged.
 `McpServerModule.for_root()` applies `@injectable(scope=Scope.SINGLETON)` later,
 so the class participates in the Lauren DI container and constructor dependencies
@@ -146,6 +165,7 @@ from lauren_mcp import mcp_tool, ToolAnnotations
 
 @mcp_tool(
     annotations=ToolAnnotations(
+        title="Search",         # human-readable display name
         readOnlyHint=True,      # tool does not modify server state
         destructiveHint=False,  # will not delete or overwrite data
         idempotentHint=True,    # repeated calls produce the same result
@@ -158,6 +178,7 @@ async def search(self, query: str) -> list[dict]:
 
 | Field | Default | Meaning |
 |---|---|---|
+| `title` | `None` | Human-readable display name; takes precedence over the tool name in a UI |
 | `readOnlyHint` | `False` | Tool does not modify state |
 | `destructiveHint` | `True` | Tool may delete or overwrite data |
 | `idempotentHint` | `False` | Repeated calls are safe |
