@@ -22,12 +22,17 @@ own parameters:
 | `log_handler` | `Callable[[dict], None \| Awaitable[None]] \| None` | `None` | Called when the server pushes `notifications/message` (server logs) |
 | `list_changed_handler` | `Callable[[str], None \| Awaitable[None]] \| None` | `None` | Called with `"tools"` / `"resources"` / `"prompts"` when the server's catalogue changes |
 | `sampling_handler` | `Callable[[dict], dict \| Awaitable[dict]] \| None` | `None` | Answers server-initiated `sampling/createMessage` requests; advertises `sampling` capability |
-| `elicitation_handler` | `Callable[[dict], dict \| Awaitable[dict]] \| None` | `None` | Answers server-initiated `elicitation/create` requests; advertises `elicitation` capability |
+| `elicitation_handler` | `Callable[[dict], dict \| Awaitable[dict]] \| None` | `None` | Answers server-initiated `elicitation/create` requests; advertises `elicitation` capability. The handler receives `mode` (`"form"` or `"url"`) plus `requestedSchema` or `url`/`elicitationId` |
+| `url_elicitation` | `bool` | `False` | With an `elicitation_handler`, also advertise URL mode (`{"form": {}, "url": {}}`); the default `{}` means form only |
 
 After connecting, `client.on_roots_changed(handler)` registers a zero-argument
 callback for `notifications/roots/list_changed`. It returns an unsubscribe
 callable. The client-side `roots=` provider is queried when the server sends
 `roots/list`; it may be a static list or a sync/async provider.
+
+`client.on_elicitation_complete(handler)` registers a callback for
+`notifications/elicitation/complete` — the out-of-band completion of a URL-mode
+elicitation, invoked with its `elicitationId`.
 
 ---
 

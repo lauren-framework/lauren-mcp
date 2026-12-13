@@ -71,7 +71,10 @@ New types: `McpExecutionContext`, `McpForbiddenError`, `McpCallHandler`
 
 All factories accept: `protocol_version=`, `roots=[Root(...)]`, `progress_handler=`,
 `log_handler=`, `list_changed_handler=`, `resource_updated_handler=`,
-`sampling_handler=`, `elicitation_handler=`
+`sampling_handler=`, `elicitation_handler=`, `url_elicitation=`. The
+`elicitation_handler` receives `mode` (`"form"`/`"url"`); `url_elicitation=True`
+advertises URL-mode elicitation (`{"form": {}, "url": {}}`), the default `{}` is
+form-only
 
 Post-connect: `client.protocol_version`, `client.on_progress/on_log/on_list_changed()` → unsubscribe callable
 

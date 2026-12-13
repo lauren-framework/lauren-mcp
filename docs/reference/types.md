@@ -608,7 +608,6 @@ blocks, the text blocks are concatenated).
 ## Elicitation types
 
 ### `ElicitResult`
-
 ```python
 @dataclass
 class ElicitResult:
@@ -626,6 +625,22 @@ Result of an `elicitation/create` request initiated via `McpToolContext.elicit()
 | `"accept"` | User filled in the form; `content` contains the submitted data |
 | `"decline"` | User explicitly declined the elicitation |
 | `"cancel"` | User closed or dismissed without responding |
+
+### `UrlElicitResult`
+
+```python
+@dataclass
+class UrlElicitResult:
+    action: Literal["accept", "cancel"]
+
+    @classmethod
+    def from_dict(cls, obj: dict[str, Any]) -> UrlElicitResult: ...
+```
+
+Result of a URL-mode `elicitation/create` request initiated via
+`McpToolContext.elicit_url()`. There is no `"decline"` state and **no `content`** —
+the spec omits content for out-of-band responses; the URL flow itself carries the
+data (completion arrives later as `notifications/elicitation/complete`).
 
 ---
 
