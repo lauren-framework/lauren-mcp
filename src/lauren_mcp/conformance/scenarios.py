@@ -243,7 +243,6 @@ class _HttpClient:
         pass
 
 
-
 def _revision_for(scenario: Scenario) -> str:
     """The protocol revision a scenario requests.
 
