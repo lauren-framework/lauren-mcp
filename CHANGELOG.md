@@ -27,6 +27,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tasks=False` on any factory. A tool without `task=True` ignores the request and
   returns its ordinary result.
 
+- **`Resource.size` is modelled and advertised.** The `2025-11-25` `Resource` type
+  carries an optional `size` (contents in bytes) that a host uses to decide whether
+  to fetch a resource at all; it was not emitted. `ResourceSchema` gains `size`, and
+  `@mcp_resource(..., size=...)` sets it; `resources/list` emits `size` when known and
+  omits it otherwise. `FileResource` derives it from one `stat` at construction time
+  (never on the list path) unless `size=` is passed; `DirectoryResource` and
+  `HttpResource` leave it unset. Clients populate `ResourceSchema.size` from the list.
+
+- **Modern results carry `_meta["io.modelcontextprotocol/serverInfo"]`.** The
+  `2026-07-28` spec says a server SHOULD name itself in every result's `_meta`, under
+  the same key `server/discover` already uses. `stamp_result` now merges that
+  `{name, version}` into every modern result, keeping any `_meta` the handler already
+  set (and never over-writing a handler's own `serverInfo`). It is on by default; opt
+  out with `McpServerModule.for_root(..., advertise_server_info=False)`. Legacy
+  results are byte-identical.
+
 - **The bundled client can declare URL-mode elicitation.** A client built with an
   `elicitation_handler` used to advertise `{"elicitation": {}}` in `initialize`, and
   per the schema an empty object means *form mode only*. The server-side gate added in

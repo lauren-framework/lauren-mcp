@@ -135,6 +135,7 @@ class McpServerModule:
         instructions: str | None = None,
         mrtr_codec: MrtrStateCodec | None = None,
         cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
+        advertise_server_info: bool = True,
         oauth_settings: Any | None = None,
         stateless_http: bool = False,
         event_store: EventStore | None = None,
@@ -214,6 +215,13 @@ class McpServerModule:
             every cacheable method advertises ``ttlMs`` 0 / ``"private"`` (a
             resource body is per-caller; the fields are still present on the
             wire).  Legacy peers never see these fields.
+        advertise_server_info:
+            Merge ``_meta["io.modelcontextprotocol/serverInfo"]`` (the same
+            ``{name, version}`` ``server/discover`` returns) into every modern
+            (``2026-07-28``) result.  The spec marks this a SHOULD, so it is on
+            by default; set ``False`` to not advertise the server on every
+            response.  A ``_meta`` a handler already set is merged, never
+            replaced.  Legacy results are unchanged.
         stateless_http:
             Serve *legacy-era* Streamable HTTP clients without sessions too, for
             deployments that cannot pin a client to one replica (``transport`` must
@@ -593,6 +601,11 @@ class McpServerModule:
                 dispatcher.extensions = extensions
                 dispatcher.served_revisions = _served
                 dispatcher.envelope = EnvelopePolicy.from_declared(_declared_cache)
+                dispatcher.server_info_meta = (
+                    {"name": _resolved_server_info.name, "version": _resolved_server_info.version}
+                    if advertise_server_info
+                    else None
+                )
                 srv = self._server_instance
                 catalog = self._catalog
                 _catalog_holder["catalog"] = catalog

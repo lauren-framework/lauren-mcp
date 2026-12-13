@@ -517,6 +517,7 @@ def mcp_resource(
     name: str | None = None,
     description: str | None = None,
     mime_type: str | None = None,
+    size: int | None = None,
 )
 ```
 
@@ -526,6 +527,17 @@ def mcp_resource(
 | `name` | Resource name (defaults to the method name) |
 | `description` | Human-readable description (defaults to docstring) |
 | `mime_type` | Optional MIME type hint (e.g. `"text/plain"`, `"application/json"`) |
+| `size` | Size of the resource's contents in bytes; advertised in `resources/list` so a host can decide whether to fetch it. `None` omits the field. |
+
+```python
+@mcp_resource("/reports/{name}", mime_type="application/pdf", size=1_048_576)
+async def report(self, name: str) -> bytes:
+    ...
+```
+
+`FileResource` derives `size` from one `stat` at construction time (never on the
+`resources/list` path) unless you pass `size=` explicitly; `DirectoryResource` and
+`HttpResource` leave it unset.
 
 ### Basic usage
 

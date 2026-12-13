@@ -20,6 +20,11 @@ from lauren_mcp._era import ProtocolEra
 CacheScope = Literal["private", "public"]
 _SCOPES: Final = ("private", "public")
 
+#: Result ``_meta`` key naming the server software that produced the result.
+#: Same spelling ``server/discover`` uses; the spec calls it a SHOULD on every
+#: response, so :func:`stamp_result` merges it into each modern result.
+SERVER_INFO_META_KEY: Final = "io.modelcontextprotocol/serverInfo"
+
 #: Value of ``resultType`` on a finished result.
 RESULT_TYPE_COMPLETE: Final = "complete"
 
@@ -117,19 +122,32 @@ def validate_declared_cache(declared: object) -> None:
     )
 
 
-def stamp_result(result: Any, era: ProtocolEra, cache: CachePolicy | None = None) -> Any:
+def stamp_result(
+    result: Any,
+    era: ProtocolEra,
+    cache: CachePolicy | None = None,
+    *,
+    server_info: Mapping[str, Any] | None = None,
+) -> Any:
     """Return *result* shaped for a peer of *era*.
 
     Legacy peers, and anything that is not a JSON object, get *result* itself
     (same object).  Modern peers get a shallow copy carrying ``resultType`` and,
     when *cache* is given and the result is ``"complete"``, ``ttlMs`` and
-    ``cacheScope``.  The handler's dict is never mutated: handlers may return
-    a snapshot they keep a reference to.
+    ``cacheScope``.  When *server_info* is given, ``_meta`` is merged (never
+    replaced) with ``SERVER_INFO_META_KEY``; a key the handler already set wins.
+    The handler's dict is never mutated: handlers may return a snapshot they keep
+    a reference to.
     """
     if era is not ProtocolEra.MODERN or not isinstance(result, dict):
         return result
     out = dict(result)
     out.setdefault("resultType", RESULT_TYPE_COMPLETE)
+    if server_info is not None:
+        existing = out.get("_meta")
+        meta: dict[str, Any] = dict(existing) if isinstance(existing, Mapping) else {}
+        meta.setdefault(SERVER_INFO_META_KEY, dict(server_info))
+        out["_meta"] = meta
     if cache is not None and out["resultType"] == RESULT_TYPE_COMPLETE:
         for key, value in cache.as_result_fields().items():
             out.setdefault(key, value)

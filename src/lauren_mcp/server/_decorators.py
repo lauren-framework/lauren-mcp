@@ -1036,6 +1036,7 @@ def mcp_resource(
     title: str | None = None,
     mime_type: str | None = None,
     annotations: ResourceAnnotations | None = None,
+    size: int | None = None,
 ) -> Callable[[_F], _F]:
     """Method decorator that exposes a coroutine as an MCP resource.
 
@@ -1049,6 +1050,9 @@ def mcp_resource(
         mime_type: Optional MIME type hint (e.g. ``"text/plain"``).
         annotations: Audience and priority hints (:class:`ResourceAnnotations`)
             transmitted to clients.
+        size: Size of the resource's contents in bytes, advertised in
+            ``resources/list`` so a host can decide whether to fetch it.
+            ``None`` (default) omits the field.
     """
     _reject_bare_use("mcp_resource", uri_template, '@mcp_resource("res://{id}")')
 
@@ -1129,6 +1133,7 @@ def mcp_resource(
             param_type_hints=clean_hints,
             annotations=annotations,
             title=title,
+            size=size,
             pipe_chains=pipe_chains,
             bg_tasks_param=bg_tasks_param,
             depends_params=depends_params,

@@ -176,6 +176,59 @@ def test_undeclared_read_advertises_no_cache_and_private(client: TestClient) -> 
     assert body["result"]["cacheScope"] == "private"
 
 
+def test_modern_results_carry_server_info(client: TestClient) -> None:
+    """The spec's SHOULD: every result names the server software in ``_meta``."""
+    calls = (
+        ("tools/list", {}),
+        ("tools/call", {"name": "echo", "arguments": {"text": "x"}}),
+    )
+    for method, params in calls:
+        result = _modern(client, method, params)["result"]
+        assert result["_meta"]["io.modelcontextprotocol/serverInfo"] == {
+            "name": "_Shapes",
+            "version": "1.0.0",
+        }, method
+
+
+def test_modern_tools_list_keeps_handler_meta(client: TestClient) -> None:
+    result = _modern(client, "tools/list", {})["result"]
+    assert "lauren-mcp/toolsetDigest" in result["_meta"]
+
+
+@mcp_server("/quiet")
+class _Quiet:
+    @mcp_tool()
+    async def ping(self) -> str:
+        """Ping."""
+        return "pong"
+
+
+def test_advertise_server_info_opt_out() -> None:
+    @module(
+        imports=[
+            McpServerModule.for_root(
+                _Quiet, transport="streamable", stateless_http=True, advertise_server_info=False
+            )
+        ]
+    )
+    class _QuietApp:
+        pass
+
+    app = LaurenFactory.create(_QuietApp)
+    TestClient(app)
+    quiet_client = TestClient(app)
+
+    body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {"_meta": {META_REVISION_KEY: MODERN}},
+    }
+    result = quiet_client.post(
+        "/quiet/", content=json.dumps(body).encode(), headers={"content-type": "application/json"}
+    ).json()["result"]
+    assert "io.modelcontextprotocol/serverInfo" not in result.get("_meta", {})
+
 def test_tools_list_advertises_task_support(client: TestClient) -> None:
     """``Tool.execution.taskSupport`` lets a peer discover task-capable tools."""
     body = _modern(client, "tools/list", {})

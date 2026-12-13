@@ -403,3 +403,43 @@ def test_pydantic_return_auto_detected() -> None:
     assert meta.output_schema is not None
     assert "properties" in meta.output_schema
     assert "name" in meta.output_schema["properties"]
+
+
+# ---------------------------------------------------------------------------
+# size field — @mcp_resource / resources/list
+# ---------------------------------------------------------------------------
+
+
+def test_mcp_resource_size_stored_in_meta() -> None:
+    @mcp_resource("files://{path}", size=4096)
+    async def read_file(self, path: str) -> str: ...
+
+    meta = getattr(read_file, MCP_RESOURCE_META)
+    assert meta.size == 4096
+
+
+async def test_resources_list_handler_includes_size_when_set() -> None:
+    res = McpResourceMeta(
+        uri_template="files://data/file.txt",
+        name="read_file",
+        description=None,
+        mime_type=None,
+        method_name="read_file",
+        size=4096,
+    )
+    handler = make_resources_list_handler([res])
+    result = await handler(JsonRpcRequest(method="resources/list", id=1))
+    assert result["resources"][0]["size"] == 4096
+
+
+async def test_resources_list_handler_omits_size_when_none() -> None:
+    res = McpResourceMeta(
+        uri_template="files://data/file.txt",
+        name="read_file",
+        description=None,
+        mime_type=None,
+        method_name="read_file",
+    )
+    handler = make_resources_list_handler([res])
+    result = await handler(JsonRpcRequest(method="resources/list", id=1))
+    assert "size" not in result["resources"][0]

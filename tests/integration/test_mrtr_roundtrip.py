@@ -130,7 +130,10 @@ def _reset() -> None:
 
 def test_result_shape_matches_schema() -> None:
     res = _call(_client())["result"]
-    assert set(res) == {"resultType", "inputRequests", "requestState"}
+    # `InputRequiredResult extends Result`, so `_meta` is a legitimate member; the
+    # shape's own fields are what this asserts.
+    assert {"resultType", "inputRequests", "requestState"} <= set(res)
+    assert set(res) - {"_meta"} == {"resultType", "inputRequests", "requestState"}
     assert res["resultType"] == "input_required"
     assert isinstance(res["requestState"], str) and res["requestState"]
     assert res["inputRequests"] == {

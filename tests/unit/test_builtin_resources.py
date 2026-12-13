@@ -383,3 +383,30 @@ class TestRegisterHelpers:
         catalog = MagicMock()
         register_directory_resource(catalog, dr)
         catalog.register_resource.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# size derivation
+# ---------------------------------------------------------------------------
+
+
+class TestResourceSize:
+    def test_file_size_from_stat(self, tmp_path: Path) -> None:
+        f = tmp_path / "data.txt"
+        f.write_text("hello")
+        meta = FileResource(f, "file:///data.txt").as_mcp_resource_meta()
+        assert meta.size == 5
+
+    def test_file_size_explicit_overrides_stat(self, tmp_path: Path) -> None:
+        f = tmp_path / "data.txt"
+        f.write_text("hello")
+        meta = FileResource(f, "file:///data.txt", size=99).as_mcp_resource_meta()
+        assert meta.size == 99
+
+    def test_missing_file_size_unset(self, tmp_path: Path) -> None:
+        meta = FileResource(tmp_path / "nope.txt", "file:///nope.txt").as_mcp_resource_meta()
+        assert meta.size is None
+
+    def test_directory_size_unset(self, tmp_path: Path) -> None:
+        meta = DirectoryResource(tmp_path, "dir:///tmp").as_mcp_resource_meta()
+        assert meta.size is None

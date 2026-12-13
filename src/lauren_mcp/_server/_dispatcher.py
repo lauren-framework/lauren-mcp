@@ -6,7 +6,7 @@ import asyncio
 import contextvars
 import logging
 from collections.abc import Callable, Coroutine
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from lauren import Scope, injectable, post_construct
 
@@ -165,6 +165,9 @@ class McpDispatcher:
         #: Cache policy advertised on modern list results (set by the registrar).
         #: ``None`` means modern results get ``resultType`` only.
         self.envelope: EnvelopePolicy | None = None
+        #: ``{name, version}`` merged into every modern result's ``_meta`` under
+        #: ``io.modelcontextprotocol/serverInfo``.  ``None`` advertises nothing.
+        self.server_info_meta: dict[str, Any] | None = None
 
     @post_construct
     def _register_builtins(self) -> None:
@@ -340,7 +343,10 @@ class McpDispatcher:
             # A stream's acknowledgment is a Result as well, so a modern peer gets the
             # same `resultType` stamping every other result does.
             stream = await handler(params, request.id)
-            return stamp_result(stream, era)  # type: ignore[no-any-return]
+            return cast(
+                "ListenStream | JsonRpcErrorResponse",
+                stamp_result(stream, era, server_info=self.server_info_meta),
+            )
         except _MISSING_CAPABILITY as exc:
             return self._missing_capability(request, exc)
         except McpInvalidParamsError as exc:
@@ -433,6 +439,7 @@ class McpDispatcher:
                 result,
                 era,
                 self.envelope.policy_for(request.method) if self.envelope else None,
+                server_info=self.server_info_meta,
             )
             return JsonRpcResponse(id=request.id, result=result)
         except asyncio.CancelledError:

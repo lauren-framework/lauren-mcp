@@ -209,10 +209,15 @@ def mcp_resource(
     name: str | None = None,
     description: str | None = None,
     mime_type: str | None = None,
+    size: int | None = None,
 ) -> Callable[[Callable], Callable]:
 ```
 
 Method decorator that exposes a URI-addressable resource on an `@mcp_server` class.
+
+`size` is the resource's contents in bytes, advertised as `Resource.size` in
+`resources/list` so a host can decide whether to fetch it at all. `None` omits the
+field.
 
 **URI template operators supported (RFC 6570 subset)**
 
@@ -406,6 +411,11 @@ resource body is per-caller, so the undeclared default is `ttl_ms=0` (do not cac
 `scope="private"`. Pass to `@mcp_server(..., cache=...)` or `for_root(cache=...)`.
 Legacy peers receive no new fields.
 
+Modern results also carry `_meta["io.modelcontextprotocol/serverInfo"]` (the same
+`{name, version}` `server/discover` returns), merged into whatever `_meta` the handler
+already set. This is a SHOULD in the spec; turn it off with
+`McpServerModule.for_root(..., advertise_server_info=False)`. Legacy results are unchanged.
+
 ### McpServerModule
 
 ```python
@@ -424,6 +434,7 @@ class McpServerModule:
         mounts: list[tuple[type, str]] | None = None,
         proxies: list[tuple[McpClientProtocol, str]] | None = None,
         cache: CachePolicy | Mapping[str, CachePolicy] | None = None,
+        advertise_server_info: bool = True,
         stateless_http: bool = False,
         event_store: EventStore | None = None,
     ) -> type:  # returns a Lauren @module class
@@ -448,6 +459,9 @@ wires all MCP handler coroutines.
 - `cache`: overrides the `@mcp_server(cache=...)` declaration: one `CachePolicy` for every
   cacheable method, or a mapping keyed by method name (`{"resources/read": CachePolicy(ttl_ms=5000)}`).
   `None` uses the class's declaration.
+- `advertise_server_info`: merge `_meta["io.modelcontextprotocol/serverInfo"]` into every
+  `2026-07-28` result. `True` (default). Set `False` to not advertise the server on every
+  response.
 - `stateless_http`: serve legacy-era Streamable HTTP clients with no session either (see
   "Sessionless Streamable HTTP" below). Needs `transport="streamable"` or `"all"`. Default
   `False`.
@@ -1736,11 +1750,13 @@ class ResourceSchema:
     name: str
     description: str | None = None
     mimeType: str = "text/plain"
+    size: int | None = None
 ```
 
 Descriptor for a single MCP resource as returned by `resources/list` (`uri` is a
 concrete URI). Templated resources are returned by `resources/templates/list` as
-`ResourceTemplate` objects (`uriTemplate`, `name`, ...) instead.
+`ResourceTemplate` objects (`uriTemplate`, `name`, ...) instead. `size` is the
+resource's contents in bytes, when known.
 
 ---
 
@@ -2577,13 +2593,15 @@ class FileResource:
         name: str | None = None,
         description: str | None = None,
         mime_type: str | None = None,
+        size: int | None = None,
     ) -> None: ...
 ```
 
 Expose a local file as a static MCP resource. MIME type is auto-detected from the file
 extension when `mime_type` is omitted. Text-like MIME types (`text/*`,
 `application/json`, `application/xml`) are served as UTF-8 strings; all others are
-returned as `BlobResource`.
+returned as `BlobResource`. `size` is advertised in `resources/list`; when omitted it
+comes from one `stat` at construction time (not on the list path).
 
 ```python
 from lauren_mcp.server import FileResource, register_file_resource
