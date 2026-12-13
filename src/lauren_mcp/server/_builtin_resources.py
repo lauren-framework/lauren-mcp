@@ -39,6 +39,9 @@ class FileResource:
         description: Human-readable description (optional).
         mime_type: Explicit MIME type; auto-detected from extension when
             ``None``.
+        size: Size advertised in ``resources/list``, in bytes.  When ``None``
+            it is taken from a single ``stat`` at construction time (not on the
+            list path); a missing file leaves it unset.
     """
 
     def __init__(
@@ -49,12 +52,14 @@ class FileResource:
         name: str | None = None,
         description: str | None = None,
         mime_type: str | None = None,
+        size: int | None = None,
     ) -> None:
         self._path = Path(path)
         self._uri = uri
         self._name = name or self._path.name
         self._description = description
         self._mime_type = mime_type or _detect_mime(self._path)
+        self._size = size if size is not None else _stat_size(self._path)
 
     # ------------------------------------------------------------------
     # Public helpers (used by tests)
@@ -82,6 +87,7 @@ class FileResource:
             method_name="read",
             query_params=[],
             param_type_hints={},
+            size=self._size,
         )
         # Bind this instance so make_resources_read_handler resolves the target.
         meta._bound_instance = self  # type: ignore[attr-defined]
@@ -262,3 +268,16 @@ def _detect_mime(path: Path) -> str:
     """Auto-detect MIME type from file extension; fall back to octet-stream."""
     guessed, _ = mimetypes.guess_type(str(path))
     return guessed or "application/octet-stream"
+
+
+def _stat_size(path: Path) -> int | None:
+    """File size in bytes, from one ``stat``; ``None`` when it cannot be read.
+
+    Called once at construction, never on the ``resources/list`` path, so a
+    directory of ``FileResource``s pays one ``stat`` per resource at startup and
+    none per list.
+    """
+    try:
+        return path.stat().st_size
+    except OSError:
+        return None

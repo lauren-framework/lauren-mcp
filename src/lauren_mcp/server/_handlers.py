@@ -1324,6 +1324,8 @@ def make_resources_list_handler(
                 entry["description"] = r.description
             if r.mime_type is not None:
                 entry["mimeType"] = r.mime_type
+            if r.size is not None:
+                entry["size"] = r.size
             if r.annotations is not None:
                 ann_dict = r.annotations.to_dict()
                 if ann_dict:
