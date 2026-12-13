@@ -16,6 +16,7 @@ from lauren_mcp._era import (
 )
 from lauren_mcp._mcp_version import (
     LATEST,
+    LEGACY_LATEST,
     LEGACY_REVISIONS,
     MODERN,
     MODERN_REVISIONS,
@@ -33,7 +34,10 @@ def test_version_constants() -> None:
     assert MODERN in SUPPORTED
     assert {MODERN} == MODERN_REVISIONS
     assert SUPPORTED - {MODERN} == LEGACY_REVISIONS
-    assert LATEST in LEGACY_REVISIONS  # held at legacy until the modern era is complete
+    # The modern era is fully served, so LATEST is now the modern revision;
+    # LEGACY_LATEST is what a legacy peer is offered.
+    assert LATEST == MODERN
+    assert LEGACY_LATEST in LEGACY_REVISIONS
 
 
 @pytest.mark.parametrize("rev", [MODERN])
@@ -70,8 +74,8 @@ def test_resolve_era_header_and_served() -> None:
 def test_negotiate_version() -> None:
     assert negotiate_version(MODERN) == MODERN
     # Never guesses modern for an unknown peer; falls back to the legacy LATEST.
-    assert negotiate_version("2019-01-01") == LATEST
-    assert negotiate_version(MODERN, LEGACY_REVISIONS) == LATEST
+    assert negotiate_version("2019-01-01") == LEGACY_LATEST
+    assert negotiate_version(MODERN, LEGACY_REVISIONS) == LEGACY_LATEST
     assert negotiate_version(STABLE) == STABLE
 
 

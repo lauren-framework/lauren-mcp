@@ -7,7 +7,8 @@ from typing import Any
 
 import pytest
 
-from lauren_mcp import LATEST, Root
+from lauren_mcp import Root
+from lauren_mcp._mcp_version import LEGACY_LATEST
 from lauren_mcp._client._features import _ClientFeaturesMixin
 from lauren_mcp._types import JsonRpcNotification, JsonRpcRequest
 
@@ -26,7 +27,7 @@ class FakeClient(_ClientFeaturesMixin):
 class TestProtocolVersion:
     def test_default_requested_version_is_latest(self):
         client = FakeClient()
-        assert client._requested_protocol_version == LATEST
+        assert client._requested_protocol_version == LEGACY_LATEST
 
     def test_explicit_version_respected(self):
         client = FakeClient(protocol_version="2024-11-05")

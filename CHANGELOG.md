@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — `2026-07-28` is now the default protocol revision
+
+- `LATEST` is `"2026-07-28"`. The modern era was fully implemented but never promoted:
+  `server/discover`, the `resultType` result envelope (with `ttlMs`/`cacheScope` on the
+  cacheable list methods and `resources/read`), `subscriptions/listen`, sessionless
+  transport and MRTR had all shipped, while the version comment still described them as
+  missing.
+- New `LEGACY_LATEST = "2025-11-25"`. A legacy client and the `initialize` handshake now
+  pin it instead of `LATEST`, so a legacy peer is never offered a modern revision and an
+  unknown revision still falls back to the newest *legacy* one.
+- The bundled clients keep `era="legacy"` as their default; pass `era="modern"` (or
+  `protocol_version="2026-07-28"`) to speak the modern dialect.
+
 ### Added — documentation website
 
 - A Next.js documentation site under `website/`: version-tagged docs at

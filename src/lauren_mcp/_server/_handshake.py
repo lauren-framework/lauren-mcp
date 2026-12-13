@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from lauren_mcp._mcp_version import LATEST, SUPPORTED
+from lauren_mcp._mcp_version import LEGACY_LATEST, SUPPORTED
 from lauren_mcp._types import (
     Implementation,
     InitializeParams,
@@ -24,14 +24,16 @@ def negotiate_version(client_version: str, supported: Collection[str] = SUPPORTE
     If the client's requested version is in the server's supported set,
     that version is used as-is.  If the client requests a version the
     server does not recognise (e.g. a newer draft), the server falls back
-    to :data:`~lauren_mcp._mcp_version.LATEST` — the newest *legacy* revision.
-    It never guesses a modern revision for a peer it cannot classify.
+    to :data:`~lauren_mcp._mcp_version.LEGACY_LATEST` — the newest *legacy*
+    revision.  It never guesses a modern revision for a peer it cannot
+    classify: this function only serves the ``initialize`` handshake, which the
+    modern era removed.
 
     *supported* narrows the served set (``for_root(protocol_eras=...)``).
     """
     if client_version in supported:
         return client_version
-    return LATEST
+    return LEGACY_LATEST
 
 
 def build_initialize_result(

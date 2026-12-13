@@ -9,7 +9,7 @@ import pytest
 
 from lauren_mcp import McpEraMismatch
 from lauren_mcp._client._features import _ClientFeaturesMixin
-from lauren_mcp._mcp_version import LATEST, MODERN
+from lauren_mcp._mcp_version import LEGACY_LATEST, MODERN
 
 
 class _Features(_ClientFeaturesMixin):
@@ -30,7 +30,7 @@ async def _settle(client: _Features) -> str:
 def test_era_defaults_to_legacy_and_sends_todays_frame() -> None:
     client = _Features({})
     assert client.era == "legacy"
-    assert client._requested_protocol_version == LATEST
+    assert client._requested_protocol_version == LEGACY_LATEST
 
 
 async def test_legacy_never_probes() -> None:
