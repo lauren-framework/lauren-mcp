@@ -59,6 +59,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "cancel"}` with no `content`, and a URL request that still arrives at a client which
   did not declare `url` is answered `{"action": "cancel"}` instead of being dispatched.
 
+- **`ResourceLink` modelled less than `Resource`, so a linked resource lost its
+  audience and size.** The spec declares `ResourceLink extends Resource`, but the type
+  carried only `uri`/`name`/`description`/`mimeType`. It now also declares — and
+  `to_dict()` emits when set — `title`, `icons`, `size` (contents in bytes) and
+  `annotations` (`ResourceAnnotations`, the existing type used by `ResourceSchema`), so
+  a host can tell a link's audience/priority and whether fetching it is worthwhile.
+  `ResourceLink` gains `to_dict()`/`from_dict()`, and the server's tool-result content
+  coercion now serialises a `ResourceLink` through it instead of falling back to a text
+  block. The bundled clients also now populate `title`, `icons` and `annotations` on
+  `ResourceSchema` from `resources/list` (they already read `size`). A unit test asserts
+  every `ResourceSchema` field is declared by `ResourceLink`, so an "extends" type that
+  models less than its parent fails loudly.
+
 ### Fixed
 
 - **`ToolResultContent` put snake_case keys on the wire.** `to_dict()` emitted

@@ -282,13 +282,69 @@ class ResourceLink:
     the resource's content — it provides only the URI and optional metadata.
     The MCP client may choose to fetch the resource separately via
     ``resources/read`` if needed.
+
+    The spec declares ``ResourceLink extends Resource``, so every field
+    :class:`ResourceSchema` models is also accepted here.  ``annotations`` lets
+    a host tell the link's audience and priority, and ``size`` (contents in
+    bytes) lets it decide whether fetching the resource is worthwhile.
+
+    Deviation from ``Resource``: the spec makes ``name`` required, but this
+    field keeps its historical ``None`` default so existing callers do not
+    break; it is omitted from :meth:`to_dict` when unset.
     """
 
     uri: str
     name: str | None = None
     description: str | None = None
     mimeType: str | None = None
+    title: str | None = None
+    #: Optional sized icons (spec: ``ResourceLink extends Resource``, ``Icons``).
+    icons: list[Any] | None = None
+    #: Optional size of the resource's contents, in bytes.
+    size: int | None = None
+    #: Audience and priority hints for the linked resource.
+    annotations: ResourceAnnotations | None = None
     type: str = "resource_link"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise to the wire ``ResourceLink`` content block."""
+        out: dict[str, Any] = {"type": self.type, "uri": self.uri}
+        for key in (
+            "name",
+            "title",
+            "description",
+            "mimeType",
+            "icons",
+            "size",
+        ):
+            value = getattr(self, key)
+            if value is not None:
+                out[key] = value
+        if self.annotations is not None:
+            annotations = self.annotations.to_dict()
+            if annotations:
+                out["annotations"] = annotations
+        return out
+
+    @classmethod
+    def from_dict(cls, obj: dict[str, Any]) -> ResourceLink:
+        """Deserialise from a wire ``resource_link`` content block."""
+        annotations = obj.get("annotations")
+        return cls(
+            uri=obj.get("uri", ""),
+            name=obj.get("name"),
+            description=obj.get("description"),
+            mimeType=obj.get("mimeType"),
+            title=obj.get("title"),
+            icons=obj.get("icons"),
+            size=obj.get("size"),
+            annotations=(
+                ResourceAnnotations.from_dict(annotations)
+                if isinstance(annotations, dict)
+                else None
+            ),
+            type=obj.get("type", "resource_link"),
+        )
 
 
 #: Union alias for any content item that can appear in a tool result or message.

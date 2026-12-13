@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import dataclasses
 import typing
 
 import pytest
@@ -91,6 +92,125 @@ def test_resource_link_full() -> None:
     assert r.description == "Q1 sales report"
     assert r.mimeType == "text/csv"
     assert r.type == "resource_link"
+
+
+def test_resource_link_to_dict_minimal_omits_optional_fields() -> None:
+    r = ResourceLink(uri="file:///data/report.pdf")
+    assert r.to_dict() == {"type": "resource_link", "uri": "file:///data/report.pdf"}
+
+
+def test_resource_link_to_dict_serialises_size_and_annotations() -> None:
+    r = ResourceLink(
+        uri="https://example.com/data.csv",
+        name="Sales Data",
+        title="Q1 Sales",
+        size=2048,
+        annotations=ResourceAnnotations(audience=["assistant"], priority=0.7),
+    )
+    assert r.to_dict() == {
+        "type": "resource_link",
+        "uri": "https://example.com/data.csv",
+        "name": "Sales Data",
+        "title": "Q1 Sales",
+        "size": 2048,
+        "annotations": {"audience": ["assistant"], "priority": 0.7},
+    }
+
+
+def test_resource_link_to_dict_empty_annotations_omitted() -> None:
+    r = ResourceLink(uri="file:///x", annotations=ResourceAnnotations())
+    assert "annotations" not in r.to_dict()
+
+
+def test_resource_link_size_zero_is_serialised() -> None:
+    r = ResourceLink(uri="file:///empty", size=0)
+    assert r.to_dict()["size"] == 0
+
+
+def test_resource_link_from_dict_round_trip() -> None:
+    wire = {
+        "type": "resource_link",
+        "uri": "https://example.com/x",
+        "name": "x",
+        "title": "X",
+        "description": "desc",
+        "mimeType": "text/plain",
+        "icons": [{"src": "https://example.com/x.png"}],
+        "size": 12,
+        "annotations": {"audience": ["user"], "priority": 0.4},
+    }
+    r = ResourceLink.from_dict(wire)
+    assert r.size == 12
+    assert r.title == "X"
+    assert r.icons == [{"src": "https://example.com/x.png"}]
+    assert isinstance(r.annotations, ResourceAnnotations)
+    assert r.annotations.audience == ["user"]
+    assert r.annotations.priority == 0.4
+    assert r.to_dict() == wire
+
+
+def test_resource_link_from_dict_minimal() -> None:
+    r = ResourceLink.from_dict({"uri": "file:///x"})
+    assert r.type == "resource_link"
+    assert r.size is None
+    assert r.annotations is None
+
+
+def test_resource_link_declares_every_resource_schema_field() -> None:
+    """``ResourceLink extends Resource``: a child must not model less than its parent.
+
+    Every field ``ResourceSchema`` declares must also be declared by
+    ``ResourceLink``.  An earlier bug of exactly this shape left ``ResourceLink``
+    without ``size``/``annotations`` while ``ResourceSchema`` had them.
+    """
+
+    #: Fields the link deliberately does not mirror.  Empty today — the spec's
+    #: only difference is that ``Resource`` makes ``name`` required and the link
+    #: keeps it optional for backwards compatibility.  Document a field here
+    #: rather than silently dropping it.
+    documented_subset: frozenset[str] = frozenset()
+
+    resource_fields = {f.name for f in dataclasses.fields(ResourceSchema)}
+    link_fields = {f.name for f in dataclasses.fields(ResourceLink)}
+    missing = resource_fields - link_fields - documented_subset
+    assert not missing, (
+        f"ResourceLink is missing Resource fields: {sorted(missing)}. "
+        "ResourceLink extends Resource, so add them (or add to documented_subset "
+        "with a comment explaining why)."
+    )
+
+
+def test_resource_link_and_resource_schema_agree_on_field_types() -> None:
+    """A shared field must have the same annotation in both types."""
+
+    resource_types = {f.name: f.type for f in dataclasses.fields(ResourceSchema)}
+    link_types = {f.name: f.type for f in dataclasses.fields(ResourceLink)}
+    for name in resource_types:
+        if name == "name":
+            # Deliberate: Resource.name is required, ResourceLink.name is not.
+            continue
+        assert link_types[name] == resource_types[name], (
+            f"{name!r} is {link_types[name]!r} on ResourceLink but "
+            f"{resource_types[name]!r} on ResourceSchema"
+        )
+
+
+def test_coerce_content_block_serialises_resource_link_fields() -> None:
+    from lauren_mcp.server._handlers import _coerce_content_block
+
+    link = ResourceLink(
+        uri="https://example.com/x",
+        name="x",
+        size=64,
+        annotations=ResourceAnnotations(audience=["user"]),
+    )
+    assert _coerce_content_block(link) == {
+        "type": "resource_link",
+        "uri": "https://example.com/x",
+        "name": "x",
+        "size": 64,
+        "annotations": {"audience": ["user"]},
+    }
 
 
 # ---------------------------------------------------------------------------
