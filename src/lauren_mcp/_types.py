@@ -985,8 +985,9 @@ class UrlElicitResult:
 
 class McpUrlElicitationNotAvailable(RuntimeError):
     """Raised when ``ctx.elicit_url()`` is called but the connected client did not
-    advertise the ``urlElicitation`` sub-capability, the ``elicitation`` capability
-    is absent, or the transport cannot carry server-to-client requests."""
+    advertise URL-mode elicitation (``{"elicitation": {"url": {}}}`` — an empty
+    ``{}`` means form mode only), the ``elicitation`` capability is absent, or the
+    transport cannot carry server-to-client requests."""
 
     #: Reported as ``data.requiredCapabilities`` on the -32021 error.
     required_capabilities: dict[str, Any] = {"elicitation": {"url": {}}}

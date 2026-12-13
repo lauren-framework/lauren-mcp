@@ -1064,7 +1064,7 @@ class McpToolContext:
         if caps is None or caps.elicitation is None:
             raise McpUrlElicitationNotAvailable(
                 "The connected client did not advertise the 'elicitation' capability, "
-                "so it cannot support URL elicitation ('urlElicitation')"
+                "so it cannot support URL elicitation ('url')"
             )
         elicitation_caps = caps.elicitation
         if not _supports_url_mode(elicitation_caps):

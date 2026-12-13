@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The bundled client can declare URL-mode elicitation.** A client built with an
+  `elicitation_handler` used to advertise `{"elicitation": {}}` in `initialize`, and
+  per the schema an empty object means *form mode only*. The server-side gate added in
+  #147 correctly refuses URL elicitation to such a client, so `ctx.elicit_url()` was
+  unreachable end to end through `lauren-mcp`'s own clients. All four factories (and
+  `McpStdioClient` / the remote client constructors) accept `url_elicitation=True`,
+  which advertises the schema's `{"elicitation": {"form": {}, "url": {}}}`. It is
+  opt-in: a handler that can render a form cannot necessarily open a browser and track
+  the out-of-band flow, and the spec says a server MUST NOT send a mode the client did
+  not declare, so the default stays form-only.
+  The `elicitation_handler` now always receives `mode` (`"form"` or `"url"`) in its
+  params, so it can branch without re-deriving the mode; URL requests arrive with
+  `url` and `elicitationId`. A URL answer is normalised to `{"action": "accept" |
+  "cancel"}` with no `content`, and a URL request that still arrives at a client which
+  did not declare `url` is answered `{"action": "cancel"}` instead of being dispatched.
+
 ### Fixed
 
 - **Streamable HTTP answered `200 OK` for errors the schema pins to another status.**

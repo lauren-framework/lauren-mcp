@@ -141,7 +141,8 @@ Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no up
 ## Client features
 
 - `McpServer.stdio()`, `McpServer.ws()`, `McpServer.http()` (legacy SSE), `McpServer.streamable_http()` (MCP 2025-03-26+)
-- All factories accept: `protocol_version=`, `roots=`, `progress_handler=`, `log_handler=`, `list_changed_handler=`, `sampling_handler=`, `elicitation_handler=`, `resource_updated_handler=`
+- All factories accept: `protocol_version=`, `roots=`, `progress_handler=`, `log_handler=`, `list_changed_handler=`, `sampling_handler=`, `elicitation_handler=`, `url_elicitation=`, `resource_updated_handler=`
+- `url_elicitation=True` (with an `elicitation_handler`) advertises URL-mode elicitation, so a server may call `ctx.elicit_url()` against this client; the default declares form mode only
 - `client.protocol_version` property after `connect()`
 - `client.on_progress/on_log/on_list_changed/on_resource_updated()` return an unsubscribe callable
 - `client.subscribe_resource(uri)`, `client.unsubscribe_resource(uri)`
@@ -391,7 +392,7 @@ McpServerModule.for_root(
 
 # Client factories (all accept protocol_version=, roots=, progress_handler=,
 #   log_handler=, list_changed_handler=, sampling_handler=,
-#   elicitation_handler=, resource_updated_handler=)
+#   elicitation_handler=, url_elicitation=, resource_updated_handler=)
 McpServer.stdio(command, env=, max_retries=)
 McpServer.ws(url, ...)
 McpServer.http(url, ...)           # legacy SSE (MCP 2024-11-05)

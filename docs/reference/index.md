@@ -81,6 +81,7 @@ Complete reference for all public symbols in `lauren_mcp`.
 | [`CreateMessageParams`](types.md#createmessageparams) | Parameters for a `sampling/createMessage` request |
 | [`CreateMessageResult`](types.md#createmessageresult) | Result of a `sampling/createMessage` request |
 | [`ElicitResult`](types.md#elicitresult) | Result of an `elicitation/create` request |
+| [`UrlElicitResult`](types.md#urlelicitresult) | Result of a URL-mode `elicitation/create` request (no content) |
 | [`Root`](types.md#root) | A filesystem root advertised by the client |
 | [`ClientCapabilities`](types.md#clientcapabilities) | Capability flags from the client during handshake |
 | [`ServerCapabilities`](types.md#servercapabilities) | Capability flags from the server during handshake |
