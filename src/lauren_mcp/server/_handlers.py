@@ -47,6 +47,7 @@ from lauren_mcp._types import (
     ResourceContent,
     ResourceResult,
     TextContent,
+    ToolExecution,
     ToolOutput,
     ToolStream,
 )
@@ -71,6 +72,18 @@ from ._uri import coerce_params, compile_uri_template, match_uri
 _logger = logging.getLogger(__name__)
 
 _Handler = Callable[[JsonRpcRequest], Coroutine[Any, Any, dict[str, Any]]]
+
+
+class _TaskCapabilityRequired(RuntimeError):
+    """Carries ``data.requiredCapabilities`` for a ``task_required`` refusal (-32021)."""
+
+    required_capabilities: dict[str, Any] = {"tasks": {"requests": {"tools": {"call": {}}}}}
+
+    def __init__(self, tool_name: str) -> None:
+        super().__init__(
+            f"Tool {tool_name!r} requires task-augmented execution, which this client "
+            "did not negotiate (capabilities.tasks.requests.tools.call)"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -548,10 +561,13 @@ async def _run_tool_exception_handlers(
 
 
 #: Exceptions that stay JSON-RPC protocol errors rather than tool execution errors.
+#: ``McpMissingClientCapability`` is here so a refusal raised before the method call
+#: (``task_required``) is not folded into an ``isError`` result by the broad handler.
 _PROTOCOL_ERRORS: tuple[type[BaseException], ...] = (
     McpForbiddenError,
     McpInvalidParamsError,
     McpResourceNotFoundError,
+    McpMissingClientCapability,
 )
 
 #: Builds an McpToolContext for one tool call.
@@ -620,6 +636,15 @@ def _tool_list_entry(t: McpToolMeta) -> dict[str, Any]:
     entry["inputSchema"] = t.input_schema
     if t.annotations is not None:
         entry["annotations"] = t.annotations.to_dict()
+    # ``execution.taskSupport`` is emitted only when the tool is task-capable.  The
+    # spec's default when the field is absent is "forbidden", so omitting it for a
+    # plain tool is both correct and smaller than an explicit ``"forbidden"``.
+    if t.task_required:
+        entry["execution"] = ToolExecution(taskSupport="required").to_dict()
+    elif t.task:
+        # ``task=True`` means "may run as a task", not "must": a peer that did not
+        # negotiate gets the blocking path, so "required" would be a lie.
+        entry["execution"] = ToolExecution(taskSupport="optional").to_dict()
     if t.output_schema is not None:
         entry["outputSchema"] = t.output_schema
     if t.tags:
@@ -1119,7 +1144,20 @@ def make_tools_call_handler(
             # ``task=True`` tool is only a declaration that it MAY run as a task:
             # no ``params.task`` (or no negotiated capability for this request type)
             # means today's blocking result.  ``@mcp_tool(task=False)`` never augments.
+            # ``task_required`` is the exception: the tool cannot answer synchronously,
+            # so a request that will not run as a task is refused with -32021 rather
+            # than served on a path the declaration says is impossible.
             task_aug = params.get("task")
+            if meta.task_required:
+                caps = getattr(ctx, "_client_capabilities", None) if ctx is not None else None
+                if caps is None:
+                    caps = current_request_meta().client_capabilities
+                if not (
+                    isinstance(task_aug, dict)
+                    and task_manager is not None
+                    and task_manager.negotiated_for(caps, "tools/call")
+                ):
+                    raise McpMissingClientCapability(_TaskCapabilityRequired(meta.name))
             if meta.task and isinstance(task_aug, dict) and task_manager is not None:
                 caps = getattr(ctx, "_client_capabilities", None) if ctx is not None else None
                 if caps is None:

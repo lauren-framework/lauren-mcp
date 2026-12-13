@@ -402,10 +402,13 @@ catalog that changes at runtime.
 
 A server can expose a tool that MAY return a task handle. A task is created
 only when the client asks for one: it sends `params.task` (`{"ttl": 60000}`) and
-negotiated task support for `tools/call` in `capabilities.tasks`. **The bundled
-clients declare neither today**, so `call_tool()` against a `task=True` tool
-blocks and returns the ordinary result — the agent does not need to poll
-`tasks/get`:
+negotiated task support for `tools/call` in `capabilities.tasks`. The
+`tools/list` entry says which tools those are: a `task=True` tool carries
+`"execution": {"taskSupport": "optional"}` and a plain tool omits `execution`
+(the spec default is `"forbidden"`), so you can check before calling rather than
+guessing from the result. **The bundled clients declare neither today**, so
+`call_tool()` against a `task=True` tool blocks and returns the ordinary
+result — the agent does not need to poll `tasks/get`:
 
 ```python
 # Server side (see the using-mcp-server skill):

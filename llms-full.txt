@@ -105,6 +105,8 @@ def mcp_tool(
     tags: frozenset[str] | set[str] | None = None,
     meta: dict[str, Any] | None = None,
     output_schema: type | dict | None = None,
+    task: bool = False,
+    task_required: bool = False,
 ) -> Callable[[Callable], Callable]:
 ```
 
@@ -124,6 +126,13 @@ Google/Sphinx/NumPy docstring `Args:` sections populate per-parameter descriptio
 - `meta`: Opaque metadata forwarded to clients under `"_meta"`.
 - `output_schema`: JSON Schema dict, Pydantic model, dataclass, or TypedDict describing
   the structured output; advertised as `outputSchema` in `tools/list`.
+- `task`: Declare that the tool MAY run as a task; `tools/list` advertises
+  `execution.taskSupport == "optional"`. A task is created only when the peer asks.
+- `task_required`: Declare that the tool MUST run as a task (implies `task=True`);
+  `tools/list` advertises `execution.taskSupport == "required"` and a `tools/call` that
+  will not run as a task (no `params.task`, or no negotiated task-augmented `tools/call`)
+  gets `-32021` instead of a blocking call. A tool with neither flag omits `execution`
+  (the spec default is `"forbidden"`).
 
 **Schema generation — supported annotations**
 
@@ -713,6 +722,21 @@ from lauren_mcp import mcp_tool, ToolAnnotations
 async def search(self, q: str) -> list: ...
 ```
 
+### ToolExecution
+
+```python
+@dataclass(frozen=True)
+class ToolExecution:
+    taskSupport: Literal["forbidden", "optional", "required"] = "forbidden"
+```
+
+Execution-related properties for a tool (`Tool.execution` in `tools/list`).
+`taskSupport` says whether the tool supports task-augmented execution: `"forbidden"`
+(does not; the spec's default when `execution` is absent), `"optional"` (may run as a
+task when the peer asks), or `"required"` (must run as a task). `to_dict()` emits
+`{"taskSupport": ...}`; `from_dict()` reads one back. `ToolSchema.execution` is `None`
+when the field is absent.
+
 ---
 
 ## Client
@@ -1028,6 +1052,10 @@ McpServerModule.for_root(Server, extensions=[TASKS_EXTENSION])
   (`{"requests": {"tools": {"call": {}}}}`). A conforming `2025-11-25` peer that
   declares `capabilities.tasks` but sends no `params.task` gets the blocking
   result; so does a peer that omitted `tools` from `tasks.requests`.
+- `tools/list` advertises the declaration: a `task=True` tool carries
+  `"execution": {"taskSupport": "optional"}`, while a plain tool omits `execution`
+  (the spec default there is `"forbidden"`). `@mcp_tool(task_required=True)` implies
+  `task=True` and advertises `"required"`, refusing a non-task peer with `-32021`.
 - `TaskMetadata.ttl` becomes the record's `ttl` (milliseconds from creation; `null`
   when the peer did not ask for retention), and it is **honoured**: once it elapses the
   record is deleted, so `tasks/get`/`cancel`/`result` answer `-32602` "no such task" and
@@ -1632,12 +1660,18 @@ class ToolSchema:
     name: str
     description: str
     inputSchema: dict   # JSON Schema object describing the tool's parameters
+    execution: ToolExecution | None = None  # taskSupport advertised in tools/list
 ```
 
 Descriptor for a single MCP tool as returned by `tools/list`.
 
 `inputSchema` is a JSON Schema object with `type: "object"`, `properties`, and
 `required` fields. Generated automatically by `@mcp_tool` from Python annotations.
+
+`execution` carries `taskSupport: "forbidden" | "optional" | "required"` (the MCP
+`ToolExecution` shape, also exported as `ToolExecution`). It is `None` when absent,
+which the spec defines as `"forbidden"`. `@mcp_tool(task=True)` emits
+`{"taskSupport": "optional"}`; `@mcp_tool(task_required=True)` emits `"required"`.
 
 ---
 

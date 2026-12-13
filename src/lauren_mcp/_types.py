@@ -332,6 +332,37 @@ class ToolAnnotations:
         }
 
 
+@dataclass(frozen=True)
+class ToolExecution:
+    """Execution-related properties for a tool (``Tool.execution``).
+
+    ``taskSupport`` says whether the tool supports task-augmented execution:
+
+    * ``"forbidden"`` — it does not (the spec's default when ``execution`` is absent);
+    * ``"optional"`` — it may run as a task when the peer asks for one;
+    * ``"required"`` — it must run as a task.
+
+    Mirrors :class:`ToolAnnotations`: a frozen dataclass with a wire dict on demand.
+    """
+
+    taskSupport: Literal["forbidden", "optional", "required"] = "forbidden"
+
+    def __post_init__(self) -> None:
+        if self.taskSupport not in ("forbidden", "optional", "required"):
+            raise ValueError(
+                "taskSupport must be 'forbidden', 'optional' or 'required', "
+                f"got {self.taskSupport!r}"
+            )
+
+    def to_dict(self) -> dict[str, str]:
+        return {"taskSupport": self.taskSupport}
+
+    @classmethod
+    def from_dict(cls, obj: dict[str, Any]) -> ToolExecution:
+        """Deserialise from a wire ``execution`` dict."""
+        return cls(taskSupport=obj.get("taskSupport", "forbidden"))
+
+
 @dataclass
 class ToolSchema:
     """Descriptor for a single MCP tool."""
@@ -340,6 +371,9 @@ class ToolSchema:
     description: str
     inputSchema: dict[str, Any] = field(default_factory=dict)
     outputSchema: dict[str, Any] | None = None
+    #: Task support advertised in ``tools/list``; ``None`` means absent, i.e. the
+    #: spec's ``"forbidden"`` default.
+    execution: ToolExecution | None = None
     annotations: dict[str, Any] | None = None
     title: str | None = None
     #: Optional sized icons (spec: `extends BaseMetadata, Icons`).

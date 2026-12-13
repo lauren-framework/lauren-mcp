@@ -474,6 +474,37 @@ def test_sampling_message_tool_result_to_dict() -> None:
     assert d["content"]["tool_use_id"] == "c1"
 
 
+# ---------------------------------------------------------------------------
+# ToolExecution (Tool.execution.taskSupport)
+# ---------------------------------------------------------------------------
+
+
+def test_tool_execution_defaults_to_forbidden() -> None:
+    from lauren_mcp._types import ToolExecution
+
+    assert ToolExecution().taskSupport == "forbidden"
+    assert ToolExecution().to_dict() == {"taskSupport": "forbidden"}
+
+
+def test_tool_execution_round_trips_from_dict() -> None:
+    from lauren_mcp._types import ToolExecution
+
+    assert ToolExecution.from_dict({"taskSupport": "optional"}).taskSupport == "optional"
+    # Absent means the spec default.
+    assert ToolExecution.from_dict({}).taskSupport == "forbidden"
+
+
+def test_tool_execution_rejects_unknown_value() -> None:
+    from lauren_mcp._types import ToolExecution
+
+    with pytest.raises(ValueError):
+        ToolExecution(taskSupport="sometimes")  # type: ignore[arg-type]
+
+
+def test_tool_schema_execution_defaults_to_none() -> None:
+    ts = ToolSchema(name="find", description="desc")
+    assert ts.execution is None
+
 def test_sampling_message_single_content_block_unchanged() -> None:
     msg = SamplingMessage(role="user", content=TextContent(text="a"))
     assert msg.to_dict() == {"role": "user", "content": {"type": "text", "text": "a"}}

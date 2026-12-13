@@ -57,6 +57,11 @@ class _Shapes:
         """Echo."""
         return text
 
+    @mcp_tool(task=True)
+    async def reindex(self, path: str = ".") -> str:
+        """May run as a task; the peer must ask."""
+        return path
+
     @mcp_resource("mem://shapes/one")
     async def one(self) -> str:
         """A resource."""
@@ -169,3 +174,14 @@ def test_undeclared_read_advertises_no_cache_and_private(client: TestClient) -> 
     assert "result" in body, body
     assert body["result"]["ttlMs"] == 0
     assert body["result"]["cacheScope"] == "private"
+
+
+def test_tools_list_advertises_task_support(client: TestClient) -> None:
+    """``Tool.execution.taskSupport`` lets a peer discover task-capable tools."""
+    body = _modern(client, "tools/list", {})
+    assert "result" in body, body
+    tools = {t["name"]: t for t in body["result"]["tools"]}
+    # ``task=True`` may run as a task but does not require one.
+    assert tools["reindex"]["execution"] == {"taskSupport": "optional"}
+    # A plain tool omits ``execution``: the spec's default when absent is "forbidden".
+    assert "execution" not in tools["echo"]
