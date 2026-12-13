@@ -15,7 +15,12 @@ from typing import Any, Literal
 
 from lauren_mcp._client._cache import ListCache
 from lauren_mcp._extensions import TASKS_CLIENT_CAPABILITY, TASKS_EXTENSION
-from lauren_mcp._mcp_version import LATEST, MODERN, MODERN_REVISIONS, SUPPORTED
+from lauren_mcp._mcp_version import (
+    LATEST,
+    LEGACY_LATEST,
+    MODERN_REVISIONS,
+    SUPPORTED,
+)
 from lauren_mcp._server._meta_envelope import (
     META_CLIENT_CAPABILITIES,
     META_CLIENT_INFO,
@@ -111,8 +116,11 @@ class _ClientFeaturesMixin:
         self._toolset_digest_pin = pin_toolset_digest
         self._on_toolset_change = on_toolset_change
         self._observed_toolset_digest: str | None = None
+        # ``LATEST`` is the modern revision now, so a legacy client must pin the
+        # newest legacy one explicitly: requesting a modern revision over an
+        # ``initialize`` handshake would be a dialect mismatch.
         self._requested_protocol_version: str = protocol_version or (
-            MODERN if era == "modern" else LATEST
+            LATEST if era == "modern" else LEGACY_LATEST
         )
         self._negotiated_protocol_version: str | None = None
         self._server_capabilities: dict[str, Any] = {}

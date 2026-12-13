@@ -48,7 +48,7 @@ form and accepts an optional `annotations`.
 
 ## Version constants
 
-`LATEST` is `"2025-11-25"`. `SUPPORTED` holds every version the library speaks:
+`LATEST` is `"2026-07-28"` (the modern era, and the default). A legacy peer negotiates `"2025-11-25"`, exposed as `LEGACY_LATEST`. `SUPPORTED` holds every version the library speaks:
 `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25`.
 
 ## Errors

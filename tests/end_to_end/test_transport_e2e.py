@@ -17,7 +17,7 @@ import textwrap
 import pytest
 
 from lauren_mcp import McpServer
-from lauren_mcp._mcp_version import LATEST, SUPPORTED
+from lauren_mcp._mcp_version import LEGACY_LATEST, SUPPORTED
 
 pytestmark = pytest.mark.asyncio
 
@@ -131,7 +131,7 @@ def server_script_path(tmp_path):
 
 
 async def test_client_connects_default_protocol_version(server_script_path):
-    """Client connects and negotiates LATEST protocol version by default."""
+    """Client connects and negotiates a supported protocol version by default."""
     client = McpServer.stdio(server_script_path, max_retries=0)
     await asyncio.wait_for(client.connect(), timeout=10.0)
     try:
@@ -140,12 +140,16 @@ async def test_client_connects_default_protocol_version(server_script_path):
         await client.close()
 
 
-async def test_client_defaults_to_latest(server_script_path):
-    """Client without explicit protocol_version negotiates LATEST."""
+async def test_client_defaults_to_newest_legacy_revision(server_script_path):
+    """A default (era="legacy") client negotiates the newest *legacy* revision.
+
+    ``LATEST`` is the modern revision, but a legacy client speaks the ``initialize``
+    handshake, which the modern era removed — so its default must be LEGACY_LATEST.
+    """
     client = McpServer.stdio(server_script_path, max_retries=0)
     await asyncio.wait_for(client.connect(), timeout=10.0)
     try:
-        assert client.protocol_version == LATEST
+        assert client.protocol_version == LEGACY_LATEST
     finally:
         await client.close()
 

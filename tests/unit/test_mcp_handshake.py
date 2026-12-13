@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from lauren_mcp._mcp_version import LATEST, STABLE, SUPPORTED
+from lauren_mcp._mcp_version import LATEST, LEGACY_LATEST, STABLE, SUPPORTED
 from lauren_mcp._server._handshake import build_initialize_result, negotiate_version
 from lauren_mcp._types import (
     ClientCapabilities,
@@ -27,24 +27,24 @@ class TestNegotiateVersion:
         assert negotiate_version(STABLE) == STABLE
 
     def test_returns_latest_for_unknown_future_version(self):
-        """An unknown/future version not in SUPPORTED falls back to LATEST."""
+        """An unknown/future version not in SUPPORTED falls back to LEGACY_LATEST."""
         result = negotiate_version("2099-01-01")
-        assert result == LATEST
+        assert result == LEGACY_LATEST
 
     def test_returns_latest_for_empty_string(self):
-        """An empty string is not in SUPPORTED, so falls back to LATEST."""
+        """An empty string is not in SUPPORTED, so falls back to LEGACY_LATEST."""
         result = negotiate_version("")
-        assert result == LATEST
+        assert result == LEGACY_LATEST
 
     def test_returns_latest_for_old_draft_version(self):
-        """An old version like 2024-01-01 is not in SUPPORTED → LATEST."""
+        """An old version like 2024-01-01 is not in SUPPORTED -> LEGACY_LATEST."""
         result = negotiate_version("2024-01-01")
-        assert result == LATEST
+        assert result == LEGACY_LATEST
 
     def test_returns_latest_for_arbitrary_garbage(self):
-        """Garbage input is not in SUPPORTED → LATEST."""
+        """Garbage input is not in SUPPORTED -> LEGACY_LATEST."""
         result = negotiate_version("notaversion")
-        assert result == LATEST
+        assert result == LEGACY_LATEST
 
     def test_all_supported_versions_are_echoed_back(self):
         """Every member of SUPPORTED should be echoed back unchanged."""
@@ -105,7 +105,7 @@ class TestBuildInitializeResult:
             server_info=_make_server_info(),
             capabilities=_make_caps(),
         )
-        assert result.protocolVersion == LATEST
+        assert result.protocolVersion == LEGACY_LATEST
         assert result.protocolVersion != "9999-99-99"
 
     def test_uses_supported_client_version_verbatim(self):
@@ -168,7 +168,7 @@ class TestBuildInitializeResult:
         result = build_initialize_result(
             params, server_info=_make_server_info(), capabilities=_make_caps()
         )
-        assert result.protocolVersion == LATEST
+        assert result.protocolVersion == LEGACY_LATEST
 
     def test_full_capabilities_all_fields_preserved(self):
         caps = ServerCapabilities(
@@ -187,4 +187,5 @@ class TestBuildInitializeResult:
         result = build_initialize_result(
             params, server_info=_make_server_info(), capabilities=_make_caps()
         )
+        # LATEST is in SUPPORTED, so it is echoed back unchanged.
         assert result.protocolVersion == LATEST
