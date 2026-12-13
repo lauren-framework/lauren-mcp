@@ -29,6 +29,11 @@ SUPPORTED_OPS = (
     "unsubscribe_resource",
     "complete",
     "discover",
+    "call_tool_with_task",
+    "list_tasks",
+    "get_task",
+    "cancel_task",
+    "get_task_result",
 )
 
 

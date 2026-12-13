@@ -100,6 +100,18 @@ async def run_scenario(
             value = await client.subscribe_resource(step["uri"])
         elif op == "unsubscribe_resource":
             value = await client.unsubscribe_resource(step["uri"])
+        elif op == "call_tool_with_task":
+            value = await client.call_tool_with_task(
+                step["name"], step.get("args") or {}, ttl=step.get("ttl")
+            )
+        elif op == "list_tasks":
+            value = [t.taskId for t in await client.list_tasks()]
+        elif op == "get_task":
+            value = (await client.get_task(step["taskId"])).as_wire()
+        elif op == "cancel_task":
+            value = (await client.cancel_task(step["taskId"])).as_wire()
+        elif op == "get_task_result":
+            value = await client.get_task_result(step["taskId"])
         elif op == "discover":
             value = await client.discover()
         elif op == "complete":

@@ -100,6 +100,13 @@ class McpServer:
         Seconds to wait for the ``server/discover`` probe before assuming a
         legacy server (default ``2.0``).
 
+    ``tasks``
+        When ``True`` (the default) the client advertises ``capabilities.tasks``
+        (``tasks/list`` and ``tasks/cancel``, plus the
+        ``io.modelcontextprotocol/tasks`` extension), which is what makes a server
+        honour ``params.task``.  Set ``False`` to leave the capability object
+        unchanged for a peer that must not see it.
+
     After ``connect()``, all clients expose:
 
     ``set_logging_level(level)``
@@ -111,6 +118,13 @@ class McpServer:
         the given URI.
     ``complete(ref, argument)``
         Request completion suggestions (``completion/complete``).
+    ``call_tool_with_task(name, arguments, *, ttl=None)``
+        Run a ``@mcp_tool(task=True)`` tool as a task: returns a
+        :class:`~lauren_mcp.Task` handle, or the ordinary result when the server
+        did not create one.
+    ``list_tasks()`` / ``get_task(id)`` / ``cancel_task(id)`` / ``get_task_result(id)``
+        The four ``tasks/*`` methods; ``get_task_result`` returns the payload the
+        original request produced (the ``CallToolResult`` for ``tools/call``).
     """
 
     @staticmethod
@@ -130,6 +144,7 @@ class McpServer:
         sampling_handler: Any = None,
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
+        tasks: bool = True,
         url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
@@ -170,6 +185,7 @@ class McpServer:
             sampling_handler=sampling_handler,
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
+            tasks=tasks,
             url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,
@@ -194,6 +210,7 @@ class McpServer:
         sampling_handler: Any = None,
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
+        tasks: bool = True,
         url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
@@ -232,6 +249,7 @@ class McpServer:
             sampling_handler=sampling_handler,
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
+            tasks=tasks,
             url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,
@@ -258,6 +276,7 @@ class McpServer:
         sampling_handler: Any = None,
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
+        tasks: bool = True,
         url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
@@ -312,6 +331,7 @@ class McpServer:
             sampling_handler=sampling_handler,
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
+            tasks=tasks,
             url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,
@@ -340,6 +360,7 @@ class McpServer:
         sampling_handler: Any = None,
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
+        tasks: bool = True,
         url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
@@ -402,6 +423,7 @@ class McpServer:
             sampling_handler=sampling_handler,
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
+            tasks=tasks,
             url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,

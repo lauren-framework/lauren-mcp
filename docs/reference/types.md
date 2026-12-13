@@ -370,6 +370,38 @@ agent loop) independently.
 
 ---
 
+## Task types
+
+### `Task`
+
+```python
+@dataclass
+class Task:
+    task_id: str
+    status: str                  # "working" | "input_required" | "completed" | ...
+    created_at: str
+    last_updated_at: str
+    ttl: int | None = None
+    status_message: str | None = None
+    poll_interval: int | None = None
+    tool: str | None = None
+    revision: int | None = None
+    result: Any = None
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @property
+    def terminal(self) -> bool: ...
+```
+
+Client-side view of the spec's `Task` (the object in `CreateTaskResult.task` and a
+`tasks/get` result).  `Task.from_wire(payload)` parses a wire object tolerantly and
+raises `ValueError` when `taskId` is missing.  `terminal` is true for `completed`,
+`failed` and `cancelled` (the `TERMINAL_TASK_STATES` set).  `raw` keeps the untouched
+wire object.  Returned by `McpClientProtocol.call_tool_with_task`, `get_task`,
+`cancel_task` and `list_tasks`.
+
+---
+
 ## Resource types
 
 ### `ResourceSchema`

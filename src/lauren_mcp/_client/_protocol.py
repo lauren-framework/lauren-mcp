@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, cast
 
 from lauren_mcp._types import (
     PromptSchema,
     ResourceSchema,
     ToolSchema,
 )
+
+from ._tasks import Task
 
 
 class McpCallError(Exception):
@@ -144,6 +146,113 @@ class McpClientProtocol(ABC):
         Any
             The raw result value from the server's response.
         """
+
+    # ------------------------------------------------------------------
+    # Tasks (concrete: the declaration is on `capabilities.tasks`)
+    # ------------------------------------------------------------------
+
+    async def call_tool_with_task(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        *,
+        ttl: int | None = None,
+    ) -> Task | dict[str, Any]:
+        """Invoke a tool and ask the server to run it as a task (``params.task``).
+
+        Sends ``tools/call`` with ``params.task`` (``TaskMetadata``), the spec's trigger
+        for task-augmented execution.  This is a separate method rather than a ``task=``
+        keyword on :meth:`call_tool` because the return type differs: a task-capable
+        server answers a *handle*, not the tool's result, and changing ``call_tool``'s
+        documented "raw result" contract would break callers that assume a tool result
+        dict (the bridge, proxies, the CLI).
+
+        Parameters
+        ----------
+        name:
+            The tool name as reported by :meth:`list_tools`.
+        arguments:
+            Keyword arguments for the tool.
+        ttl:
+            Requested retention in milliseconds from creation.  ``None`` omits
+            ``TaskMetadata.ttl``; this library's server records ``null`` (unlimited).
+
+        Returns
+        -------
+        Task | dict[str, Any]
+            A :class:`~lauren_mcp.Task` when the server created a task, otherwise the
+            ordinary ``CallToolResult`` dict unchanged.  The server only augments when
+            the client advertised ``capabilities.tasks`` (the default; set ``tasks=False``
+            to suppress it) *and* the tool declared ``@mcp_tool(task=True)``.
+        """
+        params: dict[str, Any] = {
+            "name": name,
+            "arguments": arguments or {},
+            "task": {} if ttl is None else {"ttl": ttl},
+        }
+        result: Any = await self._task_request("tools/call", params)
+        if isinstance(result, dict) and isinstance(result.get("task"), dict):
+            return Task.from_wire(result["task"])
+        return cast("dict[str, Any]", result)
+
+    async def list_tasks(self, *, cursor: str | None = None) -> list[Task]:
+        """List tasks this server still tracks (``tasks/list``), newest first.
+
+        One page is returned; ``cursor`` is forwarded for servers that page, but
+        ``nextCursor`` is not surfaced (this library's server returns every task in one
+        response).  Raises :class:`McpCallError` when the server did not negotiate the
+        tasks extension (``-32601`` with ``data.notSupported``).
+        """
+        params: dict[str, Any] = {} if cursor is None else {"cursor": cursor}
+        result = await self._task_request("tasks/list", params)
+        raw = result.get("tasks")
+        if not isinstance(raw, list):
+            return []
+        return [Task.from_wire(item) for item in raw if isinstance(item, dict)]
+
+    async def get_task(self, task_id: str) -> Task:
+        """Poll one task's state (``tasks/get``).
+
+        Returns the current :class:`~lauren_mcp.Task`; poll until
+        :attr:`~lauren_mcp.Task.terminal`, or wait for
+        ``notifications/tasks/status`` (register with ``on_task_status``).  A server
+        that did not negotiate the extension, or an unknown id, raises
+        :class:`McpCallError`.
+        """
+        return Task.from_wire(await self._task_request("tasks/get", {"taskId": task_id}))
+
+    async def cancel_task(self, task_id: str) -> Task:
+        """Ask the server to cancel a task (``tasks/cancel``).
+
+        Idempotent: cancelling an already terminal task returns its record unchanged
+        (``completed``/``failed``/``cancelled``), never an error.
+        """
+        return Task.from_wire(await self._task_request("tasks/cancel", {"taskId": task_id}))
+
+    async def get_task_result(self, task_id: str) -> Any:
+        """Fetch the payload a completed task produced (``tasks/result``).
+
+        ``GetTaskPayloadResult`` "matches the result type of the original request", so
+        this returns the original result **unwrapped** — for a ``tools/call`` task the
+        ``CallToolResult`` dict (``{"content": [...], "isError": ...}``), not
+        ``{"task": ...}`` and not a wrapper.  Raises :class:`McpCallError` before the
+        task is terminal (the server answers ``-32602``: nothing to return yet).
+        """
+        return await self._task_request("tasks/result", {"taskId": task_id})
+
+    async def _task_request(self, method: str, params: dict[str, Any]) -> Any:
+        """Issue *method* through the transport's ``_request`` path.
+
+        Every in-tree transport (and :meth:`cancel`) already relies on this shared
+        seam, so it is looked up rather than added to the abstract surface; an
+        out-of-tree transport keeps working.
+        """
+        request = getattr(self, "_request", None)
+        if request is None:  # pragma: no cover - every in-tree transport defines it
+            raise NotImplementedError(
+                f"{type(self).__name__} does not expose _request(); cannot issue {method!r}"
+            )
+        return await request(method, params)
 
     # ------------------------------------------------------------------
     # Resources

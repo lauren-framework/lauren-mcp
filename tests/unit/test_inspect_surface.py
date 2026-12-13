@@ -15,6 +15,8 @@ from lauren_mcp.cli._inspect._catalogue import SUPPORTED_OPS  # noqa: E402
 _ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "lauren_mcp" / "_client"
 #: Lifecycle methods are not inspection steps: the command itself calls them.
 _LIFECYCLE = {"connect", "close", "cancel"}
+#: Private helpers are not inspection steps.
+_PRIVATE_PREFIX = "_"
 
 
 def _protocol_methods() -> set[str]:
@@ -27,7 +29,8 @@ def _protocol_methods() -> set[str]:
 
 
 def test_every_non_lifecycle_method_is_a_supported_op() -> None:
-    missing = _protocol_methods() - _LIFECYCLE - set(SUPPORTED_OPS)
+    inspectable = {m for m in _protocol_methods() if not m.startswith(_PRIVATE_PREFIX)}
+    missing = inspectable - _LIFECYCLE - set(SUPPORTED_OPS)
     assert not missing, f"inspect cannot exercise: {sorted(missing)}"
 
 

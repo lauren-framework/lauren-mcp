@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The bundled clients now request tasks, so `@mcp_tool(task=True)` no longer blocks.**
+  A task is created only when the client sends `params.task` *and* advertises
+  `capabilities.tasks`; the server honoured that since the tasks-negotiation fix, but no
+  `McpServer.*` client ever sent it. Every client now advertises `capabilities.tasks`
+  (`{"list": {}, "cancel": {}}`, plus the `io.modelcontextprotocol/tasks` extension) by
+  default, and gains the tasks API on `McpClientProtocol`:
+  `call_tool_with_task(name, arguments, *, ttl=None)` returns a `Task` handle when the
+  server created one or the ordinary `CallToolResult` when it did not;
+  `list_tasks()`, `get_task(task_id)`, `cancel_task(task_id)` and
+  `get_task_result(task_id)`. `get_task_result` returns the original request's payload
+  **unwrapped** (`GetTaskPayloadResult` matches the original result type), so a
+  `tools/call` task yields its `CallToolResult`, not a wrapper. `Task` is a new public
+  type with `.terminal` and `Task.from_wire`. The declaration is opt-out via
+  `tasks=False` on any factory. A tool without `task=True` ignores the request and
+  returns its ordinary result.
+
 - **`Resource.size` is modelled and advertised.** The `2025-11-25` `Resource` type
   carries an optional `size` (contents in bytes) that a host uses to decide whether
   to fetch a resource at all; it was not emitted. `ResourceSchema` gains `size`, and

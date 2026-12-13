@@ -241,6 +241,30 @@ async def call_tool(name: str, arguments: dict | None = None) -> Any
 Invoke a tool (`tools/call`).  Returns the raw result value from the server.
 Raises `McpCallError` on a JSON-RPC error response.
 
+```python
+async def call_tool_with_task(
+    name: str, arguments: dict | None = None, *, ttl: int | None = None
+) -> Task | dict
+```
+Ask the server to run the tool as a task (`tools/call` with `params.task`).  Returns a
+`Task` handle when the server created one, otherwise the ordinary `CallToolResult` dict.
+Requires the `capabilities.tasks` declaration, which the factories send by default
+(`tasks=True`).  `ttl` is the requested retention in milliseconds.
+
+### Tasks
+
+```python
+async def list_tasks(*, cursor: str | None = None) -> list[Task]
+async def get_task(task_id: str) -> Task
+async def cancel_task(task_id: str) -> Task
+async def get_task_result(task_id: str) -> Any
+```
+The four tasks-extension methods.  `list_tasks` returns newest first.  Poll `get_task`
+until `task.terminal`.  `cancel_task` is idempotent.  `get_task_result` returns the
+original request's payload **unwrapped** — the `CallToolResult` for a `tools/call` task
+— and raises `McpCallError` (`-32602`) before the task is terminal.  All four raise
+`McpCallError` with `-32601` when the server did not negotiate the extension.
+
 ### Resources
 
 ```python

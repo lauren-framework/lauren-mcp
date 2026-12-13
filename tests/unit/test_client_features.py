@@ -123,15 +123,23 @@ class TestNotificationHandlers:
 
 
 class TestCapabilities:
-    def test_no_features_no_capabilities(self):
-        assert FakeClient()._build_client_capabilities() == {}
+    def test_tasks_is_declared_by_default(self):
+        """The bundled clients implement tasks/*, so they advertise it."""
+        caps = FakeClient()._build_client_capabilities()
+        assert caps["tasks"] == {"list": {}, "cancel": {}}
+        assert caps["extensions"] == {"io.modelcontextprotocol/tasks": {}}
+
+    def test_tasks_can_be_suppressed(self):
+        caps = FakeClient(tasks=False)._build_client_capabilities()
+        assert "tasks" not in caps
+        assert "extensions" not in caps
 
     def test_static_roots_capability(self):
-        client = FakeClient(roots=[Root("file:///workspace")])
+        client = FakeClient(roots=[Root("file:///workspace")], tasks=False)
         assert client._build_client_capabilities() == {"roots": {"listChanged": False}}
 
     def test_dynamic_roots_capability(self):
-        client = FakeClient(roots=lambda: [Root("file:///x")])
+        client = FakeClient(roots=lambda: [Root("file:///x")], tasks=False)
         assert client._build_client_capabilities() == {"roots": {"listChanged": True}}
 
     def test_sampling_and_elicitation_capabilities(self):

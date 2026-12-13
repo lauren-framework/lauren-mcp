@@ -850,6 +850,14 @@ class McpClientProtocol(Protocol):
     # Tools
     async def list_tools(self) -> list[ToolSchema]: ...
     async def call_tool(self, name: str, arguments: dict | None = None) -> Any: ...
+    async def call_tool_with_task(
+        self, name: str, arguments: dict | None = None, *, ttl: int | None = None
+    ) -> Task | dict: ...
+    # Tasks
+    async def list_tasks(self, *, cursor: str | None = None) -> list[Task]: ...
+    async def get_task(self, task_id: str) -> Task: ...
+    async def cancel_task(self, task_id: str) -> Task: ...
+    async def get_task_result(self, task_id: str) -> Any: ...
     # Resources
     async def list_resources(self) -> list[ResourceSchema]: ...
     async def read_resource(self, uri: str) -> Any: ...
@@ -903,6 +911,29 @@ from `McpServer.stdio/ws/http/streamable_http`.
 - `list_prompts()` → `list[PromptSchema]`
 - `get_prompt(name, arguments)` → raw dict `{"messages": [...], "description": ...}`
 - `ping()` → `None`; raises `McpCallError` on failure
+
+**Tasks (`tasks/*`)**
+
+The client advertises `capabilities.tasks` by default (`tasks=True` on every factory),
+which is what makes a server honour `params.task`:
+
+- `call_tool_with_task(name, arguments, *, ttl=None)` → a `Task` handle when the server
+  created one, otherwise the ordinary `CallToolResult` dict. Sends `tools/call` with
+  `params.task` (`TaskMetadata`).
+- `list_tasks(*, cursor=None)` → `list[Task]` (`tasks/list`, newest first)
+- `get_task(task_id)` → `Task` (`tasks/get`); poll until `.terminal`
+- `cancel_task(task_id)` → `Task` (`tasks/cancel`, idempotent)
+- `get_task_result(task_id)` → the original request's payload, **unwrapped**:
+  `GetTaskPayloadResult` "matches the result type of the original request", so a
+  `tools/call` task returns its `CallToolResult`
+
+```python
+handle = await client.call_tool_with_task("reindex", {"path": "/repo"}, ttl=60000)
+if isinstance(handle, Task):
+    while not (task := await client.get_task(handle.task_id)).terminal:
+        await asyncio.sleep(0.1)
+    payload = await client.get_task_result(handle.task_id)  # CallToolResult
+```
 
 **Example**
 
@@ -1020,6 +1051,26 @@ is **deleted**. The schema has no `expired` status, so there is no status to rep
 instead `tasks/get`, `tasks/cancel` and `tasks/result` answer `-32602` "no such task",
 `tasks/list` omits the id, and `submit` sweeps expired records so the store cannot grow
 unbounded. `ttl_ms=None` (`ttl: null`) never expires.
+
+### Task (client view)
+
+```python
+@dataclass
+class Task:                 # CreateTaskResult.task / a tasks/get result
+    task_id: str; status: str       # "working" | "completed" | "failed" | ...
+    created_at: str; last_updated_at: str
+    ttl: int | None = None; status_message: str | None = None
+    poll_interval: int | None = None; tool: str | None = None
+    revision: int | None = None; result: Any = None
+    raw: dict = field(default_factory=dict, repr=False)
+    terminal: bool                  # status in {"completed", "failed", "cancelled"}
+    @classmethod
+    def from_wire(cls, payload: Any) -> Task
+```
+
+`TERMINAL_TASK_STATES` is the three-state frozenset behind `.terminal`. `from_wire`
+raises `ValueError` when the payload has no string `taskId`. Returned by
+`call_tool_with_task`, `get_task`, `cancel_task` and `list_tasks`.
 
 ### ExtensionDeclaration / ExtensionRegistry
 

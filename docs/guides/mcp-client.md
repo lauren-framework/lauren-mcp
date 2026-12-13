@@ -460,6 +460,70 @@ await client.notify_roots_changed()
 
 ---
 
+## Tasks (long-running tool calls)
+
+A server tool declared `@mcp_tool(task=True)` *may* run as a task: the call returns a
+handle immediately and the work continues off the request path. A task is created only
+when the client asks — it sends `params.task` and declares `capabilities.tasks`. The
+bundled clients do both by default (`tasks=True`), so `call_tool_with_task()` works out
+of the box:
+
+```python
+import asyncio
+
+from lauren_mcp import Task
+
+handle = await client.call_tool_with_task("reindex", {"path": "/repo"}, ttl=60000)
+if isinstance(handle, Task):
+    # The server created a task; poll until it is terminal.
+    while not handle.terminal:
+        await asyncio.sleep(handle.poll_interval / 1000 if handle.poll_interval else 0.1)
+        handle = await client.get_task(handle.task_id)
+    payload = await client.get_task_result(handle.task_id)  # the CallToolResult
+    print(payload["content"][0]["text"])
+else:
+    # No task: the ordinary (blocking) tools/call result.
+    print(handle["content"][0]["text"])
+```
+
+The four `tasks/*` methods are also available directly:
+
+| Method | Request | Returns |
+|---|---|---|
+| `list_tasks(*, cursor=None)` | `tasks/list` | `list[Task]`, newest first |
+| `get_task(task_id)` | `tasks/get` | `Task` (poll `.terminal`) |
+| `cancel_task(task_id)` | `tasks/cancel` | `Task` (idempotent) |
+| `get_task_result(task_id)` | `tasks/result` | the original request's payload |
+
+`get_task_result` returns the **unwrapped** payload: `GetTaskPayloadResult` "matches the
+result type of the original request", so a `tools/call` task yields its
+`CallToolResult` (`{"content": [...], "isError": ...}`), not a `{"task": ...}` envelope.
+It raises `McpCallError` (the server answers `-32602`) before the task is terminal.
+
+A `Task` exposes `task_id`, `status` (`TaskState` string), `created_at`,
+`last_updated_at`, `ttl`, `status_message`, `poll_interval`, `tool`, `revision`,
+`result`, and the untouched wire object as `raw`. `task.terminal` is true for
+`completed`, `failed` and `cancelled`.
+
+Notes:
+
+- **Declaration is required.** A server refuses `params.task` from a client that did
+  not advertise `capabilities.tasks`; `tasks=True` is the default on all four factories,
+  so you only touch it to opt out (`tasks=False`).
+- A tool without `task=True` ignores `params.task` and returns its ordinary result, so
+  `call_tool_with_task()` is always safe to call.
+- The declaration is `{"list": {}, "cancel": {}}` — the client implements those two and
+  does not accept task-augmented `sampling`/`elicitation` (so `requests` is omitted).
+  The `io.modelcontextprotocol/tasks` extension is declared alongside it for servers
+  that only read the extension map.
+- Register `on_task_status(handler)` to be pushed `notifications/tasks/status` instead
+  of polling; servers are not required to send it, so polling remains the fallback.
+- `get_task_result` needs the task to still be in the server's store. This library's
+  server keeps tasks in memory for the process lifetime; a task created before a
+  process restart is gone.
+
+---
+
 ## Live change notifications (`listen`)
 
 A `2026-07-28` server replaces the GET push channel and `resources/subscribe` with one

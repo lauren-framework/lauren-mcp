@@ -81,6 +81,11 @@ Post-connect: `client.protocol_version`, `client.on_progress/on_log/on_list_chan
 Additional methods: `client.subscribe_resource(uri)`, `client.unsubscribe_resource(uri)`,
 `client.complete(ref, argument)`, `client.set_logging_level(level)`
 
+Tasks (`@mcp_tool(task=True)`): clients advertise `capabilities.tasks` by default
+(`tasks=True`), so `client.call_tool_with_task(name, args, ttl=...)` returns a `Task`
+handle (poll `client.get_task(id)`; `client.get_task_result(id)` returns the original
+`CallToolResult`). Also `client.list_tasks()` and `client.cancel_task(id)`.
+
 OAuth: `ClientCredentialsProvider(token_endpoint, client_id, client_secret, scopes=)`
 
 ## Wire types (selected)
