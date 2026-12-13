@@ -39,7 +39,7 @@ dmypy.json
 .pytype/
 
 # Docs
-site/
+/site/
 docs/_build/
 
 # Jupyter

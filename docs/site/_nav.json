@@ -1,0 +1,25 @@
+[
+  {
+    "name": "Start here",
+    "docs": [
+      { "slug": "index", "title": "Overview" },
+      { "slug": "getting-started", "title": "Getting started" }
+    ]
+  },
+  {
+    "name": "Guides",
+    "docs": [
+      { "slug": "server", "title": "Server guide" },
+      { "slug": "client", "title": "Client guide" },
+      { "slug": "tool-context", "title": "Tool context" },
+      { "slug": "cli", "title": "CLI" }
+    ]
+  },
+  {
+    "name": "Reference",
+    "docs": [
+      { "slug": "api-reference", "title": "API reference" },
+      { "slug": "changelog", "title": "Changelog" }
+    ]
+  }
+]
