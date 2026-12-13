@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — documentation moved to https://mcp.lauren.uvwx.ai
+
+- The README, `llms.txt`, both `llms-full.txt` copies, `pyproject.toml`'s Documentation
+  URL and `mkdocs.yml`'s `site_url` now name the live documentation site instead of the
+  retired `lauren-framework.github.io/lauren-mcp` host. The README's doc links point at
+  the site's versioned URLs (`/docs/2.1.0/<page>`), which replace mkdocs' path layout.
+- `website/src/site.config.ts` sets `siteUrl`, so canonical links and Open Graph URLs are
+  absolute instead of falling back to `http://localhost:3000`.
+- The README's protocol badge read `2025-11-25`; it reads `2026-07-28`, the revision the
+  library actually defaults to since the modern era was promoted.
+
 ### Changed — `2026-07-28` is now the default protocol revision
 
 - `LATEST` is `"2026-07-28"`. The modern era was fully implemented but never promoted:

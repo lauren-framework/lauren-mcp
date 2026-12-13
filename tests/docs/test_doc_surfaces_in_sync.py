@@ -62,9 +62,9 @@ def test_every_skill_directory_is_in_the_readme_table() -> None:
 def test_every_document_surface_names_the_same_live_site() -> None:
     """README, llms.txt and mkdocs.yml must agree on where the docs are.
 
-    They disagreed: `mkdocs.yml` declared a custom domain that GitHub Pages is not
-    serving, so the sitemap and every canonical URL pointed somewhere that did not
-    resolve, while README and llms.txt named the real host.
+    They disagreed once before: `mkdocs.yml` declared a custom domain that GitHub
+    Pages was not serving, so the sitemap and every canonical URL pointed somewhere
+    that did not resolve. The live site is now ``mcp.lauren.uvwx.ai``.
     """
     mkdocs = (_ROOT / "mkdocs.yml").read_text(encoding="utf-8")
     match = re.search(r"^site_url:\s*(\S+)", mkdocs, re.M)

@@ -35,7 +35,7 @@ export const SITE = {
    */
   logo: { src: "/logo.svg", alt: "lauren-mcp logo", isPlaceholder: false },
   /** Canonical site URL, no trailing slash (used for llms.txt links). */
-  siteUrl: "",
+  siteUrl: "https://mcp.lauren.uvwx.ai",
   /** The one command a first-time visitor types to get the project. */
   installCommand: "uv add lauren-mcp",
   /** Fence language for the install command and code samples (sh, python, rust, go, ...). */
