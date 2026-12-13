@@ -68,7 +68,16 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <JsonLd data={[organizationLd(), websiteLd(), softwareLd()]} />
+      <head>
+        <noscript>
+          {/* Without JS the motion never runs, so nothing may stay hidden. */}
+          <style>{`[data-anim]{opacity:1 !important;transform:none !important}`}</style>
+        </noscript>
+        {/* JSON-LD must live inside <head> (or <body>): React rejects a <script>
+            that is a direct child of <html>, and that error breaks hydration —
+            which silently stops every client-side effect on the page. */}
+        <JsonLd data={[organizationLd(), websiteLd(), softwareLd()]} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} bg-background text-foreground antialiased`}
       >

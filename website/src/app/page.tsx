@@ -20,6 +20,7 @@ import { faqLd } from "@/lib/structured-data";
 import { FAQ_ITEMS } from "@/lib/faq";
 import { CapabilityTable } from "@/components/site/capability-table";
 import { TransportStatusBoard } from "@/components/site/transport-status-board";
+import { LandingMotion } from "@/components/site/landing-motion";
 
 /** Icons cycle over the configured features so `site.config.ts` stays data-only. */
 const ICONS = [ShieldCheck, BookCopy, Bot];
@@ -52,11 +53,12 @@ export const metadata: Metadata = {
 
 export default function Home() {
   return (
-    <div className="flex flex-col">
+    <LandingMotion>
+      <div className="flex flex-col">
       {/* Hero */}
       <section className="border-border border-b bg-gradient-to-b from-emerald-500/5 via-transparent to-transparent">
         <div className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-12 sm:px-6 md:py-28">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2" data-anim="hero-badge">
             <Badge variant="secondary" className="font-mono">
               v{PROJECT_VERSION}
             </Badge>
@@ -66,19 +68,19 @@ export default function Home() {
               </Badge>
             )}
           </div>
-          <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl">
+          <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl" data-anim="hero-title">
             {SITE.name}
             <span className="text-emerald-500">.</span>{" "}
             <span className="text-muted-foreground">{SITE.tagline}</span>
           </h1>
-          <p className="text-muted-foreground max-w-2xl text-lg leading-8">
+          <p className="text-muted-foreground max-w-2xl text-lg leading-8" data-anim="hero-copy">
             {SITE.description}
           </p>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild size="lg" className="gap-2">
+          <div className="flex flex-wrap gap-3" data-anim="hero-cta">
+            <Button asChild size="lg" className="gap-2" data-anim="cta">
               <Link href={`/docs/${LATEST_DOC_VERSION}/${SITE.slugs.gettingStarted}`}>
                 Get started
-                <ArrowRight className="size-4" />
+                <ArrowRight className="size-4" data-anim="cta-arrow" />
               </Link>
             </Button>
             <Button asChild size="lg" variant="outline">
@@ -100,7 +102,7 @@ export default function Home() {
           {SITE.features.map((feature, i) => {
             const Icon = ICONS[i % ICONS.length];
             return (
-              <Card key={feature.title} className="p-6">
+              <Card key={feature.title} className="p-6" data-anim="reveal">
                 <CardHeader className="p-0">
                   <Icon className="mb-3 size-6 text-emerald-600 dark:text-emerald-400" />
                   <CardTitle className="text-base">{feature.title}</CardTitle>
@@ -118,7 +120,7 @@ export default function Home() {
       <section className="border-border bg-muted/30 border-y">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:py-16 lg:grid-cols-[1fr_1.2fr] lg:items-start [&>*]:min-w-0">
           <div className="space-y-4">
-            <h2 className="text-2xl font-semibold tracking-tight">Quickstart</h2>
+            <h2 className="text-2xl font-semibold tracking-tight" data-anim="reveal">Quickstart</h2>
             <p className="text-muted-foreground leading-7">
               The shortest path from nothing to a working {SITE.name}. Every page of
               these docs is version-tagged and copyable as markdown.
@@ -162,7 +164,7 @@ export default function Home() {
       <section className="border-border border-t">
         <div className="mx-auto max-w-7xl space-y-8 px-4 py-12 sm:px-6 md:py-16">
           <div className="space-y-3">
-            <h2 className="text-2xl font-semibold tracking-tight">
+            <h2 className="text-2xl font-semibold tracking-tight" data-anim="reveal">
               One server class, three transports
             </h2>
             <p className="text-muted-foreground max-w-3xl leading-7">
@@ -201,7 +203,7 @@ export default function Home() {
         aria-labelledby="faq-heading"
       >
         <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 md:py-16">
-          <h2 id="faq-heading" className="text-2xl font-semibold tracking-tight">
+          <h2 id="faq-heading" className="text-2xl font-semibold tracking-tight" data-anim="reveal">
             Frequently asked questions
           </h2>
           <JsonLd
@@ -218,5 +220,6 @@ export default function Home() {
         </div>
       </section>
     </div>
+    </LandingMotion>
   );
 }
