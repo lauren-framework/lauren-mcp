@@ -740,28 +740,44 @@ class ToolResultContent:
         )
 
 
+#: A single content block permitted inside a :class:`SamplingMessage`
+#: (schema: ``SamplingMessageContentBlock``).
+SamplingMessageContentBlock = (
+    TextContent | ImageContent | AudioContent | ToolUseContent | ToolResultContent
+)
+
+
+def _sampling_content_block_to_dict(block: SamplingMessageContentBlock) -> dict[str, Any]:
+    """Serialise one sampling content block to its wire shape."""
+    if isinstance(block, (ToolUseContent, ToolResultContent)):
+        return block.to_dict()
+    if isinstance(block, TextContent):
+        return {"type": "text", "text": block.text}
+    if isinstance(block, AudioContent):
+        return {"type": "audio", "data": block.data, "mimeType": block.mimeType}
+    return {"type": "image", "data": block.data, "mimeType": block.mimeType}
+
+
 @dataclass
 class SamplingMessage:
-    """A single message in a ``sampling/createMessage`` request."""
+    """A single message in a ``sampling/createMessage`` request.
+
+    ``content`` is either one content block or a list of them, matching the
+    schema's ``SamplingMessageContentBlock | SamplingMessageContentBlock[]``.
+    """
 
     role: Literal["user", "assistant"]
-    content: TextContent | ImageContent | ToolUseContent | ToolResultContent = field(
+    content: SamplingMessageContentBlock | list[SamplingMessageContentBlock] = field(
         default_factory=lambda: TextContent(text="")
     )
 
     def to_dict(self) -> dict[str, Any]:
-        content_dict: dict[str, Any]
-        if isinstance(self.content, (ToolUseContent, ToolResultContent)):
-            content_dict = self.content.to_dict()
-        elif isinstance(self.content, TextContent):
-            content_dict = {"type": "text", "text": self.content.text}
+        content: dict[str, Any] | list[dict[str, Any]]
+        if isinstance(self.content, list):
+            content = [_sampling_content_block_to_dict(block) for block in self.content]
         else:
-            content_dict = {
-                "type": "image",
-                "data": self.content.data,
-                "mimeType": self.content.mimeType,
-            }
-        return {"role": self.role, "content": content_dict}
+            content = _sampling_content_block_to_dict(self.content)
+        return {"role": self.role, "content": content}
 
 
 @dataclass
@@ -776,6 +792,10 @@ class CreateMessageParams:
     stopSequences: list[str] = field(default_factory=list)
     modelPreferences: dict[str, Any] | None = None
     metadata: dict[str, Any] | None = None
+    #: Tool descriptors the model may call (schema: ``tools?: Tool[]``).
+    tools: list[dict[str, Any]] | None = None
+    #: Tool selection mode (schema: ``toolChoice?: ToolChoice``).
+    toolChoice: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         obj: dict[str, Any] = {
@@ -793,6 +813,10 @@ class CreateMessageParams:
             obj["modelPreferences"] = self.modelPreferences
         if self.metadata is not None:
             obj["metadata"] = self.metadata
+        if self.tools is not None:
+            obj["tools"] = self.tools
+        if self.toolChoice is not None:
+            obj["toolChoice"] = self.toolChoice
         return obj
 
 
@@ -801,28 +825,43 @@ class CreateMessageResult:
     """Result of a ``sampling/createMessage`` request."""
 
     role: Literal["assistant"]
-    content: TextContent | ImageContent | ToolUseContent
+    content: SamplingMessageContentBlock | list[SamplingMessageContentBlock]
     model: str
     stopReason: str | None = None
 
     @property
     def text(self) -> str:
-        """The text of the assistant's reply ('' for image or tool_use content)."""
+        """The text of the assistant's reply.
+
+        Returns ``""`` for image or tool_use content.  For a list of blocks, the
+        text blocks are concatenated in order.
+        """
+        if isinstance(self.content, list):
+            return "".join(block.text for block in self.content if isinstance(block, TextContent))
         return self.content.text if isinstance(self.content, TextContent) else ""
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any]) -> CreateMessageResult:
         raw = obj.get("content") or {}
-        content: TextContent | ImageContent | ToolUseContent
-        if raw.get("type") == "image":
-            content = ImageContent(data=raw.get("data", ""), mimeType=raw.get("mimeType", ""))
-        elif raw.get("type") == "tool_use":
-            content = ToolUseContent.from_dict(raw)
-        else:
-            content = TextContent(text=raw.get("text", ""))
+
+        def _block(block: Any) -> SamplingMessageContentBlock:
+            if not isinstance(block, dict):
+                return TextContent(text="")
+            block_type = block.get("type")
+            if block_type == "image":
+                return ImageContent(data=block.get("data", ""), mimeType=block.get("mimeType", ""))
+            if block_type == "audio":
+                return AudioContent(data=block.get("data", ""), mimeType=block.get("mimeType", ""))
+            if block_type == "tool_use":
+                return ToolUseContent.from_dict(block)
+            if block_type == "tool_result":
+                return ToolResultContent.from_dict(block)
+            return TextContent(text=block.get("text", ""))
+
+        blocks = [_block(block) for block in raw] if isinstance(raw, list) else _block(raw)
         return cls(
             role=obj.get("role", "assistant"),
-            content=content,
+            content=blocks,
             model=obj.get("model", ""),
             stopReason=obj.get("stopReason"),
         )

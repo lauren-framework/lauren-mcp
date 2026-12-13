@@ -2149,10 +2149,12 @@ the tool call failed; the LLM can decide how to proceed.
 @dataclass
 class SamplingMessage:
     role: Literal["user", "assistant"]
-    content: TextContent | ImageContent
+    content: SamplingMessageContentBlock | list[SamplingMessageContentBlock]
 ```
 
 A single message in a `sampling/createMessage` request sent via `ctx.sample()`.
+`content` is one content block (text, image, audio, tool use, or tool result) or a
+list of them; both serialize correctly.
 
 ---
 
@@ -2169,10 +2171,13 @@ class CreateMessageParams:
     stopSequences: list[str] = field(default_factory=list)
     modelPreferences: dict[str, Any] | None = None
     metadata: dict[str, Any] | None = None
+    tools: list[dict[str, Any]] | None = None
+    toolChoice: dict[str, Any] | None = None
 ```
 
 Parameters for a `sampling/createMessage` server-to-client request. Built automatically
-when you call `ctx.sample()`.
+when you call `ctx.sample()`. `tools` and `toolChoice` are optional and omitted from
+`to_dict()` when `None`.
 
 ---
 
@@ -2182,12 +2187,12 @@ when you call `ctx.sample()`.
 @dataclass
 class CreateMessageResult:
     role: Literal["assistant"]
-    content: TextContent | ImageContent
+    content: SamplingMessageContentBlock | list[SamplingMessageContentBlock]
     model: str
     stopReason: str | None = None
 
     @property
-    def text(self) -> str: ...   # shorthand for content.text
+    def text(self) -> str: ...   # text blocks joined; "" for image-only content
 ```
 
 Result of a `sampling/createMessage` request. Returned by `ctx.sample()`.

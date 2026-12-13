@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`CreateMessageParams` was missing the schema's `tools` and `toolChoice`, and
+  `SamplingMessage` crashed on a list of content blocks.** `CreateMessageParams` now
+  carries `tools` and `toolChoice` as real fields that `to_dict()` serialises (and
+  omits when `None`), replacing the hand-patched wire dict in `ctx.sample()` — the
+  bytes on the wire are unchanged for a call that passes no tools. `SamplingMessage`
+  and `CreateMessageResult` now accept `content` as a single content block or a list
+  of them (`SamplingMessageContentBlock | SamplingMessageContentBlock[]`); a
+  `SamplingMessage` with list content serialises instead of raising
+  `AttributeError: 'list' object has no attribute 'data'`, and a client that answers
+  `sampling/createMessage` with a list no longer crashes the server.
+  `CreateMessageResult.text` joins the text blocks of a list.
+
 - **Task `ttl` was advertised but never enforced.** `TaskRecord.ttl_ms` reached the
   wire (`Task.ttl`) and nothing expired it, so a record outlived its promised retention
   and `InMemoryTaskStore` grew without bound on a long-lived server. Expiry now matches
