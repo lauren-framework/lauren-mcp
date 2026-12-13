@@ -26,7 +26,7 @@ deploy/wasmer/   Wasmer Edge config (static export)
 cd website
 bun install
 bun run typecheck
-rm -rf repo-docs && mkdir repo-docs && cp -r ../docs/. repo-docs/
+rm -rf repo-docs && mkdir repo-docs && cp -r ../docs/site/. repo-docs/
 bun run build
 (cd .next/standalone && PORT=3000 node server.js &)   # leave running
 bun run check:mobile http://localhost:3000            # no horizontal overflow on phones; nav reachable; version tag + copy control on every doc page
@@ -77,8 +77,9 @@ netlify deploy --build --prod                                     # run from the
 ```
 
 - `sites:create` with the team *name* as `--account-slug` returns `404 Not Found`; use the slug.
-- `publish` in `netlify.toml` is `website/.next` (resolved from the repo root). A bare `.next` makes
-  the Next.js plugin fail with "publish directory was not found".
+- `publish` in `netlify.toml` is `.next`, because Netlify resolves it **relative to `base`**
+  (`website/`). Writing `website/.next` there produces `website/website/.next` and fails with
+  "Your publish directory was not found".
 - Commit the `.netlify` line the CLI adds to `.gitignore`.
 
 ### Cloudflare Workers (static export, wrangler)
@@ -195,7 +196,7 @@ redeploy.
 | Symptom | Cause / fix |
 | - | - |
 | `sites:create` → `404 Not Found` | Used the team name as `--account-slug`; use the slug from `listAccountsForUser` |
-| Netlify: "publish directory was not found" | `publish` must be `website/.next` in the root `netlify.toml` |
+| Netlify: "publish directory was not found" | `publish` must be `.next` — it is relative to `base = "website"` |
 | `check:mobile` / `check:seo` crash on "undefined" or find no pages | The server cannot see the docs: copy `docs/` to `website/repo-docs/` before `bun run build` |
 | Link previews show no image | `siteUrl` empty or wrong; OG URLs must be absolute and public. Fix `site.config.ts`, redeploy, re-scrape |
 | Contact form says "not configured" | Neither delivery method is set in the host's environment (section 3) |
