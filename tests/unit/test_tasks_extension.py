@@ -179,6 +179,97 @@ class TestTaskManager:
         assert manager.result_of("nope") is None
 
 
+class TestTaskTtlExpiry:
+    """``ttl`` is a retention promise: once it elapses the record is gone."""
+
+    async def test_a_record_expires_at_its_ttl(self) -> None:
+        clock = _Clock(1000.0)
+        manager = TaskManager(now=clock)
+        handle = manager.submit(tool_name="x", work=lambda: _ok(), ttl_ms=60_000)
+        await asyncio.sleep(0.01)
+        clock.advance(59.0)
+        assert manager.get(handle.task_id) is not None
+        clock.advance(1.0)
+        assert manager.get(handle.task_id) is None
+
+    async def test_ttl_none_never_expires(self) -> None:
+        clock = _Clock(1000.0)
+        manager = TaskManager(now=clock)
+        handle = manager.submit(tool_name="x", work=lambda: _ok(), ttl_ms=None)
+        await asyncio.sleep(0.01)
+        clock.advance(10_000_000.0)
+        record = manager.get(handle.task_id)
+        assert record is not None and record.state is TaskState.COMPLETED
+
+    async def test_tasks_get_on_an_expired_id_errors(self) -> None:
+        """``tasks/get``'s handler raises when the manager returns ``None``."""
+        clock = _Clock(1000.0)
+        manager = TaskManager(now=clock)
+        handle = manager.submit(tool_name="x", work=lambda: _ok(), ttl_ms=1_000)
+        await asyncio.sleep(0.01)
+        clock.advance(2.0)
+        assert manager.get(handle.task_id) is None
+        assert manager.result_of(handle.task_id) is None
+        # An expired id is indistinguishable from one that never existed.
+        assert manager.cancel(handle.task_id) is None
+
+    async def test_list_excludes_expired_and_reports_live(self) -> None:
+        clock = _Clock(1000.0)
+        manager = TaskManager(now=clock)
+        short = manager.submit(tool_name="short", work=lambda: _ok(), ttl_ms=1_000)
+        long = manager.submit(tool_name="long", work=lambda: _ok(), ttl_ms=60_000)
+        await asyncio.sleep(0.01)
+        clock.advance(2.0)
+        ids = {r.task_id for r in manager.list()}
+        assert short.task_id not in ids
+        assert long.task_id in ids
+
+    async def test_sweep_reclaims_memory_without_a_read(self) -> None:
+        """A later ``submit`` deletes the expired record, so the store cannot grow."""
+        clock = _Clock(1000.0)
+        manager = TaskManager(now=clock)
+        handle = manager.submit(tool_name="x", work=lambda: _ok(), ttl_ms=1_000)
+        await asyncio.sleep(0.01)
+        clock.advance(2.0)
+        # No get/list on the expired id: the next submit sweeps it.
+        manager.submit(tool_name="y", work=lambda: _ok(), ttl_ms=None)
+        assert handle.task_id not in {r.task_id for r in manager.store.all()}
+        assert len(manager.store) == 1
+
+    async def test_expired_record_is_deleted_after_completion(self) -> None:
+        """A ttl that elapses while the work runs leaves no record behind."""
+        clock = _Clock(1000.0)
+
+        async def work() -> int:
+            clock.advance(5.0)
+            return 42
+
+        manager = TaskManager(now=clock)
+        handle = manager.submit(tool_name="x", work=work, ttl_ms=1_000)
+        await asyncio.sleep(0.01)
+        assert manager.get(handle.task_id) is None
+        assert len(manager.store) == 0
+
+    def test_expired_boundary_and_non_positive_ttl(self) -> None:
+        assert TaskRecord(task_id="t", tool="x", created_at=0.0, ttl_ms=1_000).expired(1.0)
+        assert not TaskRecord(task_id="t", tool="x", created_at=0.0, ttl_ms=1_000).expired(0.999)
+        assert TaskRecord(task_id="t", tool="x", created_at=0.0, ttl_ms=0).expired(0.0)
+        assert not TaskRecord(task_id="t", tool="x", created_at=0.0, ttl_ms=None).expired(1e12)
+
+
+class _Clock:
+    """A settable clock: expiry is tested by advancing it, never by sleeping."""
+
+    def __init__(self, start: float = 1000.0) -> None:
+        self._now = start
+
+    def __call__(self) -> float:
+        return self._now
+
+    def advance(self, seconds: float) -> None:
+        self._now += seconds
+
+
 async def _ok() -> int:
     return 42
 

@@ -242,7 +242,12 @@ retention in milliseconds) **and** the client must have negotiated task support 
 `2026-07-28` extension map `io.modelcontextprotocol/tasks` is honoured too). Then
 `tools/call` returns `{"task": {"taskId": "...", "status": "working", "ttl": 60000}}`
 immediately and the work runs off the request path; the client polls `tasks/get`,
-enumerates with `tasks/list`, and stops it with `tasks/cancel`. A client that did not
+enumerates with `tasks/list`, and stops it with `tasks/cancel`. The requested `ttl` is
+honoured as retention: once it elapses the record is discarded, and `tasks/get`,
+`tasks/cancel` and `tasks/result` then answer `-32602` ("no such task") while
+`tasks/list` no longer includes it. There is no `expired` status — the schema's
+`TaskStatus` union has none — so an expired task is simply gone, not tombstoned.
+`"ttl": null` (or omitting it) means unlimited retention. A client that did not
 ask — no `params.task`, or a `tasks.requests` that omits `tools` — gets today's
 blocking result, unchanged. Failures are recorded as `status: "failed"` rather than
 hanging. The server advertises `capabilities.tasks` in `initialize` and

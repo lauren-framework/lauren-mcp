@@ -528,19 +528,33 @@ Result envelope from a `prompts/get` response.
 
 ## Sampling types
 
+### `SamplingMessageContentBlock`
+
+```python
+SamplingMessageContentBlock = (
+    TextContent | ImageContent | AudioContent | ToolUseContent | ToolResultContent
+)
+```
+
+The content blocks the schema permits inside a `SamplingMessage` (and therefore a
+`CreateMessageResult`).
+
+---
+
 ### `SamplingMessage`
 
 ```python
 @dataclass
 class SamplingMessage:
     role: Literal["user", "assistant"]
-    content: TextContent | ImageContent
+    content: SamplingMessageContentBlock | list[SamplingMessageContentBlock]
 
     def to_dict(self) -> dict[str, Any]: ...
 ```
 
 A single message in a `sampling/createMessage` request.  Used with
-`McpToolContext.sample()`.
+`McpToolContext.sample()`.  `content` is one content block (text, image, audio,
+tool use, or tool result) or a list of them; both serialise correctly.
 
 ---
 
@@ -557,11 +571,14 @@ class CreateMessageParams:
     stopSequences: list[str] = field(default_factory=list)
     modelPreferences: dict[str, Any] | None = None
     metadata: dict[str, Any] | None = None
+    tools: list[dict[str, Any]] | None = None
+    toolChoice: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]: ...
 ```
 
-Parameters for a `sampling/createMessage` request.
+Parameters for a `sampling/createMessage` request.  `tools` and `toolChoice` are
+optional and omitted from the wire dict when `None`.
 
 ---
 
@@ -571,19 +588,20 @@ Parameters for a `sampling/createMessage` request.
 @dataclass
 class CreateMessageResult:
     role: Literal["assistant"]
-    content: TextContent | ImageContent
+    content: SamplingMessageContentBlock | list[SamplingMessageContentBlock]
     model: str
     stopReason: str | None = None
 
     @property
-    def text(self) -> str: ...      # "" for image content
+    def text(self) -> str: ...      # "" for image content; text blocks joined for a list
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any]) -> CreateMessageResult: ...
 ```
 
 Result of a `sampling/createMessage` request.  The `text` property returns the
-assistant's reply as a plain string (empty string for image content).
+assistant's reply as a plain string (empty string for image content; for a list of
+blocks, the text blocks are concatenated).
 
 ---
 

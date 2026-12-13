@@ -974,28 +974,37 @@ async def search(self, q: str) -> str: ...
 ### TaskHandle / TaskState / TaskRecord / TaskStore
 
 ```python
-class TaskState(StrEnum):
+class TaskState(StrEnum):   # exactly the schema's TaskStatus union — no "expired"
     WORKING = "working"; INPUT_REQUIRED = "input_required"
-    COMPLETED = "completed"; FAILED = "failed"
-    CANCELLED = "cancelled"; EXPIRED = "expired"
+    COMPLETED = "completed"; FAILED = "failed"; CANCELLED = "cancelled"
 
 @dataclass(frozen=True)
 class TaskHandle:          # what tools/call returns on a task-capable call
     task_id: str
     state: TaskState = TaskState.WORKING
-    def as_wire(self) -> dict   # {"taskId": ..., "state": ...}
+    ttl_ms: int | None = None
+    def as_wire(self) -> dict   # a full Task: taskId, status, createdAt, lastUpdatedAt, ttl
 
 @dataclass
 class TaskRecord:          # what tasks/get reports
-    task_id: str; tool: str; state: TaskState
-    revision: int; created_at: float; updated_at: float
+    task_id: str; tool: str; state: TaskState = TaskState.WORKING
+    revision: int = 0; created_at: float; updated_at: float
     result: Any = None; error: str | None = None
+    ttl_ms: int | None = None        # retention from creation; None = unlimited
+    def expired(self, now: float) -> bool
     def as_wire(self) -> dict
 ```
 
 `TaskStore` is a protocol (`put`, `get`, `all`, `delete`); `InMemoryTaskStore` is the
 default and survives a transport drop and a client restart within the process, not a
-process restart. `TaskManager(store=...)` accepts another implementation.
+process restart. `TaskManager(store=..., *, max_tasks=1000, now=None)` accepts another
+implementation and an injectable clock (`now: Callable[[], float]`).
+
+`ttl` is honoured, not just advertised: once `ttl_ms` elapses from creation the record
+is **deleted**. The schema has no `expired` status, so there is no status to report;
+instead `tasks/get`, `tasks/cancel` and `tasks/result` answer `-32602` "no such task",
+`tasks/list` omits the id, and `submit` sweeps expired records so the store cannot grow
+unbounded. `ttl_ms=None` (`ttl: null`) never expires.
 
 ### ExtensionDeclaration / ExtensionRegistry
 
@@ -1048,7 +1057,11 @@ McpServerModule.for_root(Server, extensions=[TASKS_EXTENSION])
   (the spec default there is `"forbidden"`). `@mcp_tool(task_required=True)` implies
   `task=True` and advertises `"required"`, refusing a non-task peer with `-32021`.
 - `TaskMetadata.ttl` becomes the record's `ttl` (milliseconds from creation; `null`
-  when the peer did not ask for retention).
+  when the peer did not ask for retention), and it is **honoured**: once it elapses the
+  record is deleted, so `tasks/get`/`cancel`/`result` answer `-32602` "no such task" and
+  `tasks/list` omits it. Deleting (rather than a status) is forced by the schema, whose
+  `TaskStatus` union has no `expired`; a sweep on every `submit` reclaims the memory.
+  `ttl: null` means unlimited.
 - `tools/call` returns `{"task": {"taskId": "task-…", "status": "working", "ttl": ...}}`.
 - `tasks/get` polls (`status`, `revision`, timestamps, `ttl`, `result` when terminal);
   `tasks/list` enumerates newest first, which is how a reconnected client re-discovers its
@@ -2170,10 +2183,12 @@ the tool call failed; the LLM can decide how to proceed.
 @dataclass
 class SamplingMessage:
     role: Literal["user", "assistant"]
-    content: TextContent | ImageContent
+    content: SamplingMessageContentBlock | list[SamplingMessageContentBlock]
 ```
 
 A single message in a `sampling/createMessage` request sent via `ctx.sample()`.
+`content` is one content block (text, image, audio, tool use, or tool result) or a
+list of them; both serialize correctly.
 
 ---
 
@@ -2190,10 +2205,13 @@ class CreateMessageParams:
     stopSequences: list[str] = field(default_factory=list)
     modelPreferences: dict[str, Any] | None = None
     metadata: dict[str, Any] | None = None
+    tools: list[dict[str, Any]] | None = None
+    toolChoice: dict[str, Any] | None = None
 ```
 
 Parameters for a `sampling/createMessage` server-to-client request. Built automatically
-when you call `ctx.sample()`.
+when you call `ctx.sample()`. `tools` and `toolChoice` are optional and omitted from
+`to_dict()` when `None`.
 
 ---
 
@@ -2203,12 +2221,12 @@ when you call `ctx.sample()`.
 @dataclass
 class CreateMessageResult:
     role: Literal["assistant"]
-    content: TextContent | ImageContent
+    content: SamplingMessageContentBlock | list[SamplingMessageContentBlock]
     model: str
     stopReason: str | None = None
 
     @property
-    def text(self) -> str: ...   # shorthand for content.text
+    def text(self) -> str: ...   # text blocks joined; "" for image-only content
 ```
 
 Result of a `sampling/createMessage` request. Returned by `ctx.sample()`.

@@ -11,6 +11,8 @@ from lauren_mcp._types import (
     AnyContent,
     AudioContent,
     CompletionResult,
+    CreateMessageParams,
+    CreateMessageResult,
     ImageContent,
     McpUrlElicitationNotAvailable,
     PromptSchema,
@@ -502,3 +504,131 @@ def test_tool_execution_rejects_unknown_value() -> None:
 def test_tool_schema_execution_defaults_to_none() -> None:
     ts = ToolSchema(name="find", description="desc")
     assert ts.execution is None
+
+def test_sampling_message_single_content_block_unchanged() -> None:
+    msg = SamplingMessage(role="user", content=TextContent(text="a"))
+    assert msg.to_dict() == {"role": "user", "content": {"type": "text", "text": "a"}}
+
+
+def test_sampling_message_list_content_to_dict() -> None:
+    msg = SamplingMessage(
+        role="user",
+        content=[
+            TextContent(text="a"),
+            ImageContent(data="AAAA", mimeType="image/png"),
+            AudioContent(data="BBBB", mimeType="audio/wav"),
+            ToolUseContent(id="c1", name="f", input={"x": 1}),
+            ToolResultContent(tool_use_id="c1", content=[TextContent(text="done")]),
+        ],
+    )
+    d = msg.to_dict()
+    assert d["role"] == "user"
+    assert d["content"] == [
+        {"type": "text", "text": "a"},
+        {"type": "image", "data": "AAAA", "mimeType": "image/png"},
+        {"type": "audio", "data": "BBBB", "mimeType": "audio/wav"},
+        {"type": "tool_use", "id": "c1", "name": "f", "input": {"x": 1}},
+        {
+            "type": "tool_result",
+            "tool_use_id": "c1",
+            "content": [{"type": "text", "text": "done"}],
+            "is_error": False,
+        },
+    ]
+
+
+def test_sampling_message_empty_list_content_to_dict() -> None:
+    msg = SamplingMessage(role="user", content=[])
+    assert msg.to_dict() == {"role": "user", "content": []}
+
+
+# ---------------------------------------------------------------------------
+# CreateMessageParams.to_dict
+# ---------------------------------------------------------------------------
+
+
+def _text_msg(text: str) -> SamplingMessage:
+    return SamplingMessage(role="user", content=TextContent(text=text))
+
+
+def test_create_message_params_emits_tools_and_tool_choice() -> None:
+    params = CreateMessageParams(
+        messages=[_text_msg("hi")],
+        maxTokens=10,
+        tools=[{"name": "f", "description": "d", "inputSchema": {}}],
+        toolChoice={"mode": "required"},
+    )
+    d = params.to_dict()
+    assert d["tools"] == [{"name": "f", "description": "d", "inputSchema": {}}]
+    assert d["toolChoice"] == {"mode": "required"}
+
+
+def test_create_message_params_omits_tools_and_tool_choice_when_none() -> None:
+    d = CreateMessageParams(messages=[_text_msg("hi")], maxTokens=10).to_dict()
+    assert "tools" not in d
+    assert "toolChoice" not in d
+
+
+def test_create_message_params_without_tools_has_stable_wire_keys() -> None:
+    d = CreateMessageParams(messages=[_text_msg("hi")], maxTokens=10).to_dict()
+    assert set(d) == {"messages", "maxTokens", "includeContext"}
+
+
+# ---------------------------------------------------------------------------
+# CreateMessageResult content union
+# ---------------------------------------------------------------------------
+
+
+def test_create_message_result_single_content_from_dict() -> None:
+    result = CreateMessageResult.from_dict(
+        {
+            "role": "assistant",
+            "content": {"type": "text", "text": "hello"},
+            "model": "m",
+        }
+    )
+    assert isinstance(result.content, TextContent)
+    assert result.text == "hello"
+
+
+def test_create_message_result_list_content_from_dict() -> None:
+    result = CreateMessageResult.from_dict(
+        {
+            "role": "assistant",
+            "content": [
+                {"type": "text", "text": "a"},
+                {"type": "image", "data": "AAAA", "mimeType": "image/png"},
+                {"type": "audio", "data": "BBBB", "mimeType": "audio/wav"},
+                {"type": "tool_use", "id": "c1", "name": "f", "input": {}},
+                {"type": "tool_result", "tool_use_id": "c1", "content": []},
+            ],
+            "model": "m",
+        }
+    )
+    assert isinstance(result.content, list)
+    assert [type(block) for block in result.content] == [
+        TextContent,
+        ImageContent,
+        AudioContent,
+        ToolUseContent,
+        ToolResultContent,
+    ]
+    assert result.text == "a"
+
+
+def test_create_message_result_round_trips_through_sampling_message() -> None:
+    original = SamplingMessage(
+        role="assistant",
+        content=[
+            TextContent(text="a"),
+            ImageContent(data="AAAA", mimeType="image/png"),
+            AudioContent(data="BBBB", mimeType="audio/wav"),
+            ToolUseContent(id="c1", name="f", input={"x": 1}),
+            ToolResultContent(tool_use_id="c1", content=[TextContent(text="done")]),
+        ],
+    )
+    result = CreateMessageResult.from_dict(
+        {"role": "assistant", "content": original.to_dict()["content"], "model": "m"}
+    )
+    assert isinstance(result.content, list)
+    assert SamplingMessage(role="assistant", content=result.content).to_dict() == original.to_dict()

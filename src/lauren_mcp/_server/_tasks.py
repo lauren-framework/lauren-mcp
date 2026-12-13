@@ -10,6 +10,18 @@ Durability is stated honestly: :class:`InMemoryTaskStore` survives a transport d
 a client restart **within this process's lifetime**, and a raised exception is recorded
 as ``failed`` so a poller never hangs on a dead ``working``. It does not survive a
 process restart; an operator needing that injects another :class:`TaskStore`.
+
+Retention is honoured.  The spec defines ``Task.ttl`` as "actual retention duration
+from creation in milliseconds, null for unlimited", so a record whose ``ttl_ms`` has
+elapsed is **deleted**, not tombstoned: the schema's ``TaskStatus`` union has no
+``expired`` member, so there is no status we could legally report for one, and a
+tombstone would still grow the store while every read refused it.  Deleting makes
+``tasks/get`` and ``tasks/cancel`` a plain "no such task" (``-32602``), quietly omits
+the id from ``tasks/list``, and lets the memory go.  Expiry is enforced by
+:class:`TaskManager` — on access (lazily, per id) and in :meth:`TaskManager._evict`
+(a full sweep, which runs on every submit) — rather than by the store, so a custom
+:class:`TaskStore` stays a dumb ``put``/``get``/``all``/``delete`` map and never needs
+to know the clock.  ``ttl_ms=None`` never expires.
 """
 
 from __future__ import annotations
@@ -68,11 +80,22 @@ class TaskRecord:
     #: the wire by the schema; this store keeps records for the process's lifetime.
     ttl_ms: int | None = None
 
-    def touch(self, state: TaskState | None = None) -> None:
+    def touch(self, state: TaskState | None = None, *, now: float | None = None) -> None:
         self.revision += 1
-        self.updated_at = time.time()
+        self.updated_at = time.time() if now is None else now
         if state is not None:
             self.state = state
+
+    def expired(self, now: float) -> bool:
+        """True once *ttl_ms* has elapsed since creation.
+
+        ``ttl_ms=None`` means unlimited and never expires; a non-positive ``ttl_ms``
+        expires immediately.  *now* is a monotonic-ish epoch in seconds, supplied by
+        the manager's injected clock so tests need not sleep.
+        """
+        if self.ttl_ms is None:
+            return False
+        return (now - self.created_at) * 1000.0 >= self.ttl_ms
 
     def as_wire(self) -> dict[str, Any]:
         """The spec's ``Task`` (``GetTaskResult = Result & Task``).
@@ -178,10 +201,19 @@ class InMemoryTaskStore:
 class TaskManager:
     """Creates tasks, tracks their state, and serves the three read methods."""
 
-    def __init__(self, store: TaskStore | None = None, *, max_tasks: int = 1000) -> None:
+    def __init__(
+        self,
+        store: TaskStore | None = None,
+        *,
+        max_tasks: int = 1000,
+        now: Callable[[], float] | None = None,
+    ) -> None:
         self._store: TaskStore = store or InMemoryTaskStore()
         self._tasks: dict[str, asyncio.Task[Any]] = {}
         self._max_tasks = max_tasks
+        #: Read at every call, never captured once, so a fake clock that is advanced
+        #: after construction is observed.  ``None`` means real wall-clock time.
+        self._now: Callable[[], float] = now or time.time
 
     @property
     def store(self) -> TaskStore:
@@ -255,7 +287,14 @@ class TaskManager:
         why a task still completes correctly when nothing listens.
         """
         task_id = f"task-{uuid.uuid4().hex[:16]}"
-        record = TaskRecord(task_id=task_id, tool=tool_name or tool or "", ttl_ms=ttl_ms)
+        created = self._now()
+        record = TaskRecord(
+            task_id=task_id,
+            tool=tool_name or tool or "",
+            created_at=created,
+            updated_at=created,
+            ttl_ms=ttl_ms,
+        )
         self._store.put(record)
 
         async def _notify() -> None:
@@ -271,24 +310,61 @@ class TaskManager:
         async def _run() -> None:
             try:
                 record.result = await work()
-                record.touch(TaskState.COMPLETED)
+                record.touch(TaskState.COMPLETED, now=self._now())
             except asyncio.CancelledError:
-                record.touch(TaskState.CANCELLED)
-                await _notify()
+                record.touch(TaskState.CANCELLED, now=self._now())
+                # A ttl that elapsed mid-flight still wins: the record is deleted, so
+                # neither the cancellation notification nor a later read sees it.
+                if record.expired(self._now()):
+                    self._store.delete(task_id)
+                else:
+                    await _notify()
                 raise
             except Exception as exc:  # noqa: BLE001 - the poller must see the failure
                 record.error = f"{type(exc).__name__}: {exc}"
-                record.touch(TaskState.FAILED)
+                record.touch(TaskState.FAILED, now=self._now())
             finally:
                 self._tasks.pop(task_id, None)
+            if record.expired(self._now()):
+                self._store.delete(task_id)
+                return
             await _notify()
 
         self._tasks[task_id] = asyncio.get_running_loop().create_task(_run())
         self._evict()
         return TaskHandle(task_id=task_id, ttl_ms=ttl_ms)
 
+    def _sweep_expired(self) -> None:
+        """Delete every record whose *ttl_ms* has elapsed.
+
+        This is the only reclaiming pass.  ``tasks/get``/``cancel``/``result`` also
+        check the single record they touch, so a read can never return an expired
+        one; the sweep is what stops a server that is *never asked* about a task from
+        leaking it.  It runs on every ``submit`` — the one call that grows the store —
+        which is enough for a long-lived server and avoids a background task.
+        """
+        now = self._now()
+        for record in self._store.all():
+            if record.expired(now):
+                self._store.delete(record.task_id)
+
+    def _live(self, task_id: str) -> TaskRecord | None:
+        """The record for *task_id*, or ``None`` if it is missing or has expired."""
+        record = self._store.get(task_id)
+        if record is None:
+            return None
+        if record.expired(self._now()):
+            self._store.delete(task_id)
+            return None
+        return record
+
     def _evict(self) -> None:
-        """Keep at most *max_tasks* records, oldest terminal first."""
+        """Sweep expired records, then keep at most *max_tasks* records.
+
+        Expiry is deletion, so the cap only has to account for live records; the
+        sweep runs first so an expired record is never kept over a live one.
+        """
+        self._sweep_expired()
         records = self._store.all()
         if len(records) <= self._max_tasks:
             return
@@ -297,14 +373,22 @@ class TaskManager:
             self._store.delete(record.task_id)
 
     def get(self, task_id: str) -> TaskRecord | None:
-        return self._store.get(task_id)
+        """The live record, or ``None`` — an expired id is indistinguishable from one
+        that never existed, which is what makes ``tasks/get`` a plain ``-32602``."""
+        return self._live(task_id)
 
     def list(self) -> list[TaskRecord]:
+        """Live records, newest first.  Expired ones are gone, not merely filtered."""
+        self._sweep_expired()
         return sorted(self._store.all(), key=lambda r: r.created_at, reverse=True)
 
     def cancel(self, task_id: str) -> TaskRecord | None:
-        """Cancel a working task; cancelling a terminal one returns it unchanged."""
-        record = self._store.get(task_id)
+        """Cancel a working task; cancelling a terminal one returns it unchanged.
+
+        An expired task is no longer cancellable — its record is gone — so this
+        returns ``None`` and the handler reports "no such task" like ``tasks/get``.
+        """
+        record = self._live(task_id)
         if record is None:
             return None
         if record.state.terminal:
@@ -312,9 +396,9 @@ class TaskManager:
         task = self._tasks.get(task_id)
         if task is not None:
             task.cancel()
-        record.touch(TaskState.CANCELLED)
+        record.touch(TaskState.CANCELLED, now=self._now())
         return record
 
     def result_of(self, task_id: str) -> Any:
-        record = self._store.get(task_id)
+        record = self._live(task_id)
         return None if record is None else record.result
