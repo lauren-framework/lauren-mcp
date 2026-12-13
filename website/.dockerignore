@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+dev.log
+server.log
+.pages-excluded-api
+.git
+.env
+*.log

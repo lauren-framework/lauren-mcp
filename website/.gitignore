@@ -1,0 +1,8 @@
+node_modules/
+.next/
+out/
+repo-docs/
+next-env.d.ts
+*.tsbuildinfo
+shot.png
+test-results/

@@ -1,0 +1,28 @@
+# Netlify deployment for the lauren-mcp documentation website (repo-root config).
+#
+# Deploys the full Next.js app in website/ (SSR, /api/mcp, /api/docs) through
+# the official Next.js runtime. The build copies docs/ into the app directory
+# so it ships inside the serverless bundle (see outputFileTracingIncludes in
+# website/next.config.ts).
+#
+# Works for Git-connected builds and for `netlify deploy --build --prod` run
+# from the repository root. Note `publish` is resolved from the repo root, not
+# from `base` — `website/.next` is correct, a bare `.next` fails the plugin.
+
+[build]
+  base = "website"
+  command = "bun install && rm -rf repo-docs && mkdir repo-docs && cp -r ../docs/. repo-docs/ && bun run build"
+  publish = "website/.next"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"

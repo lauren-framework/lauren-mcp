@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="lauren-mcp logo">
+  <rect width="64" height="64" rx="14" fill="#1e293b"/>
+  <path d="M14 40V24" stroke="#22c55e" stroke-width="5" stroke-linecap="round"/>
+  <path d="M14 32h10" stroke="#22c55e" stroke-width="5" stroke-linecap="round"/>
+  <path d="M24 32h9M43 24l7 6M43 40l7-6" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="38" cy="24" r="5.5" fill="#22c55e"/>
+  <circle cx="38" cy="40" r="5.5" fill="#22c55e"/>
+  <circle cx="52" cy="32" r="5.5" fill="#22c55e"/>
+</svg>

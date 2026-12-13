@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — documentation website
+
+- A Next.js documentation site under `website/`: version-tagged docs at
+  `/docs/<version>/<page>`, copy-as-markdown on every page, and an MCP endpoint at
+  `/api/mcp` that serves the same documentation to agents. `docs/site/` holds the eight
+  pages the site renders; `docs/` stays mkdocs' source.
+- JSON-LD structured data (`Organization`, `WebSite`, `SoftwareLibrary`, `TechArticle`,
+  `BreadcrumbList`, `FAQPage`), an answer-engine-aware `robots.txt`, and `llms-full.txt`
+  alongside `llms.txt`.
+- README gains 44 badges; `pyproject.toml` keywords and classifiers are expanded for
+  discovery on PyPI.
+
+### Fixed
+
+- Doc descriptions were empty when a page's h1 was followed directly by a section
+  heading; the parser now skips headings and reads the first prose paragraph.
+- `mobile-nav` and `use-mobile` no longer call `setState` synchronously in an effect.
+
 ### Added
 
 - **Lauren dependency injection on `@mcp_server` classes is now covered by

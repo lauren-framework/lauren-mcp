@@ -17,9 +17,15 @@
 <a href="https://github.com/lauren-framework/lauren-mcp/actions/workflows/codeql.yml?query=branch%3Amain">
     <img src="https://github.com/lauren-framework/lauren-mcp/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL">
 </a>
+<a href="https://github.com/lauren-framework/lauren-mcp/actions/workflows/docs.yml?query=branch%3Amain">
+    <img src="https://github.com/lauren-framework/lauren-mcp/actions/workflows/docs.yml/badge.svg?branch=main" alt="Docs">
+</a>
 <a href="https://codecov.io/gh/lauren-framework/lauren-mcp">
     <img src="https://img.shields.io/codecov/c/github/lauren-framework/lauren-mcp?color=%2334D058&label=coverage" alt="Coverage">
 </a>
+</p>
+
+<p align="center">
 <a href="https://pypi.org/project/lauren-mcp">
     <img src="https://img.shields.io/pypi/v/lauren-mcp?color=%2334D058&label=pypi%20package" alt="Package version">
 </a>
@@ -29,9 +35,45 @@
 <a href="https://pypi.org/project/lauren-mcp">
     <img src="https://img.shields.io/pypi/dm/lauren-mcp.svg?color=%2334D058&label=downloads" alt="Downloads">
 </a>
+<a href="https://pypi.org/project/lauren-mcp">
+    <img src="https://img.shields.io/pypi/status/lauren-mcp.svg?color=%2334D058" alt="PyPI status">
+</a>
+<a href="https://pypi.org/project/lauren-mcp">
+    <img src="https://img.shields.io/pypi/l/lauren-mcp.svg?color=%2334D058" alt="License">
+</a>
+<a href="https://pypi.org/project/lauren-mcp">
+    <img src="https://img.shields.io/pypi/wheel/lauren-mcp.svg?color=%2334D058" alt="Wheel">
+</a>
+</p>
+
+<p align="center">
 <a href="https://github.com/lauren-framework/lauren-mcp/blob/main/LICENSE">
     <img src="https://img.shields.io/github/license/lauren-framework/lauren-mcp.svg?color=%2334D058" alt="License">
 </a>
+<a href="https://github.com/lauren-framework/lauren-mcp/releases">
+    <img src="https://img.shields.io/github/v/release/lauren-framework/lauren-mcp?color=%2334D058&label=release" alt="Latest release">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/commits/main">
+    <img src="https://img.shields.io/github/commit-activity/m/lauren-framework/lauren-mcp?color=%2334D058&label=commits" alt="Commit activity">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/commits/main">
+    <img src="https://img.shields.io/github/last-commit/lauren-framework/lauren-mcp?color=%2334D058" alt="Last commit">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/github/repo-size/lauren-framework/lauren-mcp?color=%2334D058&label=repo%20size" alt="Repo size">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/graphs/contributors">
+    <img src="https://img.shields.io/github/contributors/lauren-framework/lauren-mcp?color=%2334D058" alt="Contributors">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/issues">
+    <img src="https://img.shields.io/github/issues/lauren-framework/lauren-mcp?color=%2334D058" alt="Open issues">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/pulls">
+    <img src="https://img.shields.io/github/issues-pr/lauren-framework/lauren-mcp?color=%2334D058" alt="Open PRs">
+</a>
+</p>
+
+<p align="center">
 <a href="https://github.com/astral-sh/ruff">
     <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff">
 </a>
@@ -41,11 +83,77 @@
 <a href="https://github.com/j178/prek">
     <img src="https://img.shields.io/badge/pre--commit-prek-FAB040.svg?logo=pre-commit&logoColor=white" alt="prek">
 </a>
+<a href="https://docs.astral.sh/uv/">
+    <img src="https://img.shields.io/badge/uv-managed-DE5FE9.svg?logo=uv&logoColor=white" alt="uv">
+</a>
+<a href="https://hatch.pypa.io/">
+    <img src="https://img.shields.io/badge/build-hatchling-4051B5.svg" alt="Hatchling">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/actions/workflows/tests.yml">
+    <img src="https://img.shields.io/badge/pytest-2500%2B%20tests-0A9EDC.svg?logo=pytest&logoColor=white" alt="pytest">
+</a>
+<a href="https://semver.org/">
+    <img src="https://img.shields.io/badge/versioning-semver-3D9970.svg" alt="Semantic Versioning">
+</a>
+</p>
+
+<p align="center">
+<a href="https://modelcontextprotocol.io">
+    <img src="https://img.shields.io/badge/MCP-2025--11--25-6E56CF.svg" alt="MCP 2025-11-25">
+</a>
+<a href="https://modelcontextprotocol.io">
+    <img src="https://img.shields.io/badge/MCP-2024--11--05%20·%202025--03--26%20·%202025--06--18-94A3B8.svg" alt="MCP supported versions">
+</a>
+<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
+    <img src="https://img.shields.io/badge/transport-Streamable%20HTTP-22C55E.svg" alt="Streamable HTTP">
+</a>
+<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
+    <img src="https://img.shields.io/badge/transport-HTTP%2BSSE-22C55E.svg" alt="HTTP+SSE">
+</a>
+<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
+    <img src="https://img.shields.io/badge/transport-WebSocket-22C55E.svg" alt="WebSocket">
+</a>
+<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
+    <img src="https://img.shields.io/badge/transport-stdio-22C55E.svg" alt="stdio">
+</a>
+</p>
+
+<p align="center">
+<a href="https://github.com/lauren-framework/lauren">
+    <img src="https://img.shields.io/badge/framework-Lauren-0F172A.svg" alt="Lauren framework">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/server-decorators-6E56CF.svg" alt="Server decorators">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/client-4%20transports-6E56CF.svg" alt="Client transports">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/tasks-long--running-F59E0B.svg" alt="Tasks">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/sampling-supported-F59E0B.svg" alt="Sampling">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/elicitation-form%20%2B%20URL-F59E0B.svg" alt="Elicitation">
+</a>
+<a href="https://opentelemetry.io/">
+    <img src="https://img.shields.io/badge/OpenTelemetry-spans-425CC7.svg?logo=opentelemetry&logoColor=white" alt="OpenTelemetry">
+</a>
+<a href="https://modelcontextprotocol.io">
+    <img src="https://img.shields.io/badge/conformance-54%2F54%20scenarios-22C55E.svg" alt="Conformance">
+</a>
+</p>
+
+<p align="center">
 <a href="https://github.com/lauren-framework/lauren-mcp/discussions">
     <img src="https://img.shields.io/github/discussions/lauren-framework/lauren-mcp?color=%2334D058&label=discussions" alt="Discussions">
 </a>
 <a href="https://github.com/lauren-framework/lauren-mcp/stargazers">
     <img src="https://img.shields.io/github/stars/lauren-framework/lauren-mcp.svg?style=social&label=Star" alt="GitHub Stars">
+</a>
+<a href="https://github.com/sponsors/lauren-framework">
+    <img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-EA4AAA.svg" alt="Sponsor">
 </a>
 </p>
 
