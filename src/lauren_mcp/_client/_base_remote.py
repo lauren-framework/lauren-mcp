@@ -18,6 +18,7 @@ from lauren_mcp._types import (
     PromptSchema,
     ResourceSchema,
     Root,
+    ToolExecution,
     ToolSchema,
     parse_message,
 )
@@ -69,6 +70,7 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
         elicitation_handler: ServerRequestHandler | None = None,
         sampling_tools: bool = False,
         tasks: bool = True,
+        url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
         on_toolset_change: Callable[[str | None, str], Any] | None = None,
@@ -96,6 +98,7 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
             tasks=tasks,
+            url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,
             on_toolset_change=on_toolset_change,
@@ -304,6 +307,11 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
                     name=t["name"],
                     description=t.get("description", ""),
                     inputSchema=t.get("inputSchema", {}),
+                    execution=(
+                        ToolExecution.from_dict(execution)
+                        if isinstance(execution := t.get("execution"), dict)
+                        else None
+                    ),
                 )
                 for t in result.get("tools", [])
             ]

@@ -27,7 +27,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tasks=False` on any factory. A tool without `task=True` ignores the request and
   returns its ordinary result.
 
+- **The bundled client can declare URL-mode elicitation.** A client built with an
+  `elicitation_handler` used to advertise `{"elicitation": {}}` in `initialize`, and
+  per the schema an empty object means *form mode only*. The server-side gate added in
+  #147 correctly refuses URL elicitation to such a client, so `ctx.elicit_url()` was
+  unreachable end to end through `lauren-mcp`'s own clients. All four factories (and
+  `McpStdioClient` / the remote client constructors) accept `url_elicitation=True`,
+  which advertises the schema's `{"elicitation": {"form": {}, "url": {}}}`. It is
+  opt-in: a handler that can render a form cannot necessarily open a browser and track
+  the out-of-band flow, and the spec says a server MUST NOT send a mode the client did
+  not declare, so the default stays form-only.
+  The `elicitation_handler` now always receives `mode` (`"form"` or `"url"`) in its
+  params, so it can branch without re-deriving the mode; URL requests arrive with
+  `url` and `elicitationId`. A URL answer is normalised to `{"action": "accept" |
+  "cancel"}` with no `content`, and a URL request that still arrives at a client which
+  did not declare `url` is answered `{"action": "cancel"}` instead of being dispatched.
+
 ### Fixed
+
+- **`tools/list` did not advertise `execution.taskSupport`, so a conforming client
+  could not discover which tools run as tasks.** The wire `Tool` interface carries an
+  optional `execution: {taskSupport: "forbidden" | "optional" | "required"}`, and the
+  documented default when it is absent is `"forbidden"`. A `@mcp_tool(task=True)` tool
+  now emits `"execution": {"taskSupport": "optional"}` — it *may* run as a task but does
+  not require one, so `"required"` would be false for a peer that did not negotiate.
+  Plain tools omit `execution` entirely (the spec default, and a smaller record). A new
+  `task_required=True` keyword (implies `task=True`) emits `"required"` and refuses a
+  `tools/call` that will not run as a task (no `params.task`, or no negotiated
+  task-augmented `tools/call`) with `-32021`
+  (`requiredCapabilities.tasks.requests.tools.call`) instead of a blocking call.
+  `ToolExecution` is a new frozen wire type (`to_dict()` / `from_dict()`), exported from
+  `lauren_mcp`; the bundled clients parse `execution` off `tools/list`, and
+  `lmcp inspect` prints it.
+
+- **`CreateMessageParams` was missing the schema's `tools` and `toolChoice`, and
+  `SamplingMessage` crashed on a list of content blocks.** `CreateMessageParams` now
+  carries `tools` and `toolChoice` as real fields that `to_dict()` serialises (and
+  omits when `None`), replacing the hand-patched wire dict in `ctx.sample()` — the
+  bytes on the wire are unchanged for a call that passes no tools. `SamplingMessage`
+  and `CreateMessageResult` now accept `content` as a single content block or a list
+  of them (`SamplingMessageContentBlock | SamplingMessageContentBlock[]`); a
+  `SamplingMessage` with list content serialises instead of raising
+  `AttributeError: 'list' object has no attribute 'data'`, and a client that answers
+  `sampling/createMessage` with a list no longer crashes the server.
+  `CreateMessageResult.text` joins the text blocks of a list.
+
+- **Task `ttl` was advertised but never enforced.** `TaskRecord.ttl_ms` reached the
+  wire (`Task.ttl`) and nothing expired it, so a record outlived its promised retention
+  and `InMemoryTaskStore` grew without bound on a long-lived server. Expiry now matches
+  the spec: once `ttl_ms` elapses from creation the record is deleted, so `tasks/get`,
+  `tasks/cancel` and `tasks/result` answer `-32602` ("no such task"), `tasks/list`
+  omits it, and the memory is reclaimed. A tombstone was rejected because the schema's
+  `TaskStatus` union has no `expired` member; deletion is the only wire-consistent
+  option. Expiry is checked on access and swept on every `submit`. `ttl: null` (or
+  `ttl_ms=None`) is unlimited. `TaskManager` gains an injectable clock
+  (`TaskManager(now=callable)`) so tests need not sleep.
 
 - **Streamable HTTP answered `200 OK` for errors the schema pins to another status.**
   A `MissingRequiredClientCapabilityError` (-32021) or a body-derived

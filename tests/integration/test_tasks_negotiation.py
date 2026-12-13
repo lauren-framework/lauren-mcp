@@ -17,7 +17,7 @@ from typing import Any
 from lauren import LaurenFactory, module
 from lauren.testing import TestClient
 
-from lauren_mcp import McpServerModule, TASKS_EXTENSION, mcp_server, mcp_tool
+from lauren_mcp import TASKS_EXTENSION, McpServerModule, mcp_server, mcp_tool
 
 #: The ``2025-11-25`` spelling: the peer may task-augment ``tools/call``.
 _TASKS_CAPS = {"tasks": {"list": {}, "cancel": {}, "requests": {"tools": {"call": {}}}}}
@@ -36,6 +36,11 @@ class _Server:
     async def fast(self, n: int = 1) -> int:
         """A tool that may never run as a task."""
         return n + 1
+
+    @mcp_tool(task_required=True)
+    async def only_task(self, n: int = 1) -> int:
+        """A tool that must run as a task; a non-task peer is refused."""
+        return n * 3
 
 
 def _client() -> TestClient:
@@ -188,3 +193,29 @@ def test_tasks_methods_are_routable_for_a_capabilities_tasks_peer() -> None:
     )["result"]["task"]["taskId"]
     listed = _rpc(client, "tasks/list", {}, caps=_TASKS_CAPS, version="2025-11-25")["result"]
     assert any(t["taskId"] == task_id for t in listed["tasks"])
+
+
+def test_task_required_tool_refuses_a_non_task_peer_with_32021() -> None:
+    reply = _rpc(
+        _client(),
+        "tools/call",
+        {"name": "only_task", "arguments": {"n": 2}},
+        caps={},
+        version="2025-11-25",
+    )
+    assert "error" in reply, reply
+    assert reply["error"]["code"] == -32021
+    assert reply["error"]["data"]["requiredCapabilities"] == {
+        "tasks": {"requests": {"tools": {"call": {}}}}
+    }
+
+
+def test_task_required_tool_runs_as_a_task_when_asked() -> None:
+    result = _rpc(
+        _client(),
+        "tools/call",
+        {"name": "only_task", "arguments": {"n": 2}, "task": {}},
+        caps=_TASKS_CAPS,
+        version="2025-11-25",
+    )["result"]
+    assert result["task"]["status"] == "working"

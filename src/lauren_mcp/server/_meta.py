@@ -88,6 +88,9 @@ class McpToolMeta:
     #: The tool MAY run as a task.  A task is created only when the peer asks for one
     #: with ``params.task`` *and* negotiated task support for ``tools/call``.
     task: bool = False
+    #: The tool MUST run as a task (advertised as ``execution.taskSupport == "required"``).
+    #: Implies :attr:`task`; set it via ``@mcp_tool(task_required=True)``.
+    task_required: bool = False
     # --- Feature: pipe chains / FieldDescriptor validation ---
     #: Per-parameter pipe chains collected at decoration time.
     pipe_chains: dict[str, list[Any]] = field(default_factory=dict)
@@ -129,6 +132,9 @@ class McpToolMeta:
             self.bg_tasks_param = self.bg_param_name
         elif self.bg_tasks_param is not None and self.bg_param_name is None:
             self.bg_param_name = self.bg_tasks_param
+        # A task-required tool is a task-capable tool: keep the gate in one place.
+        if self.task_required:
+            self.task = True
 
 
 @dataclass

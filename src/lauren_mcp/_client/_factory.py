@@ -79,6 +79,15 @@ class McpServer:
         When ``True`` and a ``sampling_handler`` is provided, advertises
         ``{"tools": True}`` in the ``sampling`` capability during the
         handshake, indicating the client can handle tool-use sampling loops.
+    ``url_elicitation``
+        When ``True`` and an ``elicitation_handler`` is provided, advertises
+        ``{"form": {}, "url": {}}`` in the ``elicitation`` capability instead of
+        the form-only ``{}``, telling servers that a URL-mode
+        ``elicitation/create`` (``mode: "url"``, ``url``, ``elicitationId``) is
+        handled.  Leave it ``False`` unless the handler really can open a URL
+        and track the out-of-band flow: a server MUST NOT send a mode the client
+        did not declare, and a URL request that still arrives is answered
+        ``{"action": "cancel"}``.
     ``era``
         ``"legacy"`` (the default: never probe, today's frames unchanged),
         ``"modern"`` (probe with ``server/discover`` and raise
@@ -136,6 +145,7 @@ class McpServer:
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
         tasks: bool = True,
+        url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
         on_toolset_change: Any = None,
@@ -176,6 +186,7 @@ class McpServer:
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
             tasks=tasks,
+            url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,
             on_toolset_change=on_toolset_change,
@@ -200,6 +211,7 @@ class McpServer:
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
         tasks: bool = True,
+        url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
         on_toolset_change: Any = None,
@@ -238,6 +250,7 @@ class McpServer:
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
             tasks=tasks,
+            url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,
             on_toolset_change=on_toolset_change,
@@ -264,6 +277,7 @@ class McpServer:
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
         tasks: bool = True,
+        url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
         on_toolset_change: Any = None,
@@ -318,6 +332,7 @@ class McpServer:
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
             tasks=tasks,
+            url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,
             on_toolset_change=on_toolset_change,
@@ -346,6 +361,7 @@ class McpServer:
         elicitation_handler: Any = None,
         sampling_tools: bool = False,
         tasks: bool = True,
+        url_elicitation: bool = False,
         era: Any = "legacy",
         pin_toolset_digest: str | None = None,
         on_toolset_change: Any = None,
@@ -408,6 +424,7 @@ class McpServer:
             elicitation_handler=elicitation_handler,
             sampling_tools=sampling_tools,
             tasks=tasks,
+            url_elicitation=url_elicitation,
             era=era,
             pin_toolset_digest=pin_toolset_digest,
             on_toolset_change=on_toolset_change,

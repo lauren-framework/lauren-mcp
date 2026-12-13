@@ -319,17 +319,48 @@ carrying a message and an optional JSON Schema for the expected response.
 
 > **Note:** Elicitation requires WebSocket or Streamable HTTP transport.
 
+The handler is invoked with the request's `mode` (`"form"` or `"url"`), so it can
+branch on the mode rather than re-deriving it from the wire fields:
+
+- **Form** (`mode: "form"`) — `message` and `requestedSchema`; return
+  `{"action": "accept", "content": {...}}`, or `{"action": "decline"}` / `{"action": "cancel"}`.
+- **URL** (`mode: "url"`) — `message`, `url` and `elicitationId`; open the URL and
+  return `{"action": "accept"}` or `{"action": "cancel"}`. A URL answer carries **no
+  `content`** ("omitted for out-of-band mode responses"); the client drops it if one
+  is returned. Completion of the out-of-band flow arrives separately as
+  `notifications/elicitation/complete` — see `client.on_elicitation_complete(handler)`.
+
 ```python
 async def handle_elicit(params: dict) -> dict:
-    message = params["message"]
-    schema = params.get("requestedSchema")   # JSON Schema dict or None
-    # Prompt the user in your UI ...
-    user_input = await prompt_user(message, schema)
+    if params["mode"] == "url":
+        await open_in_browser(params["url"])          # params["elicitationId"] correlates it
+        return {"action": "accept"}                    # no content for URL mode
+    schema = params.get("requestedSchema")             # JSON Schema dict or None
+    user_input = await prompt_user(params["message"], schema)
     return {"action": "accept", "content": {"value": user_input}}
     # Return {"action": "decline"} or {"action": "cancel"} to abort.
 
-client = McpServer.ws(url, elicitation_handler=handle_elicit)
+client = McpServer.ws(url, elicitation_handler=handle_elicit, url_elicitation=True)
 ```
+
+### Declaring URL-mode support
+
+A client only receives the modes it advertises. Supplying an `elicitation_handler`
+advertises `{"elicitation": {}}`, and per the schema an **empty object means form
+mode only** — a conforming server MUST NOT send a `mode: "url"` request to such a
+client (it answers `-32021` instead). Pass `url_elicitation=True` to advertise
+`{"elicitation": {"form": {}, "url": {}}}`, which is what lets a server call
+`ctx.elicit_url()` against this client:
+
+| Configuration | `initialize` / `_meta` capability |
+|---|---|
+| no `elicitation_handler` | no `elicitation` key |
+| `elicitation_handler=...` | `{"elicitation": {}}` — form only |
+| `elicitation_handler=...`, `url_elicitation=True` | `{"elicitation": {"form": {}, "url": {}}}` |
+
+Leave `url_elicitation=False` unless the handler can really open a URL and track the
+out-of-band flow. As a safety net, a URL request that arrives at a form-only client is
+answered `{"action": "cancel"}` and never reaches the handler.
 
 ---
 

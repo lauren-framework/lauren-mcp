@@ -640,13 +640,10 @@ class McpToolContext:
             stopSequences=stop_sequences or [],
             modelPreferences=model_preferences,
             metadata=metadata,
+            tools=coerced_tools,
+            toolChoice=tool_choice,
         )
         params_dict = params.to_dict()
-        # Add tools / toolChoice to the wire dict (not yet in CreateMessageParams dataclass)
-        if coerced_tools is not None:
-            params_dict["tools"] = coerced_tools
-        if tool_choice is not None:
-            params_dict["toolChoice"] = tool_choice
         started = asyncio.get_running_loop().time()
         event_base = {
             "max_tokens": max_tokens,
@@ -1064,7 +1061,7 @@ class McpToolContext:
         if caps is None or caps.elicitation is None:
             raise McpUrlElicitationNotAvailable(
                 "The connected client did not advertise the 'elicitation' capability, "
-                "so it cannot support URL elicitation ('urlElicitation')"
+                "so it cannot support URL elicitation ('url')"
             )
         elicitation_caps = caps.elicitation
         if not _supports_url_mode(elicitation_caps):

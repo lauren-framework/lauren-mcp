@@ -297,11 +297,11 @@ class TestElicitUrl:
         assert len(sent) == 1
         method, params = sent[0]
         assert method == "elicitation/create"
-        assert params["mode"] == "url"   # the schema's discriminator
+        assert params["mode"] == "url"  # the schema's discriminator
         assert params["message"] == "Login with GitHub"
         assert params["url"] == "https://github.com/login/oauth/authorize?state=abc"
         assert params["elicitationId"] == "id-123"
-        assert "requestedUrl" not in params   # the pre-final draft's spelling
+        assert "requestedUrl" not in params  # the pre-final draft's spelling
         assert "requestedSchema" not in params
 
     async def test_auto_generates_elicitation_id(self):
@@ -427,6 +427,39 @@ class TestSampleToolsParameter:
         tool = ToolSchema(name="f", description="d", inputSchema={})
         await ctx.sample("hello", tools=[tool], tool_choice={"type": "any"})
         assert sent[0]["toolChoice"] == {"type": "any"}
+
+    async def test_tools_reach_the_wire_through_the_params_object(self):
+        sent: list[dict] = []
+        seen_params: list[Any] = []
+
+        async def rpc(method: str, params: dict) -> Any:
+            sent.append(params)
+            return {
+                "role": "assistant",
+                "content": {"type": "text", "text": "ok"},
+                "model": "m",
+            }
+
+        ctx = McpToolContext(
+            tool_name="t",
+            _client_rpc=rpc,
+            _client_capabilities=ClientCapabilities(sampling={"tools": True}),
+        )
+        tool = ToolSchema(name="f", description="d", inputSchema={})
+
+        def policy(params: Any) -> bool:
+            seen_params.append(params)
+            return True
+
+        await ctx.sample("hello", tools=[tool], tool_choice={"mode": "required"}, policy=policy)
+        params = seen_params[0]
+        assert params.tools == [{"name": "f", "description": "d", "inputSchema": {}}]
+        assert params.toolChoice == {"mode": "required"}
+        # The wire dict is the typed params object's own serialisation, with no
+        # separate hand-patched keys.
+        assert sent[0] == params.to_dict()
+        assert sent[0]["tools"] == params.tools
+        assert sent[0]["toolChoice"] == params.toolChoice
 
     async def test_no_tools_does_not_check_tools_capability(self):
         sent: list[dict] = []

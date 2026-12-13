@@ -47,3 +47,24 @@ def test_each_supported_op_is_implemented_in_the_engine() -> None:
     ).read_text(encoding="utf-8")
     for op in SUPPORTED_OPS:
         assert f'"{op}"' in source, f"no branch for op {op!r}"
+
+
+def test_catalogue_shows_execution_for_a_task_tool() -> None:
+    """`lmcp inspect` shows what a host sees, ``execution`` included."""
+    from lauren_mcp._types import ToolExecution, ToolSchema
+    from lauren_mcp.cli._inspect._catalogue import catalogue_document, render_catalogue
+
+    tools = [
+        ToolSchema(
+            name="reindex",
+            description="May run as a task",
+            inputSchema={"type": "object"},
+            execution=ToolExecution(taskSupport="optional"),
+        ),
+        ToolSchema(name="echo", description="Plain", inputSchema={"type": "object"}),
+    ]
+    doc = catalogue_document(tools, [], [])
+    assert doc["tools"][0]["execution"] == {"taskSupport": "optional"}
+    assert "execution" not in doc["tools"][1]
+    rendered = render_catalogue(doc)
+    assert 'execution: {"taskSupport": "optional"}' in rendered

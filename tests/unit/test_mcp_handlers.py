@@ -165,6 +165,38 @@ class TestMakeToolsListHandler:
         result = await handler(_req("tools/list"))
         assert result["tools"][0]["inputSchema"] == schema
 
+    async def test_plain_tool_omits_execution(self):
+        """Absent ``execution`` means the spec default, ``"forbidden"``."""
+        handler = make_tools_list_handler([_make_tool_meta("greet", "greet")])
+        result = await handler(_req("tools/list"))
+        assert "execution" not in result["tools"][0]
+
+    async def test_task_tool_advertises_optional_task_support(self):
+        """``task=True`` means the tool MAY run as a task, not that it must."""
+        meta = McpToolMeta(
+            name="reindex",
+            description="d",
+            input_schema={"type": "object"},
+            method_name="reindex",
+            task=True,
+        )
+        handler = make_tools_list_handler([meta])
+        result = await handler(_req("tools/list"))
+        assert result["tools"][0]["execution"] == {"taskSupport": "optional"}
+
+    async def test_task_required_tool_advertises_required_and_implies_task(self):
+        meta = McpToolMeta(
+            name="must_task",
+            description="d",
+            input_schema={"type": "object"},
+            method_name="must_task",
+            task_required=True,
+        )
+        assert meta.task is True
+        handler = make_tools_list_handler([meta])
+        result = await handler(_req("tools/list"))
+        assert result["tools"][0]["execution"] == {"taskSupport": "required"}
+
 
 # ---------------------------------------------------------------------------
 # make_tools_call_handler

@@ -34,8 +34,9 @@ All four factories accept the shared feature keywords documented under
 [Era selection](#era-selection) and [Toolset pinning](#toolset-pinning):
 `protocol_version=`, `roots=`, `progress_handler=`, `log_handler=`,
 `list_changed_handler=`, `resource_updated_handler=`, `sampling_handler=`,
-`elicitation_handler=`, `sampling_tools=`, `era=`, `pin_toolset_digest=`,
-`on_toolset_change=`, `cancel_on_cancel=`, `discover_timeout=`.
+`elicitation_handler=`, `sampling_tools=`, `url_elicitation=`, `era=`,
+`pin_toolset_digest=`, `on_toolset_change=`, `cancel_on_cancel=`,
+`discover_timeout=`.
 
 ## Transport 1: stdio (no extra deps)
 
@@ -570,12 +571,21 @@ client = McpServer.streamable_http(
 ```python
 async def my_elicitation_handler(params: dict) -> dict:
     print("Server says:", params.get("message"))
-    # Optionally read params["requestedSchema"] to show a form
-    # Return {"action": "accept", "content": {...}} or {"action": "cancel"}
+    if params["mode"] == "url":                       # params["url"], params["elicitationId"]
+        await open_in_browser(params["url"])
+        return {"action": "accept"}                   # no content for URL mode
+    # form mode: read params["requestedSchema"]
+    # Return {"action": "accept", "content": {...}} or {"action": "decline"} / "cancel"
     return {"action": "accept", "content": {"value": "user input here"}}
 
 client = McpServer.streamable_http(url, elicitation_handler=my_elicitation_handler)
 ```
+
+The handler always receives `mode` (`"form"` or `"url"`). Supplying a handler
+advertises `{"elicitation": {}}`, which the schema defines as **form mode only**;
+pass `url_elicitation=True` to advertise `{"form": {}, "url": {}}` so a server may
+call `ctx.elicit_url()`. A URL request that still arrives at a form-only client is
+answered `{"action": "cancel"}` and never reaches the handler.
 
 On a modern server you do not need a channel for the server to ask: the question
 arrives as an `input_required` result and `call_tool_with_mrtr()` answers it

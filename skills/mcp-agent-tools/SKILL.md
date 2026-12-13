@@ -406,6 +406,14 @@ declares task support in `capabilities.tasks`. The bundled clients do both by
 default (`tasks=True`), so use `call_tool_with_task()` against a `task=True`
 tool:
 
+negotiated task support for `tools/call` in `capabilities.tasks`. The
+`tools/list` entry says which tools those are: a `task=True` tool carries
+`"execution": {"taskSupport": "optional"}` and a plain tool omits `execution`
+(the spec default is `"forbidden"`), so you can check before calling rather than
+guessing from the result. **The bundled clients declare neither today**, so
+`call_tool()` against a `task=True` tool blocks and returns the ordinary
+result — the agent does not need to poll `tasks/get`:
+
 ```python
 # Server side (see the using-mcp-server skill):
 @mcp_tool(task=True)

@@ -148,6 +148,104 @@ class TestCapabilities:
         assert caps["sampling"] == {}
         assert caps["elicitation"] == {}
 
+    def test_elicitation_is_form_only_by_default(self):
+        """`{}` means form only; a URL-mode request must not be sent to this client."""
+        client = FakeClient(elicitation_handler=lambda p: {})
+        assert client._build_client_capabilities()["elicitation"] == {}
+
+    def test_url_elicitation_declares_both_modes(self):
+        client = FakeClient(elicitation_handler=lambda p: {}, url_elicitation=True)
+        assert client._build_client_capabilities()["elicitation"] == {"form": {}, "url": {}}
+
+    def test_url_elicitation_without_handler_declares_nothing(self):
+        client = FakeClient(url_elicitation=True)
+        assert "elicitation" not in client._build_client_capabilities()
+
+
+class TestElicitationHandlerMode:
+    """The handler is told the mode and the URL/elicitationId verbatim."""
+
+    async def test_url_request_reaches_the_handler_with_mode_url(self):
+        seen: list[dict] = []
+
+        def handler(params: dict) -> dict:
+            seen.append(params)
+            return {"action": "accept"}
+
+        client = FakeClient(elicitation_handler=handler, url_elicitation=True)
+        await client._reply_server_request(
+            JsonRpcRequest(
+                method="elicitation/create",
+                id="srv-1",
+                params={
+                    "mode": "url",
+                    "message": "Authorise payment",
+                    "url": "https://auth.example/a",
+                    "elicitationId": "eid-7",
+                },
+            )
+        )
+        assert seen == [
+            {
+                "mode": "url",
+                "message": "Authorise payment",
+                "url": "https://auth.example/a",
+                "elicitationId": "eid-7",
+            }
+        ]
+        # URL answers carry no content: "omitted for out-of-band mode responses".
+        assert client.sent[0]["result"] == {"action": "accept"}
+
+    async def test_form_request_reaches_the_handler_with_mode_form(self):
+        seen: list[dict] = []
+
+        def handler(params: dict) -> dict:
+            seen.append(params)
+            return {"action": "accept", "content": {"name": "Ada"}}
+
+        client = FakeClient(elicitation_handler=handler)
+        await client._reply_server_request(
+            JsonRpcRequest(
+                method="elicitation/create",
+                id="srv-2",
+                # `mode` is optional for form requests; the schema says `mode?: "form"`.
+                params={"message": "Name?", "requestedSchema": {"type": "object"}},
+            )
+        )
+        assert seen[0]["mode"] == "form"
+        assert seen[0]["requestedSchema"] == {"type": "object"}
+        assert client.sent[0]["result"] == {"action": "accept", "content": {"name": "Ada"}}
+
+    async def test_url_answer_is_normalised_to_action_only(self):
+        """A handler returning form-shaped content cannot leak it into a URL answer."""
+
+        client = FakeClient(
+            elicitation_handler=lambda p: {"action": "accept", "content": {"x": 1}},
+            url_elicitation=True,
+        )
+        await client._reply_server_request(
+            JsonRpcRequest(
+                method="elicitation/create",
+                id="srv-3",
+                params={"mode": "url", "message": "m", "url": "https://x", "elicitationId": "e"},
+            )
+        )
+        assert client.sent[0]["result"] == {"action": "accept"}
+
+    async def test_url_request_without_declaration_is_answered_cancel(self):
+        """A mode the client did not declare is refused, never dispatched."""
+        seen: list[dict] = []
+        client = FakeClient(elicitation_handler=lambda p: seen.append(p) or {})
+        await client._reply_server_request(
+            JsonRpcRequest(
+                method="elicitation/create",
+                id="srv-4",
+                params={"mode": "url", "message": "m", "url": "https://x", "elicitationId": "e"},
+            )
+        )
+        assert seen == []
+        assert client.sent[0]["result"] == {"action": "cancel"}
+
 
 class TestServerRequests:
     async def test_roots_list_request(self):

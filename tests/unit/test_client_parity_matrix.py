@@ -96,6 +96,8 @@ class TestFactorySignatures:
         "protocol_version", "roots", "progress_handler", "log_handler",
         "list_changed_handler", "resource_updated_handler", "sampling_handler",
         "elicitation_handler", "sampling_tools", "tasks", "era", "pin_toolset_digest",
+
+        "elicitation_handler", "sampling_tools", "url_elicitation", "era", "pin_toolset_digest",
         "on_toolset_change", "cancel_on_cancel", "discover_timeout",
     )
 

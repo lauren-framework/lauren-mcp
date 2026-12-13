@@ -296,9 +296,29 @@ async def summarise(self, text: str, ctx: McpToolContext) -> str:
         ],
         max_tokens=256,
     )
-    # result.content is a TextContent | ImageContent
-    return result.content.text
+    # result.content is a content block or a list of them; `result.text` joins
+    # the text blocks (and is "" for image-only replies).
+    return result.text
 ```
+
+A `SamplingMessage.content` may also be a list of content blocks — text, image,
+audio, tool use or tool result — matching the schema's
+`SamplingMessageContentBlock | SamplingMessageContentBlock[]`:
+
+```python
+messages = [
+    SamplingMessage(
+        role="user",
+        content=[
+            TextContent(text="What is in this image?"),
+            ImageContent(data=base64_png, mimeType="image/png"),
+        ],
+    )
+]
+```
+
+The same union is accepted in a `CreateMessageResult`, so a client that answers
+with several blocks does not crash `ctx.sample()`.
 
 ### Elicitation policies, validation and privacy
 
@@ -493,35 +513,56 @@ result = await ctx.elicit_url(
     "https://github.com/login/oauth/authorize?client_id=…&state=…",
 )
 # result: UrlElicitResult
-# result.action: "accept" | "decline" | "cancel"
-# result.url: the final redirect URL including query params (code, state, etc.)
+# result.action: "accept" | "cancel"
 ```
 
 On the wire this is `elicitation/create` with `mode: "url"`, `message`, an
 `elicitationId` (auto-generated as a UUID4 hex string when you do not pass one) and
 `url` — the field names of the schema's `ElicitRequestURLParams`. It is distinct from
 form elicitation, which sends `mode: "form"` with `requestedSchema` and no `url`. The
-client must advertise `{"elicitation": {"urlElicitation": true}}`; otherwise the call
-raises `McpUrlElicitationNotAvailable`.
+client must advertise `{"elicitation": {"url": {}}}` (the schema's spelling — `{}`
+means form mode only); otherwise the call raises `McpUrlElicitationNotAvailable`.
+Completion is asynchronous and out-of-band: an `action: "accept"` means the user
+*consented*, not that the flow finished — signal that separately with
+`ctx.notify_elicitation_complete()` and await `notifications/elicitation/complete`
+on the client.
+
+**With the bundled client**, pass `url_elicitation=True` alongside the handler, so it
+declares `{"form": {}, "url": {}}` and will receive URL requests:
 
 ```python
-from lauren_mcp import McpElicitationNotAvailable
+from lauren_mcp import McpServer
+
+async def handle_elicit(params: dict) -> dict:
+    if params["mode"] == "url":
+        open_in_browser(params["url"])       # url + elicitationId are present
+        return {"action": "accept"}          # no content for URL mode
+    # form mode: params["requestedSchema"]
+    return {"action": "accept", "content": await prompt_user(params["requestedSchema"])}
+
+client = McpServer.ws(url, elicitation_handler=handle_elicit, url_elicitation=True)
+```
+
+Without `url_elicitation=True` the client keeps declaring form-only `{}`, and this
+call raises `McpUrlElicitationNotAvailable` rather than sending an unsupported mode.
+
+```python
+from lauren_mcp import McpUrlElicitationNotAvailable
 
 @mcp_tool(description="Connect to GitHub")
 async def connect_github(self, ctx: McpToolContext) -> str:
-    auth_url, state = build_oauth_url()
+    auth_url = build_oauth_url()
 
     try:
         result = await ctx.elicit_url("Authenticate with GitHub:", auth_url)
-    except McpElicitationNotAvailable:
+    except McpUrlElicitationNotAvailable:
         return f"Please open: {auth_url}"
 
     if result.action != "accept":
         return "Authentication cancelled"
 
-    code = extract_code(result.url)
-    token = await exchange_code(code, state)
-    return f"Connected! Token stored."
+    # The out-of-band flow completes later; correlate it by elicitationId.
+    return "Waiting for the browser flow to finish…"
 ```
 
 !!! note "Elicitation vs sampling"

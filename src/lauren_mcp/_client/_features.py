@@ -92,6 +92,7 @@ class _ClientFeaturesMixin:
         elicitation_handler: ServerRequestHandler | None = None,
         sampling_tools: bool = False,
         tasks: bool = True,
+        url_elicitation: bool = False,
         client_info: Implementation | None = None,
         era: Era = "legacy",
         pin_toolset_digest: str | None = None,
@@ -135,6 +136,9 @@ class _ClientFeaturesMixin:
         self._sampling_tools: bool = sampling_tools
         #: Advertise ``capabilities.tasks`` so a server honours ``params.task``.
         self._tasks: bool = tasks
+        # Only meaningful alongside an ``elicitation_handler``; see
+        # ``_build_client_capabilities``.
+        self._url_elicitation: bool = url_elicitation
         self._list_cache = ListCache()
 
     # ------------------------------------------------------------------
@@ -396,7 +400,13 @@ class _ClientFeaturesMixin:
         if self._sampling_handler is not None:
             caps["sampling"] = {"tools": True} if self._sampling_tools else {}
         if self._elicitation_handler is not None:
-            caps["elicitation"] = {}
+            # The spec's shape is ``{"form": {}, "url": {}}``; an empty object means
+            # form only ("an empty capabilities object is equivalent to declaring
+            # support for form mode only").  Declaring ``url`` is opt-in because a
+            # handler that can render a form cannot necessarily open a browser and
+            # track the out-of-band flow, and a server MUST NOT send a mode the
+            # client did not declare.
+            caps["elicitation"] = {"form": {}, "url": {}} if self._url_elicitation else {}
         if self._tasks:
             # ``2025-11-25`` spelling: list/cancel, and (by omitting ``requests``) no
             # restriction on what the server may task-augment.
@@ -461,7 +471,7 @@ class _ClientFeaturesMixin:
             elif msg.method == "sampling/createMessage" and self._sampling_handler is not None:
                 result = await self._call_handler(self._sampling_handler, params)
             elif msg.method == "elicitation/create" and self._elicitation_handler is not None:
-                result = await self._call_handler(self._elicitation_handler, params)
+                result = await self._call_elicitation_handler(params)
             else:
                 await self._send_raw(  # type: ignore[attr-defined]
                     {
@@ -500,6 +510,41 @@ class _ClientFeaturesMixin:
         result = handler(params)
         if inspect.isawaitable(result):
             result = await result
+        return result
+
+    async def _call_elicitation_handler(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Invoke the elicitation handler with the request's mode made explicit.
+
+        A form request carries ``requestedSchema`` and may omit ``mode`` (the schema
+        declares ``mode?: "form"``, and "an empty capabilities object is equivalent
+        to declaring support for form mode only"); a URL request carries
+        ``mode: "url"`` plus ``url`` and ``elicitationId``.  The handler therefore
+        always receives ``mode`` — ``"form"`` or ``"url"`` — so it can branch
+        without re-deriving the mode from the raw wire fields.
+
+        The URL answer is normalised to ``{"action": "accept" | "cancel"}`` with no
+        ``content``: the spec says content is "omitted for out-of-band mode
+        responses", so a handler that accidentally returns a form-shaped answer
+        cannot send one.  A URL request that arrives without the capability being
+        declared is answered ``cancel`` rather than dispatched — a server MUST NOT
+        send a mode the client did not declare, and this client cannot service one.
+        """
+        mode = params.get("mode", "form")
+        if not isinstance(mode, str) or mode not in ("form", "url"):
+            mode = "url" if "url" in params else "form"
+        if mode == "url" and not self._url_elicitation:
+            _logger.warning(
+                "MCP client: server sent a URL elicitation but this client did not "
+                "declare the 'url' capability; answering cancel"
+            )
+            return {"action": "cancel"}
+        result = await self._call_handler(
+            self._elicitation_handler,  # type: ignore[arg-type]
+            {**params, "mode": mode},
+        )
+        if mode == "url":
+            action = result.get("action") if isinstance(result, dict) else None
+            return {"action": action if action in ("accept", "cancel") else "cancel"}
         return result
 
     async def _resolve_roots(self) -> list[Root]:
