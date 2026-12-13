@@ -950,28 +950,37 @@ async def search(self, q: str) -> str: ...
 ### TaskHandle / TaskState / TaskRecord / TaskStore
 
 ```python
-class TaskState(StrEnum):
+class TaskState(StrEnum):   # exactly the schema's TaskStatus union — no "expired"
     WORKING = "working"; INPUT_REQUIRED = "input_required"
-    COMPLETED = "completed"; FAILED = "failed"
-    CANCELLED = "cancelled"; EXPIRED = "expired"
+    COMPLETED = "completed"; FAILED = "failed"; CANCELLED = "cancelled"
 
 @dataclass(frozen=True)
 class TaskHandle:          # what tools/call returns on a task-capable call
     task_id: str
     state: TaskState = TaskState.WORKING
-    def as_wire(self) -> dict   # {"taskId": ..., "state": ...}
+    ttl_ms: int | None = None
+    def as_wire(self) -> dict   # a full Task: taskId, status, createdAt, lastUpdatedAt, ttl
 
 @dataclass
 class TaskRecord:          # what tasks/get reports
-    task_id: str; tool: str; state: TaskState
-    revision: int; created_at: float; updated_at: float
+    task_id: str; tool: str; state: TaskState = TaskState.WORKING
+    revision: int = 0; created_at: float; updated_at: float
     result: Any = None; error: str | None = None
+    ttl_ms: int | None = None        # retention from creation; None = unlimited
+    def expired(self, now: float) -> bool
     def as_wire(self) -> dict
 ```
 
 `TaskStore` is a protocol (`put`, `get`, `all`, `delete`); `InMemoryTaskStore` is the
 default and survives a transport drop and a client restart within the process, not a
-process restart. `TaskManager(store=...)` accepts another implementation.
+process restart. `TaskManager(store=..., *, max_tasks=1000, now=None)` accepts another
+implementation and an injectable clock (`now: Callable[[], float]`).
+
+`ttl` is honoured, not just advertised: once `ttl_ms` elapses from creation the record
+is **deleted**. The schema has no `expired` status, so there is no status to report;
+instead `tasks/get`, `tasks/cancel` and `tasks/result` answer `-32602` "no such task",
+`tasks/list` omits the id, and `submit` sweeps expired records so the store cannot grow
+unbounded. `ttl_ms=None` (`ttl: null`) never expires.
 
 ### ExtensionDeclaration / ExtensionRegistry
 
@@ -1020,7 +1029,11 @@ McpServerModule.for_root(Server, extensions=[TASKS_EXTENSION])
   declares `capabilities.tasks` but sends no `params.task` gets the blocking
   result; so does a peer that omitted `tools` from `tasks.requests`.
 - `TaskMetadata.ttl` becomes the record's `ttl` (milliseconds from creation; `null`
-  when the peer did not ask for retention).
+  when the peer did not ask for retention), and it is **honoured**: once it elapses the
+  record is deleted, so `tasks/get`/`cancel`/`result` answer `-32602` "no such task" and
+  `tasks/list` omits it. Deleting (rather than a status) is forced by the schema, whose
+  `TaskStatus` union has no `expired`; a sweep on every `submit` reclaims the memory.
+  `ttl: null` means unlimited.
 - `tools/call` returns `{"task": {"taskId": "task-…", "status": "working", "ttl": ...}}`.
 - `tasks/get` polls (`status`, `revision`, timestamps, `ttl`, `result` when terminal);
   `tasks/list` enumerates newest first, which is how a reconnected client re-discovers its
