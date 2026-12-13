@@ -17,9 +17,15 @@
 <a href="https://github.com/lauren-framework/lauren-mcp/actions/workflows/codeql.yml?query=branch%3Amain">
     <img src="https://github.com/lauren-framework/lauren-mcp/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL">
 </a>
+<a href="https://github.com/lauren-framework/lauren-mcp/actions/workflows/docs.yml?query=branch%3Amain">
+    <img src="https://github.com/lauren-framework/lauren-mcp/actions/workflows/docs.yml/badge.svg?branch=main" alt="Docs">
+</a>
 <a href="https://codecov.io/gh/lauren-framework/lauren-mcp">
     <img src="https://img.shields.io/codecov/c/github/lauren-framework/lauren-mcp?color=%2334D058&label=coverage" alt="Coverage">
 </a>
+</p>
+
+<p align="center">
 <a href="https://pypi.org/project/lauren-mcp">
     <img src="https://img.shields.io/pypi/v/lauren-mcp?color=%2334D058&label=pypi%20package" alt="Package version">
 </a>
@@ -29,9 +35,45 @@
 <a href="https://pypi.org/project/lauren-mcp">
     <img src="https://img.shields.io/pypi/dm/lauren-mcp.svg?color=%2334D058&label=downloads" alt="Downloads">
 </a>
+<a href="https://pypi.org/project/lauren-mcp">
+    <img src="https://img.shields.io/pypi/status/lauren-mcp.svg?color=%2334D058" alt="PyPI status">
+</a>
+<a href="https://pypi.org/project/lauren-mcp">
+    <img src="https://img.shields.io/pypi/l/lauren-mcp.svg?color=%2334D058" alt="License">
+</a>
+<a href="https://pypi.org/project/lauren-mcp">
+    <img src="https://img.shields.io/pypi/wheel/lauren-mcp.svg?color=%2334D058" alt="Wheel">
+</a>
+</p>
+
+<p align="center">
 <a href="https://github.com/lauren-framework/lauren-mcp/blob/main/LICENSE">
     <img src="https://img.shields.io/github/license/lauren-framework/lauren-mcp.svg?color=%2334D058" alt="License">
 </a>
+<a href="https://github.com/lauren-framework/lauren-mcp/releases">
+    <img src="https://img.shields.io/github/v/release/lauren-framework/lauren-mcp?color=%2334D058&label=release" alt="Latest release">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/commits/main">
+    <img src="https://img.shields.io/github/commit-activity/m/lauren-framework/lauren-mcp?color=%2334D058&label=commits" alt="Commit activity">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/commits/main">
+    <img src="https://img.shields.io/github/last-commit/lauren-framework/lauren-mcp?color=%2334D058" alt="Last commit">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/github/repo-size/lauren-framework/lauren-mcp?color=%2334D058&label=repo%20size" alt="Repo size">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/graphs/contributors">
+    <img src="https://img.shields.io/github/contributors/lauren-framework/lauren-mcp?color=%2334D058" alt="Contributors">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/issues">
+    <img src="https://img.shields.io/github/issues/lauren-framework/lauren-mcp?color=%2334D058" alt="Open issues">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/pulls">
+    <img src="https://img.shields.io/github/issues-pr/lauren-framework/lauren-mcp?color=%2334D058" alt="Open PRs">
+</a>
+</p>
+
+<p align="center">
 <a href="https://github.com/astral-sh/ruff">
     <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff">
 </a>
@@ -41,11 +83,77 @@
 <a href="https://github.com/j178/prek">
     <img src="https://img.shields.io/badge/pre--commit-prek-FAB040.svg?logo=pre-commit&logoColor=white" alt="prek">
 </a>
+<a href="https://docs.astral.sh/uv/">
+    <img src="https://img.shields.io/badge/uv-managed-DE5FE9.svg?logo=uv&logoColor=white" alt="uv">
+</a>
+<a href="https://hatch.pypa.io/">
+    <img src="https://img.shields.io/badge/build-hatchling-4051B5.svg" alt="Hatchling">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp/actions/workflows/tests.yml">
+    <img src="https://img.shields.io/badge/pytest-2500%2B%20tests-0A9EDC.svg?logo=pytest&logoColor=white" alt="pytest">
+</a>
+<a href="https://semver.org/">
+    <img src="https://img.shields.io/badge/versioning-semver-3D9970.svg" alt="Semantic Versioning">
+</a>
+</p>
+
+<p align="center">
+<a href="https://modelcontextprotocol.io">
+    <img src="https://img.shields.io/badge/MCP-2025--11--25-6E56CF.svg" alt="MCP 2025-11-25">
+</a>
+<a href="https://modelcontextprotocol.io">
+    <img src="https://img.shields.io/badge/MCP-2024--11--05%20·%202025--03--26%20·%202025--06--18-94A3B8.svg" alt="MCP supported versions">
+</a>
+<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
+    <img src="https://img.shields.io/badge/transport-Streamable%20HTTP-22C55E.svg" alt="Streamable HTTP">
+</a>
+<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
+    <img src="https://img.shields.io/badge/transport-HTTP%2BSSE-22C55E.svg" alt="HTTP+SSE">
+</a>
+<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
+    <img src="https://img.shields.io/badge/transport-WebSocket-22C55E.svg" alt="WebSocket">
+</a>
+<a href="https://modelcontextprotocol.io/specification/2025-03-26/basic/transports">
+    <img src="https://img.shields.io/badge/transport-stdio-22C55E.svg" alt="stdio">
+</a>
+</p>
+
+<p align="center">
+<a href="https://github.com/lauren-framework/lauren">
+    <img src="https://img.shields.io/badge/framework-Lauren-0F172A.svg" alt="Lauren framework">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/server-decorators-6E56CF.svg" alt="Server decorators">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/client-4%20transports-6E56CF.svg" alt="Client transports">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/tasks-long--running-F59E0B.svg" alt="Tasks">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/sampling-supported-F59E0B.svg" alt="Sampling">
+</a>
+<a href="https://github.com/lauren-framework/lauren-mcp">
+    <img src="https://img.shields.io/badge/elicitation-form%20%2B%20URL-F59E0B.svg" alt="Elicitation">
+</a>
+<a href="https://opentelemetry.io/">
+    <img src="https://img.shields.io/badge/OpenTelemetry-spans-425CC7.svg?logo=opentelemetry&logoColor=white" alt="OpenTelemetry">
+</a>
+<a href="https://modelcontextprotocol.io">
+    <img src="https://img.shields.io/badge/conformance-54%2F54%20scenarios-22C55E.svg" alt="Conformance">
+</a>
+</p>
+
+<p align="center">
 <a href="https://github.com/lauren-framework/lauren-mcp/discussions">
     <img src="https://img.shields.io/github/discussions/lauren-framework/lauren-mcp?color=%2334D058&label=discussions" alt="Discussions">
 </a>
 <a href="https://github.com/lauren-framework/lauren-mcp/stargazers">
     <img src="https://img.shields.io/github/stars/lauren-framework/lauren-mcp.svg?style=social&label=Star" alt="GitHub Stars">
+</a>
+<a href="https://github.com/sponsors/lauren-framework">
+    <img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-EA4AAA.svg" alt="Sponsor">
 </a>
 </p>
 
@@ -54,8 +162,6 @@
 **Documentation**: <a href="https://lauren-framework.github.io/lauren-mcp/" target="_blank">https://lauren-framework.github.io/lauren-mcp/</a>
 
 **Source Code**: <a href="https://github.com/lauren-framework/lauren-mcp" target="_blank">https://github.com/lauren-framework/lauren-mcp</a>
-
-mcp-name: io.github.lauren-framework/lauren-mcp
 
 ---
 
@@ -89,17 +195,12 @@ consuming remote MCP tools, schema generation, transport configuration, and more
 |---|---|
 | `pip install lauren-mcp` | Core: wire types + server decorators + stdio client |
 | `pip install "lauren-mcp[ws]"` | + WebSocket client (`websockets`) |
-| `pip install "lauren-mcp[http]"` | + HTTP+SSE and Streamable HTTP clients (`httpx` + `httpx-sse`) |
+| `pip install "lauren-mcp[http]"` | + HTTP+SSE client (`httpx` + `httpx-sse`) |
 | `pip install "lauren-mcp[pydantic]"` | + Pydantic model schemas (`pydantic>=2`) |
 | `pip install "lauren-mcp[msgspec]"` | + msgspec.Struct schemas (`msgspec`) |
 | `pip install "lauren-mcp[cli]"` | + `lmcp` CLI, Uvicorn, and all client transport dependencies |
 | `pip install "lauren-mcp[otel]"` | + OpenTelemetry tracing (`opentelemetry-api`) |
-| `pip install "lauren-mcp[jwt]"` | + RS256/ES256 token verification (`cryptography`) |
 | `pip install "lauren-mcp[all]"` | Everything, including the `lmcp` CLI |
-
-Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no upstream `mcp` SDK). See the
-[installation guide](https://lauren-framework.github.io/lauren-mcp/getting-started/installation/) for dependency advice and
-[SECURITY.md](SECURITY.md) for vulnerability reporting.
 
 ## MCP protocol versions
 
@@ -109,14 +210,13 @@ Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no up
 | 2025-03-26 | Streamable HTTP | Supported |
 | 2025-06-18 | Streamable HTTP | Supported |
 | 2025-11-25 | Streamable HTTP | Supported (default) |
-| 2026-07-28 | Streamable HTTP (sessionless) | Supported: `server/discover`, result envelope, MRTR, `subscriptions/listen`, tasks extension |
 
 ## Server features
 
 - `@mcp_server(path, transport="ws")` — transport options: `"ws"`, `"sse"`, `"streamable"`, `"both"`, `"all"`
 - `@mcp_tool(title=, annotations=ToolAnnotations(...), timeout=30.0, tags={"search"}, output_schema=MyModel, structured_output=True)`
-- `@mcp_resource(uri_template, mime_type=...)` with RFC 6570 extensions (`{+path}`, `{?page,size}`); a templated URI is served by `resources/templates/list` (not `resources/list`)
-- `@mcp_prompt(title=)`, `@mcp_completion(target, argument)`, `@mcp_lifespan()`
+- `@mcp_resource(uri_template, mime_type=...)` with RFC 6570 extensions (`{+path}`, `{?page,size}`)
+- `@mcp_prompt(title=)`, `@mcp_completion(target, argument)`, `@mcp_lifespan`
 - `McpToolContext` injection — `ctx.report_progress()`, `ctx.log/debug/info/warning/error()`, `ctx.sample()`, `ctx.elicit()`, `ctx.elicit_url()`, `ctx.cancel_requested`
 - Rich schema generation: Pydantic, msgspec.Struct, `@dataclass`, TypedDict, Literal, `Annotated+Field`
 - Binary resources: `bytes` return → auto base64 blob; `BlobResource`, `ResourceResult`
@@ -130,10 +230,6 @@ Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no up
 - `@set_metadata(key, value)` per tool for guard-readable configuration
 - Class-level guards, interceptors, and middleware via Lauren pipeline — `@use_guards`, `@use_interceptors`
 - DNS rebinding protection: `TransportSecuritySettings`
-- Opt-in bearer-token enforcement on Streamable HTTP: `OAuthSettings(verifier=..., resource_policy=ResourcePolicy(...))`
-  rejects tokens whose audience does not name this server (RFC 8707). **By default the server does not
-  authenticate callers**: serving `.well-known/oauth-protected-resource` only describes the resource, so
-  put a gateway in front of it or enable the verifier. See [Authorization](docs/guides/authorization.md)
 - SSE event store: `InMemoryEventStore` for resumable connections
 - OpenTelemetry tracing: `instrument_otel=True` on `for_root()`
 - CLI: `lmcp run`, `lmcp dev`, `lmcp inspect`, `lmcp call`, `lmcp install`
@@ -141,18 +237,13 @@ Python 3.11+. Runtime dependencies are `lauren`, `anyio` and `jsonschema` (no up
 ## Client features
 
 - `McpServer.stdio()`, `McpServer.ws()`, `McpServer.http()` (legacy SSE), `McpServer.streamable_http()` (MCP 2025-03-26+)
-- All factories accept: `protocol_version=`, `roots=`, `progress_handler=`, `log_handler=`, `list_changed_handler=`, `sampling_handler=`, `elicitation_handler=`, `url_elicitation=`, `resource_updated_handler=`
-- `url_elicitation=True` (with an `elicitation_handler`) advertises URL-mode elicitation, so a server may call `ctx.elicit_url()` against this client; the default declares form mode only
+- All factories accept: `protocol_version=`, `roots=`, `progress_handler=`, `log_handler=`, `list_changed_handler=`, `sampling_handler=`, `elicitation_handler=`, `resource_updated_handler=`
 - `client.protocol_version` property after `connect()`
 - `client.on_progress/on_log/on_list_changed/on_resource_updated()` return an unsubscribe callable
 - `client.subscribe_resource(uri)`, `client.unsubscribe_resource(uri)`
 - `client.set_logging_level(level)` — 8 severity levels
 - `client.complete(ref, argument)`
-- `ClientCredentialsProvider` for OAuth client credentials flow; pass `resource=` (RFC 8707) so the token is
-  bound to one server (`McpServer.streamable_http(url, auth=provider, resource=url)`)
-- `fetch_client_metadata()` fetches and validates a Client ID Metadata Document (CIMD, the registration path
-  recommended by MCP `2026-07-28`). Dynamic client registration is deprecated in `2026-07-28` (at least a
-  12-month removal window) and is not implemented; use CIMD instead
+- `ClientCredentialsProvider` for OAuth client credentials flow
 
 ## `lmcp` CLI
 
@@ -195,34 +286,6 @@ the process from a different working directory:
 lmcp install my_server.py --client claude
 lmcp install my_server.py --client cursor --name my-server
 ```
-
-Generate a manifest for the official MCP Registry (schema revision
-`2025-12-11`) straight from the decorated class, then validate it offline before
-publishing with `mcp-publisher`:
-
-```bash
-lmcp registry-init my_server.py:WeatherServer --url https://weather.acme.com \
-  --env ACME_LOG_LEVEL --env-secret ACME_API_KEY --out server.json
-lmcp registry-init my_server.py:WeatherServer --stdio --package-identifier my-server
-lmcp registry-validate server.json --check-pypi --strict
-```
-
-`registry-init` derives the description from the class docstring and tool titles,
-the version from installed package metadata, and the name from `[project.urls]`
-(`io.github.<owner>/<repo>`); the name must be reverse-DNS with exactly one `/`.
-It emits `remotes[]` for Streamable HTTP and `packages[]` for `--stdio` (never
-both unless `--both`), and `--env` / `--env-secret` declare environment config,
-with `isSecret: true` for secrets so a value can never be inlined. Both commands
-take `--dry-run`, which prints the manifest and the `mcp-publisher` command and
-writes nothing.
-
-`registry-validate` exits `0` (clean) or `1` (errors). Version drift and
-secret-looking env names are warnings, escalated by `--strict`; `--check-pypi`
-requires the `mcp-name: <name>` line in `README.md` (npm uses `mcpName` in
-`package.json`). Ownership of the namespace is proven through `mcp-publisher`
-with one of `dns`, `http`, `github`, `github-oidc`, `github-at` or `anonymous`;
-registry versions are immutable and `isLatest` is server-side, so a bad publish
-cannot be edited in place — validate in CI before every release.
 
 ## Per-tool decorators
 
@@ -268,7 +331,7 @@ from lauren import LaurenFactory, module
 
 @mcp_server("/mcp")
 class CatalogueServer:
-    @mcp_lifespan()
+    @mcp_lifespan
     async def lifespan(self):
         db = await connect_db()
         try:
@@ -375,7 +438,7 @@ mcp_server(path, transport="ws", name=, version=, description=)
 mcp_tool(title=, annotations=, timeout=, tags=, meta=, output_schema=, structured_output=)
 mcp_resource(uri_template, mime_type=, title=, annotations=)
 mcp_prompt(title=)
-mcp_lifespan()
+mcp_lifespan
 mcp_completion(target, argument)
 
 # Module
@@ -392,7 +455,7 @@ McpServerModule.for_root(
 
 # Client factories (all accept protocol_version=, roots=, progress_handler=,
 #   log_handler=, list_changed_handler=, sampling_handler=,
-#   elicitation_handler=, url_elicitation=, resource_updated_handler=)
+#   elicitation_handler=, resource_updated_handler=)
 McpServer.stdio(command, env=, max_retries=)
 McpServer.ws(url, ...)
 McpServer.http(url, ...)           # legacy SSE (MCP 2024-11-05)
@@ -419,7 +482,7 @@ ctx.sample(messages, model_preferences=, tools=, tool_choice=, max_tool_iteratio
 ctx.elicit(schema, message=)
 ctx.elicit_url(url, message=)
 ctx.cancel_requested               # asyncio.Event
-ctx.lifespan_context               # dict yielded by @mcp_lifespan()
+ctx.lifespan_context               # dict yielded by @mcp_lifespan
 
 # Wire types (selection)
 ToolSchema, ToolAnnotations, ToolCallParams, ToolResult, ToolOutput

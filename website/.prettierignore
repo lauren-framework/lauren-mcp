@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+build
+coverage
+bun.lock
+dev.log
+server.log
+*.tsbuildinfo
+public
+.husky/_
+content

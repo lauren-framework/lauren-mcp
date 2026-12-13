@@ -1,0 +1,46 @@
+name: Website
+
+# Builds the documentation website and runs the gates that keep it shippable:
+# type-check, production build, and the mobile-friendliness gate against the
+# built server. Deployment is a separate, explicit step (see
+# references/deployment.md); this workflow never publishes.
+
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", "docs/**", "netlify.toml", "wrangler.jsonc", ".github/workflows/website.yml"]
+  pull_request:
+    paths: ["website/**", "docs/**", "netlify.toml", "wrangler.jsonc", ".github/workflows/website.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install
+      - run: bun run typecheck
+      - name: Stage the docs next to the app
+        run: rm -rf repo-docs && mkdir repo-docs && cp -r ../docs/site/. repo-docs/
+      - run: bun run build
+      - name: Install the browser for the mobile gate
+        run: npx playwright install --with-deps chromium
+      - name: Start the production server
+        run: |
+          (cd .next/standalone && PORT=3000 node server.js > ../../server.log 2>&1 &)
+          npx --yes wait-on http://localhost:3000/api/docs --timeout 60000
+      - name: Mobile gate
+        run: bun run check:mobile http://localhost:3000
+      - name: SEO and legal-pages gate
+        run: bun run check:seo http://localhost:3000
+      - name: Static export builds (GitHub Pages / Cloudflare / Wasmer)
+        run: bun run build:pages

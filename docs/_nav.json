@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Project",
+    "docs": [
+      { "slug": "index", "title": "Overview" },
+      { "slug": "comparisons", "title": "Comparisons" },
+      { "slug": "deployment", "title": "Deployment" }
+    ]
+  }
+]

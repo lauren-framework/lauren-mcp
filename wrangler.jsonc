@@ -1,0 +1,20 @@
+{
+  // Cloudflare Workers deployment of the STATIC export (assets-only Worker).
+  // Build first:  cd website && bun run build:pages   (writes website/out)
+  // Deploy:       wrangler deploy
+  //
+  // The static export has no /api/mcp or /api/docs routes; raw markdown is
+  // baked at /api-data/<version>/<slug>.md. For the MCP endpoint on Cloudflare
+  // use the full-server variant in references/deployment.md, or deploy to
+  // Netlify. To attach a custom domain add:
+  //   "routes": [{ "pattern": "docs.example.com", "custom_domain": true }]
+  "$schema": "./website/node_modules/wrangler/config-schema.json",
+  "name": "lauren-mcp-docs",
+  // Set to the date you first deploy; it pins Workers runtime behaviour.
+  "compatibility_date": "2026-12-13",
+  "assets": {
+    "directory": "./website/out",
+    // Serve the exported 404.html with a 404 status for unknown paths.
+    "not_found_handling": "404-page"
+  }
+}

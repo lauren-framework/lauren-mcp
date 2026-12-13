@@ -1,0 +1,15 @@
+# Static Web Server settings for Wasmer Edge (same layout as the official
+# wasmer-examples/static-website template). Files are served from /public,
+# which `website/scripts/deploy.mjs wasmer` fills with the static export.
+[general]
+
+host = "::"
+port = 8080
+root = "/public"
+
+log-level = "error"
+cache-control-headers = true
+compression = true
+
+# The export writes 404.html; there is no 50x page.
+page404 = "./404.html"
