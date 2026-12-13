@@ -196,10 +196,15 @@ Capability flags advertised by the server during the `initialize` handshake.
 class Implementation:
     name: str
     version: str
+    icons: list[Icon] | None = None
+    description: str | None = None
+    websiteUrl: str | None = None
 ```
 
 Identifies a client or server implementation.  Used in `InitializeParams`,
-`InitializeResult`, and `McpServerModule.for_root(server_info=...)`.
+`InitializeResult`, `clientInfo`, and `McpServerModule.for_root(server_info=...)`.
+`description` and `websiteUrl` are optional; `to_dict()` emits them only when set,
+and a client reads every field a peer sent via `client.server_info`.
 
 ---
 
@@ -241,10 +246,13 @@ Payload returned by the server in response to `initialize`.
 class TextContent:
     text: str
     type: str = "text"
+    annotations: ResourceAnnotations | None = None
 ```
 
 Plain-text content block.  Appears in tool results, prompt messages, and
-sampling messages.
+sampling messages.  `annotations` (schema `Annotations`) lets a block declare its
+`audience` (`"user"` / `"assistant"`), `priority` in `[0, 1]` and `lastModified`;
+it is serialised only when set.
 
 ---
 
@@ -256,9 +264,25 @@ class ImageContent:
     data: str      # base-64 encoded image bytes
     mimeType: str  # e.g. "image/png"
     type: str = "image"
+    annotations: ResourceAnnotations | None = None
 ```
 
-Base-64 encoded image content block.
+Base-64 encoded image content block.  `annotations` as for `TextContent`.
+
+---
+
+### `AudioContent`
+
+```python
+@dataclass
+class AudioContent:
+    data: str      # base-64 encoded audio bytes
+    mimeType: str  # e.g. "audio/wav"
+    type: str = "audio"
+    annotations: ResourceAnnotations | None = None
+```
+
+Base-64 encoded audio content block.  `annotations` as for `TextContent`.
 
 ---
 
@@ -269,9 +293,11 @@ Base-64 encoded image content block.
 class EmbeddedResource:
     resource: Any  # ResourceContent or similar
     type: str = "resource"
+    annotations: ResourceAnnotations | None = None
 ```
 
-An embedded resource returned inside a tool call result.
+An embedded resource returned inside a tool call result.  `annotations` as for
+`TextContent`.
 
 ---
 
@@ -318,6 +344,7 @@ Union alias for any content item that can appear in a tool result or message.
 ```python
 @dataclass(frozen=True)
 class ToolAnnotations:
+    title: str | None = None        # human-readable display name
     readOnlyHint: bool = False
     destructiveHint: bool = True    # MCP spec conservative default
     idempotentHint: bool = False
@@ -325,7 +352,8 @@ class ToolAnnotations:
 ```
 
 Behavioural hints transmitted to clients in `tools/list`. They are advisory only:
-they do not enforce permissions or replace server-side authorization. See
+they do not enforce permissions or replace server-side authorization. `title`, when
+set, is emitted and takes precedence over the tool's `name` in a UI. See
 [`mcp_tool`](server.md#mcp_tool).
 
 ---
@@ -517,6 +545,22 @@ class ResourceResult:
 
 Multi-item return type for `@mcp_resource` methods when the method produces
 more than one `ResourceContent`.
+
+---
+
+### `ResourceAnnotations`
+
+```python
+@dataclass
+class ResourceAnnotations:
+    audience: list[Role] | None = None      # "user" / "assistant"; None = unrestricted
+    priority: float | None = None           # [0.0, 1.0]; higher = more important
+    lastModified: str | None = None         # ISO 8601, e.g. "2025-01-12T15:00:58Z"
+```
+
+The spec's `Annotations` shape, shared by resources and every content block.
+Pass it to `@mcp_resource(annotations=...)` or to a content block's
+`annotations=`; `to_dict()` omits unset fields.
 
 ---
 

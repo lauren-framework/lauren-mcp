@@ -156,10 +156,7 @@ class _McpBaseRemoteClient(_ClientFeaturesMixin, McpClientProtocol):
                 {
                     "protocolVersion": self._requested_protocol_version,
                     "capabilities": self._build_client_capabilities(),
-                    "clientInfo": {
-                        "name": self._client_info.name,
-                        "version": self._client_info.version,
-                    },
+                    "clientInfo": self._client_info.to_dict(),
                 },
             ),
             timeout=self._startup_timeout,

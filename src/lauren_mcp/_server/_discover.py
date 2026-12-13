@@ -76,10 +76,7 @@ def build_discover_result(
         # The spec places server identity in `_meta`, not as a result field:
         # `_meta['io.modelcontextprotocol/serverInfo']`.
         "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-                "name": server_info.name,
-                "version": server_info.version,
-            }
+            "io.modelcontextprotocol/serverInfo": server_info.to_dict(),
         },
     }
     if instructions is not None:

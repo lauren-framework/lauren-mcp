@@ -129,7 +129,7 @@ McpServerModule.for_root(
 |---|---|---|
 | `server_cls` | required | Class decorated with `@mcp_server` |
 | `transport` | `"ws"` | One of `"ws"`, `"sse"`, `"streamable"`, `"both"`, `"all"` |
-| `server_info` | `None` | Overrides the name/version sent in the `initialize` handshake |
+| `server_info` | `None` | Overrides the `Implementation` (name, version, optional description/websiteUrl) sent in `initialize` and `server/discover` |
 | `capabilities` | `None` | Overrides auto-detected capabilities (tools/resources/prompts/logging) |
 | `providers` | `None` | Extra Lauren providers to add — use to inject services into `server_cls` |
 | `imports` | `None` | Extra `@module` classes to import |

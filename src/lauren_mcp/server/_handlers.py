@@ -37,6 +37,7 @@ from lauren_mcp._server._mrtr import (
 )
 from lauren_mcp._toolset_digest import DIGEST_META_KEY, compute_toolset_digest
 from lauren_mcp._types import (
+    AudioContent,
     BlobResource,
     EmbeddedResource,
     ImageContent,
@@ -716,14 +717,20 @@ def _coerce_content_block(item: Any) -> dict[str, Any]:
     if isinstance(item, dict):
         return item
     if isinstance(item, TextContent):
-        return {"type": "text", "text": item.text}
-    if isinstance(item, ImageContent):
-        return {"type": "image", "data": item.data, "mimeType": item.mimeType}
-    if isinstance(item, EmbeddedResource):
-        return {"type": "resource", "resource": item.resource}
-    if isinstance(item, ResourceLink):
+        out: dict[str, Any] = {"type": "text", "text": item.text}
+    elif isinstance(item, ImageContent):
+        out = {"type": "image", "data": item.data, "mimeType": item.mimeType}
+    elif isinstance(item, AudioContent):
+        out = {"type": "audio", "data": item.data, "mimeType": item.mimeType}
+    elif isinstance(item, EmbeddedResource):
+        out = {"type": "resource", "resource": item.resource}
+    elif isinstance(item, ResourceLink):
         return item.to_dict()
-    return {"type": "text", "text": str(item)}
+    else:
+        return {"type": "text", "text": str(item)}
+    if getattr(item, "annotations", None) is not None:
+        out["annotations"] = item.annotations.to_dict()
+    return out
 
 
 def _is_msgspec_struct(obj: Any) -> bool:
@@ -759,7 +766,9 @@ def _coerce_tool_result(result: Any, meta: McpToolMeta) -> dict[str, Any]:
         is_error = result.is_error
         if not content and structured is not None:
             content = [{"type": "text", "text": json.dumps(structured)}]
-    elif isinstance(result, (TextContent, ImageContent, EmbeddedResource, ResourceLink)):
+    elif isinstance(
+        result, (TextContent, ImageContent, AudioContent, EmbeddedResource, ResourceLink)
+    ):
         content = [_coerce_content_block(result)]
     elif isinstance(result, str):
         content = [{"type": "text", "text": result}]

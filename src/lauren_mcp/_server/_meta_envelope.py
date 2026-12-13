@@ -126,7 +126,14 @@ def parse_request_meta(params: Mapping[str, Any] | None) -> RequestMeta:
             or not isinstance(info.get("version"), str)
         ):
             raise RequestMetaError("clientInfo must be an object with string name and version")
-        client_info = Implementation(name=info["name"], version=info["version"])
+        description = info.get("description")
+        website_url = info.get("websiteUrl")
+        client_info = Implementation(
+            name=info["name"],
+            version=info["version"],
+            description=description if isinstance(description, str) else None,
+            websiteUrl=website_url if isinstance(website_url, str) else None,
+        )
 
     client_caps: ClientCapabilities | None = None
     if META_CLIENT_CAPABILITIES in raw:

@@ -11,6 +11,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`Implementation` carries `description` and `websiteUrl`.** The `2025-11-25`
+  schema's `Implementation` defines both; we modelled only `name`, `version` and
+  `icons`, so a server could not describe itself. `Implementation` gains
+  `description: str | None` and `websiteUrl: str | None`, plus a `to_dict()` that
+  emits each only when set. `McpServerModule.for_root(server_info=...)` passes them
+  through to `initialize`'s `serverInfo`, to `server/discover`, and (because the
+  schema permits the full `Implementation` under `ResultMetaObject`) to
+  `_meta["io.modelcontextprotocol/serverInfo"]` on modern results. The bundled
+  clients send them in `clientInfo` (legacy handshake and modern `_meta`), and
+  `client.server_info` exposes every field a peer sent.
+
+- **Content blocks carry `annotations`.** `TextContent`, `ImageContent`,
+  `AudioContent` and `EmbeddedResource` gain an optional `annotations:
+  ResourceAnnotations`, emitted only when set. This lets a tool mark a block for the
+  `"user"` or `"assistant"` audience, rank its `priority`, or timestamp it with
+  `lastModified`. `ResourceAnnotations` itself gains `lastModified` (ISO 8601), so
+  the one `Annotations` type is complete for resources and content blocks alike.
+  The field round-trips through `tools/call`, `sampling/createMessage` and prompt
+  messages.
+
+- **`ToolAnnotations.title`.** The schema's `ToolAnnotations` starts with an
+  optional `title`; our frozen dataclass rejected it. `ToolAnnotations(title=...)`
+  now constructs and `to_dict()` emits `title` before the hint fields, omitting it
+  when `None`. Clients use it as the tool's display name, ahead of `name`.
+
 - **The bundled clients now request tasks, so `@mcp_tool(task=True)` no longer blocks.**
   A task is created only when the client sends `params.task` *and* advertises
   `capabilities.tasks`; the server honoured that since the tasks-negotiation fix, but no
